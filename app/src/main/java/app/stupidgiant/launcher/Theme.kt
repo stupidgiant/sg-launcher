@@ -2,6 +2,8 @@
 
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
@@ -87,6 +89,8 @@ val LocalU = compositionLocalOf { 1f }
  */
 val LocalNight = compositionLocalOf { false }
 val LocalAccent = compositionLocalOf { C.Lime }
+/** On the swipeable pages: how far this page is on screen (0 = off, 1 = settled). Tiles build in with it. */
+val LocalPage = compositionLocalOf<(() -> Float)?> { null }
 
 fun nightAccent(bg: Color): Color = when {
     bg == C.Paper -> Color(0xFFBDBDB6)
@@ -128,18 +132,27 @@ fun Tile(
     var pressed by remember { mutableStateOf(false) }
     val press by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), label = "press")
     // tiles assemble in from the top of the screen down, a few milliseconds apart
-    val appear = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
+    val page = LocalPage.current
+    val stagger = (y * 0.42f + x * 0.22f) / 440f
+    val appear = remember { Animatable(if (page != null) 1f else 0f) }
+    if (page == null) LaunchedEffect(Unit) {
         delay((y * 0.42f + x * 0.22f).toLong())
         appear.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
     }
+    var bounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
     val lift = 28.u()
     var m = Modifier.offset(x.u(), y.u()).size(w.u(), h.u())
+        .onGloballyPositioned { c ->
+            val b = c.boundsInWindow()
+            bounds = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+        }
         .graphicsLayer {
-            alpha = appear.value.coerceIn(0f, 1f)
-            translationY = (1f - appear.value) * lift.toPx()
-            scaleX = press * (0.82f + 0.18f * appear.value)
-            scaleY = press * (0.82f + 0.18f * appear.value)
+            // on the pages the squares follow your finger, each a little behind the one before
+            val a = if (page != null) (page() * 1.6f - stagger * 0.6f).coerceIn(0f, 1f) else appear.value
+            alpha = a.coerceIn(0f, 1f)
+            translationY = (1f - a) * lift.toPx()
+            scaleX = press * (0.82f + 0.18f * a)
+            scaleY = press * (0.82f + 0.18f * a)
         }
         .clipToBounds()
         .background(if (night) Color.Black else bg)
@@ -154,7 +167,7 @@ fun Tile(
                     onLongClick()
                 },
                 onDoubleTap = if (onDoubleClick == null) null else { _ -> onDoubleClick() },
-                onTap = { onClick?.invoke() },
+                onTap = { Ui.tapped(bounds); onClick?.invoke() },
             )
         }
     }

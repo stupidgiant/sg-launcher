@@ -1,5 +1,7 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +82,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         // clock (long-press opens setup)
         Tile(6, 40, 378, 150, C.Lime, onLongClick = { go(Screen.Setup) }, onDoubleClick = { LockService.lock(ctx) }) {
-            Abs(l = 8, t = 0) { Txt(time, FAnton, 124, C.Ink, -0.016f, 1.1f) }
+            Abs(l = 8, t = 0) { ClockFace(time) }
             Abs(r = 8, t = 6) { Txt("[ ホーム ]", FPixel, 15, C.Ink) }
             Abs(r = 30, t = 30) { VTxt("SYS.UI/02 · GRID 6×N", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 19, t = 30) { VTxt("S23+ · 1080×2340", FMono, 7, C.Ink, 0.12f) }
@@ -250,6 +252,26 @@ private fun androidx.compose.foundation.layout.BoxScope.ShutterOverlay(k: Float,
     if (k > 0.85f) Abs(l = 8, t = 58) { Txt("● SNAP", FPixel, 12, C.Orange) }
 }
 
+/** HH:MM with a colon that breathes once a second, only while Home is on screen. */
+@Composable
+private fun ClockFace(time: String) {
+    val owner = LocalLifecycleOwner.current
+    var on by remember { mutableStateOf(true) }
+    LaunchedEffect(owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { delay(1000 - System.currentTimeMillis() % 1000); on = !on }
+        }
+    }
+    val colon by androidx.compose.animation.core.animateFloatAsState(
+        if (on) 1f else 0.2f, androidx.compose.animation.core.tween(260), label = "colon",
+    )
+    Row {
+        Txt(time.take(2), FAnton, 124, C.Ink, -0.016f, 1.1f)
+        Txt(":", FAnton, 124, C.Ink, -0.016f, 1.1f, modifier = Modifier.graphicsLayer { alpha = colon })
+        Txt(time.drop(3), FAnton, 124, C.Ink, -0.016f, 1.1f)
+    }
+}
+
 /** Opens the installed Stillword web app, or its page in the browser. */
 fun openStillword(ctx: android.content.Context) {
     if (!Apps.launch(ctx, Config.STILLWORD)) {
@@ -378,6 +400,13 @@ fun DrawerScreen(go: (Screen) -> Unit) {
     val starts = remember(rows) { rows.withIndex().filter { it.value is String }.associate { it.value as String to it.index } }
 
     val list = rememberLazyListState()
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { delay(120); try { fr.requestFocus() } catch (_: Exception) {}; kb?.show() }
+    val kbUnits = keyboardUnits()
+    val keyboardUp = kbUnits > 40f
+    LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress && keyboardUp) kb?.hide() }
+    val listH = if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var active by remember { mutableStateOf<String?>(null) }
@@ -408,7 +437,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
                 singleLine = true,
                 textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = ink()),
                 cursorBrush = SolidColor(ink()),
-                modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()).focusRequester(fr),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (q.isEmpty()) Txt("[ FIND ]", FArchivo, 20, C.Ink, 0.06f)
@@ -418,7 +447,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             )
         }
 
-        Tile(6, 194, 378, 566, C.Paper) {
+        Tile(6, 194, 378, listH, C.Paper) {
             LazyColumn(
                 state = list,
                 modifier = Modifier.fillMaxSize().padding(start = 10.u(), end = 30.u(), top = 8.u(), bottom = 8.u()),
@@ -434,7 +463,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
                                 .pointerInput(r.pkg) {
                                     detectTapGestures(
                                         onTap = { Apps.launchPkg(ctx, r.pkg) },
-                                        onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = r },
+                                        onLongPress = { kb?.hide(); haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = r },
                                     )
                                 },
                         ) {
@@ -452,7 +481,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             if (q.isBlank()) {
                 Column(
                     Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(28.u()).padding(vertical = 6.u())
-                        .pointerInput(starts) { detectTapGestures(onPress = { o -> jump(o.y / size.height); tryAwaitRelease(); active = null }) }
+                        .pointerInput(starts) { detectTapGestures(onPress = { o -> kb?.hide(); jump(o.y / size.height); tryAwaitRelease(); active = null }) }
                         .pointerInput(starts) {
                             detectDragGestures(
                                 onDragStart = { o -> jump(o.y / size.height) },
@@ -478,7 +507,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             }
         }
 
-        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+        if (!keyboardUp) Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
             Abs(l = 14, t = 14) { Txt("▼  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
             Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
         }

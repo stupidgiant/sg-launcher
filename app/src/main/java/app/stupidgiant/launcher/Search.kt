@@ -362,11 +362,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
         }
 
         // how much of the layout the keyboard covers, in layout units
-        val density = androidx.compose.ui.platform.LocalDensity.current
-        val imePx = WindowInsets.ime.getBottom(density)
-        val navPx = WindowInsets.navigationBars.getBottom(density)
-        val u = LocalU.current
-        val kbUnits = with(density) { (imePx - navPx).coerceAtLeast(0).toDp().value } / u
+        val kbUnits = keyboardUnits()
         val keyboardUp = kbUnits > 40f
         val listH = if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -403,4 +399,14 @@ fun SearchScreen(go: (Screen) -> Unit) {
             }
         }
     }
+}
+
+/** How much of the 390 x 844 layout the on-screen keyboard covers, in layout units (0 when it's down). */
+@Composable
+fun keyboardUnits(): Float {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val imePx = WindowInsets.ime.getBottom(density)
+    val navPx = WindowInsets.navigationBars.getBottom(density)
+    val u = LocalU.current
+    return with(density) { (imePx - navPx).coerceAtLeast(0).toDp().value } / u
 }

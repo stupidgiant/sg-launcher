@@ -1,5 +1,10 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package app.stupidgiant.launcher
 
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
@@ -67,6 +72,7 @@ class MainActivity : ComponentActivity() {
         }
         handleSpotify(intent)
         Widgets.onPick = { pickWidget(it) }
+        Ui.root = java.lang.ref.WeakReference(window.decorView)
         Apps.warm(this)
         FileIndex.refresh()
     }
@@ -157,6 +163,25 @@ fun Root(requestPhotos: () -> Unit) {
     LaunchedEffect(Ui.albumsTick.intValue) { if (Ui.albumsTick.intValue > 0) screen = Screen.Albums }
     LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
 
+    val pager = rememberPagerState(initialPage = 1) { PAGES.size }
+    var last by remember { mutableStateOf(screen) }
+    LaunchedEffect(screen) {
+        val i = PAGES.indexOf(screen)
+        if (i >= 0 && pager.currentPage != i) {
+            // between pages: glide; coming back from an app or another screen: just be there
+            if (last in PAGES) pager.animateScrollToPage(i) else pager.scrollToPage(i)
+        }
+        last = screen
+    }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    LaunchedEffect(pager.settledPage) {
+        val p = PAGES[pager.settledPage]
+        if (screen in PAGES && screen != p) {
+            haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+            screen = p
+        }
+    }
+
     val now by rememberNow()
     val system = isSystemInDarkTheme()
     val auto = when (Config.NIGHT) {
@@ -180,29 +205,18 @@ fun Root(requestPhotos: () -> Unit) {
         val d = LocalDensity.current
         CompositionLocalProvider(LocalU provides u, LocalNight provides night, LocalDensity provides Density(d.density, 1f)) {
             Box(Modifier.align(Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)) {
-                val swipes = Modifier.fillMaxSize()
+                val gestures = Modifier.fillMaxSize()
                     .pointerInput(Unit) { detectTapGestures(onDoubleTap = { LockService.lock(ctx) }) }
-                    .twoFingers(screen) { screen = Screen.Search }
-                    .swipes(
-                        screen,
-                        onLeft = { if (screen == Screen.Home) screen = Screen.Home2 },
-                        onRight = { if (screen == Screen.Home2) screen = Screen.Home else if (screen == Screen.Home) screen = Screen.Widgets },
-                        onUp = { screen = Screen.Drawer },
-                        onDown = { Shade.open(ctx) },
-                    )
+                    .twoFingers(Unit) { screen = Screen.Search }
+                    .vertical(onUp = { screen = Screen.Drawer }, onDown = { Shade.open(ctx) })
                 AnimatedContent(
-                    targetState = screen,
+                    targetState = if (screen in PAGES) Screen.Home else screen,
                     modifier = Modifier.fillMaxSize(),
                     label = "screen",
                     transitionSpec = {
-                        val pages = setOf(Screen.Widgets, Screen.Home, Screen.Home2)
                         val i = initialState
                         val t = targetState
-                        val fast = tween<Float>(180)
                         when {
-                            i in pages && t in pages ->
-                                fadeIn(tween(1)) togetherWith
-                                    (slideOutHorizontally(tween(220)) { if (t.ordinal > i.ordinal) -it / 5 else it / 5 } + fadeOut(tween(160)))
                             t == Screen.Drawer ->
                                 (slideInVertically(tween(360)) { it / 2 } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
                             i == Screen.Drawer ->
@@ -213,25 +227,39 @@ fun Root(requestPhotos: () -> Unit) {
                     },
                 ) { s ->
                     when (s) {
-                        Screen.Home -> Box(swipes) { HomeScreen { screen = it } }
-                        Screen.Home2 -> Box(swipes) { Home2Screen { screen = it } }
+                        // the three side-by-side pages: they follow your finger
+                        Screen.Home -> HorizontalPager(
+                            state = pager,
+                            modifier = Modifier.fillMaxSize(),
+                            beyondViewportPageCount = 1,
+                            key = { it },
+                        ) { p ->
+                            val progress = { 1f - kotlin.math.abs((pager.currentPage - p) + pager.currentPageOffsetFraction).coerceIn(0f, 1f) }
+                            CompositionLocalProvider(LocalPage provides progress) {
+                                when (p) {
+                                    0 -> Box(Modifier.fillMaxSize()) { WidgetsScreen { screen = it } }
+                                    1 -> Box(gestures) { HomeScreen { screen = it } }
+                                    else -> Box(gestures) { Home2Screen { screen = it } }
+                                }
+                            }
+                        }
                         Screen.Drawer -> DrawerScreen { screen = it }
                         Screen.Search -> SearchScreen { screen = it }
                         Screen.Index -> IndexScreen { screen = it }
                         Screen.Focus -> FocusScreen { screen = it }
                         Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
                         Screen.Albums -> AlbumsScreen { screen = it }
-                        Screen.Widgets -> Box(
-                            Modifier.fillMaxSize().swipes(screen, onLeft = { screen = Screen.Home }, onRight = {}, onUp = {}),
-                        ) { WidgetsScreen { screen = it } }
                         Screen.WidgetPick -> WidgetPickScreen { screen = it }
                         Screen.SlotPick -> SlotPickScreen { screen = it }
+                        else -> Unit
                     }
                 }
             }
         }
     }
 }
+
+private val PAGES = listOf(Screen.Widgets, Screen.Home, Screen.Home2)
 
 /** Two fingers down at once, anywhere on Home: opens search. Watches without consuming, so taps and swipes are unaffected. */
 private fun Modifier.twoFingers(key: Any, onTwo: () -> Unit): Modifier =
@@ -250,22 +278,14 @@ private fun Modifier.twoFingers(key: Any, onTwo: () -> Unit): Modifier =
         }
     }
 
-/** One finger: left / right / up swipes. Taps and long-presses on the tiles still work. */
-private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, onUp: () -> Unit, onDown: () -> Unit = {}): Modifier =
-    pointerInput(key) {
-        var dx = 0f
+/** One finger, up or down only; left and right belong to the pages. */
+private fun Modifier.vertical(onUp: () -> Unit, onDown: () -> Unit): Modifier =
+    pointerInput(Unit) {
         var dy = 0f
         val min = 70.dp.toPx()
-        detectDragGestures(
-            onDragStart = { dx = 0f; dy = 0f },
-            onDrag = { change, d -> change.consume(); dx += d.x; dy += d.y },
-            onDragEnd = {
-                when {
-                    -dy > min && -dy > kotlin.math.abs(dx) -> onUp()
-                    dy > min && dy > kotlin.math.abs(dx) -> onDown()
-                    -dx > min && -dx > kotlin.math.abs(dy) -> onLeft()
-                    dx > min && dx > kotlin.math.abs(dy) -> onRight()
-                }
-            },
+        detectVerticalDragGestures(
+            onDragStart = { dy = 0f },
+            onVerticalDrag = { change, d -> change.consume(); dy += d },
+            onDragEnd = { if (-dy > min) onUp() else if (dy > min) onDown() },
         )
     }

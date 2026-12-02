@@ -126,6 +126,18 @@ object Ui {
     /** Which tile is being swapped to another app. */
     val slotTarget = androidx.compose.runtime.mutableStateOf<AppRef?>(null)
 
+    // ---- the app you open grows out of the tile you tapped
+    var root: java.lang.ref.WeakReference<android.view.View>? = null
+    private var tap: android.graphics.Rect? = null
+    private var tapAt = 0L
+    fun tapped(r: android.graphics.Rect?) { tap = r; tapAt = System.currentTimeMillis() }
+    fun launchOptions(): android.os.Bundle? {
+        val r = tap; val v = root?.get()
+        tap = null
+        if (r == null || v == null || System.currentTimeMillis() - tapAt > 1500) return null
+        return android.app.ActivityOptions.makeClipRevealAnimation(v, r.left, r.top, r.width(), r.height()).toBundle()
+    }
+
     /** 0 = automatic, 1 = force night, 2 = force day. Tap the battery tile to cycle. */
     val nightOverride = mutableIntStateOf(0)
 }
@@ -193,7 +205,7 @@ object Apps {
 
     fun launchPkg(ctx: Context, pkg: String): Boolean {
         val intent = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
-        ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Ui.launchOptions())
         return true
     }
 
