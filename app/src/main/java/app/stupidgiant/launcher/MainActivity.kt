@@ -1,6 +1,7 @@
 package app.stupidgiant.launcher
 
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.gestures.detectTapGestures
+androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
@@ -175,12 +176,14 @@ fun Root(requestPhotos: () -> Unit) {
         CompositionLocalProvider(LocalU provides u, LocalNight provides night, LocalDensity provides Density(d.density, 1f)) {
             Box(Modifier.align(Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)) {
                 val swipes = Modifier.fillMaxSize()
+                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { LockService.lock(ctx) }) }
                     .twoFingers(screen) { screen = Screen.Search }
                     .swipes(
                         screen,
                         onLeft = { if (screen == Screen.Home) screen = Screen.Home2 },
                         onRight = { if (screen == Screen.Home2) screen = Screen.Home else if (screen == Screen.Home) screen = Screen.Widgets },
                         onUp = { screen = Screen.Drawer },
+                        onDown = { Shade.open(ctx) },
                     )
                 AnimatedContent(
                     targetState = screen,
@@ -217,6 +220,7 @@ fun Root(requestPhotos: () -> Unit) {
                             Modifier.fillMaxSize().swipes(screen, onLeft = { screen = Screen.Home }, onRight = {}, onUp = {}),
                         ) { WidgetsScreen { screen = it } }
                         Screen.WidgetPick -> WidgetPickScreen { screen = it }
+                        Screen.SlotPick -> SlotPickScreen { screen = it }
                     }
                 }
             }
@@ -242,7 +246,7 @@ private fun Modifier.twoFingers(key: Any, onTwo: () -> Unit): Modifier =
     }
 
 /** One finger: left / right / up swipes. Taps and long-presses on the tiles still work. */
-private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, onUp: () -> Unit): Modifier =
+private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, onUp: () -> Unit, onDown: () -> Unit = {}): Modifier =
     pointerInput(key) {
         var dx = 0f
         var dy = 0f
@@ -253,6 +257,7 @@ private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, o
             onDragEnd = {
                 when {
                     -dy > min && -dy > kotlin.math.abs(dx) -> onUp()
+                    dy > min && dy > kotlin.math.abs(dx) -> onDown()
                     -dx > min && -dx > kotlin.math.abs(dy) -> onLeft()
                     dx > min && dx > kotlin.math.abs(dy) -> onRight()
                 }

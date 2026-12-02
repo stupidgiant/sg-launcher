@@ -95,6 +95,9 @@ object Config {
     /** Put your own bank's package or name first if it isn't found. Falls back to the drawer. */
     val BANK = AppRef("Bank", null, listOf("BBVA", "Santander", "CaixaBank", "Revolut", "Wise", "N26", "Ficohsa", "Atlantida", "BAC", "Banpais", "Banco"))
 
+    /** Tiles on the pinned page (used to know where to go back after swapping one). */
+    val PINNED_PAGE = listOf(MAPS, BALATRO, CHESS, BANK)
+
     /** Everything on Home or the pinned page. The drawer lists only apps NOT in here. */
     val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAPS, BALATRO, CHESS, BANK)
 
@@ -119,6 +122,8 @@ object Ui {
     val homeTick = mutableIntStateOf(0)
     /** Goes up when the Spotify login comes back, to show the CD wall. */
     val albumsTick = mutableIntStateOf(0)
+    /** Which tile is being swapped to another app. */
+    val slotTarget = androidx.compose.runtime.mutableStateOf<AppRef?>(null)
 
     /** 0 = automatic, 1 = force night, 2 = force day. Tap the battery tile to cycle. */
     val nightOverride = mutableIntStateOf(0)
@@ -192,7 +197,11 @@ object Apps {
     }
 
     /** Package name first, then the label, then the alternative names. Remembered after the first lookup. */
+    fun forget() { resolved.clear(); changed.intValue++ }
+
     fun resolve(ctx: Context, ref: AppRef): String? {
+        // your own pick for this tile wins
+        Slots.get(ctx, ref)?.takeIf { ctx.packageManager.getLaunchIntentForPackage(it) != null }?.let { return it }
         val key = ref.label + "|" + ref.pkg
         resolved[key]?.let { return it }
         ref.pkg?.takeIf { ctx.packageManager.getLaunchIntentForPackage(it) != null }?.let { resolved[key] = it; return it }
@@ -275,7 +284,9 @@ object Focus {
             return false
         }
         nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
-        prefs(c).edit().putLong("focus_end", System.currentTimeMillis() + minutes * 60_000L).apply()
+        val end = System.currentTimeMillis() + minutes * 60_000L
+        prefs(c).edit().putLong("focus_end", end).apply()
+        FocusAlarm.set(c, end)
         return true
     }
 
@@ -283,6 +294,7 @@ object Focus {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
         prefs(c).edit().remove("focus_end").apply()
+        FocusAlarm.cancel(c)
     }
 }
 

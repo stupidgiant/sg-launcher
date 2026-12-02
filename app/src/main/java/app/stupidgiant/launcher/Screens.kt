@@ -58,13 +58,14 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Widgets, WidgetPick, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Widgets, WidgetPick, SlotPick, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
 @Composable
 fun HomeScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
+    fun swap(ref: AppRef) { Ui.slotTarget.value = ref; go(Screen.SlotPick) }
     val now by rememberNow()
     val time = now.format(DateTimeFormatter.ofPattern("HH:mm"))
     val date = now.format(DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", Locale.ENGLISH)).uppercase()
@@ -77,7 +78,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         // clock (long-press opens setup)
-        Tile(6, 40, 378, 150, C.Lime, onLongClick = { go(Screen.Setup) }) {
+        Tile(6, 40, 378, 150, C.Lime, onLongClick = { go(Screen.Setup) }, onDoubleClick = { LockService.lock(ctx) }) {
             Abs(l = 8, t = 0) { Txt(time, FAnton, 124, C.Ink, -0.016f, 1.1f) }
             Abs(r = 8, t = 6) { Txt("[ ホーム ]", FPixel, 15, C.Ink) }
             Abs(r = 30, t = 30) { VTxt("SYS.UI/02 · GRID 6×N", FMono, 7, C.Ink, 0.12f) }
@@ -87,7 +88,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Signal
-        Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }) {
+        Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }, onLongClick = { swap(Config.CHAT) }) {
             Abs(l = 8, t = 6) { VTxt("WHATSAPP", FAnton, 40, C.Red, -0.014f, 0.95f) }
             Abs(l = 60, t = 10) { VTxt("NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 10, t = 8) { VTxt("チャット", FPixel, 13, C.Ink) }
@@ -96,7 +97,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Everyday render + counter
-        Tile(196, 194, 188, 200, Color(0xFF12123A), onClick = { Apps.launch(ctx, Config.GALLERY) }) {
+        Tile(196, 194, 188, 200, Color(0xFF12123A), onClick = { Apps.launch(ctx, Config.GALLERY) }, onLongClick = { swap(Config.GALLERY) }) {
             val img = render
             if (img != null) {
                 Image(
@@ -112,7 +113,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Camera
-        Tile(6, 398, 124, 150, C.Purple, onClick = { Apps.launch(ctx, Config.CAMERA) }) {
+        Tile(6, 398, 124, 150, C.Purple, onClick = { Apps.launch(ctx, Config.CAMERA) }, onLongClick = { swap(Config.CAMERA) }) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = 54.u(), end = 0.u())
                     .rotate(-35f).width(110.u()).height(16.u()).background(C.Orange),
@@ -123,7 +124,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // EZ GO
-        Tile(134, 398, 124, 150, C.Ink, border = 2, borderColor = C.Lime, onClick = { openOrStore(ctx, Config.EZGO) }) {
+        Tile(134, 398, 124, 150, C.Ink, border = 2, borderColor = C.Lime, onClick = { openOrStore(ctx, Config.EZGO) }, onLongClick = { swap(Config.EZGO) }) {
             Abs(l = 6, t = 0) { Txt("02", FAnton, 46, C.Lime, 0f, 1.1f) }
             Abs(l = 8, t = 56) { Txt("スキャン", FPixel, 12, C.Lime) }
             Abs(l = 8, t = 76) { Txt("PHOTOGRAMMETRY", FMono, 7, C.Grey, 0.1f) }
@@ -132,7 +133,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Obsidian
-        Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }) {
+        Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { swap(Config.OBSIDIAN) }) {
             Abs(l = 8, t = 2) { Txt("03", FAnton, 46, C.Ink, 0f, 1.1f) }
             Abs(l = 10, t = 58) { Txt("THE VAULT", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, t = 76) { Stripes(60, 10, C.Orange, C.Ink, 4) }
@@ -200,7 +201,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
                 }
             }
             Abs(r = 10, t = 8) { Txt("読む", FPixel, 13, C.Lime) }
-            Abs(r = 10, b = 6) { Txt("◀▶ PAGES ▲ APPS", FMono, 7, C.Grey, 0.12f) }
+            Abs(r = 10, b = 6) { Txt("◀▶ PAGES ▲ APPS ▼ ALERTS", FMono, 7, C.Grey, 0.1f) }
         }
     }
 }
@@ -225,6 +226,7 @@ fun Home2Screen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val hidden by produceState(0) { value = withContext(Dispatchers.IO) { Apps.unpinned(ctx).size } }
     fun open(ref: AppRef) { if (!Apps.launch(ctx, ref)) go(Screen.Drawer) }
+    fun swap(ref: AppRef) { Ui.slotTarget.value = ref; go(Screen.SlotPick) }
 
     Box(Modifier.fillMaxSize()) {
         // Spotify
@@ -237,7 +239,7 @@ fun Home2Screen(go: (Screen) -> Unit) {
         }
 
         // Bank
-        Tile(6, 214, 186, 170, C.Red, onClick = { open(Config.BANK) }) {
+        Tile(6, 214, 186, 170, C.Red, onClick = { open(Config.BANK) }, onLongClick = { swap(Config.BANK) }) {
             Abs(l = 8, t = 4) { Txt("BANK", FAnton, 66, C.Ink, 0f, 1.05f) }
             Abs(r = 8, b = 50) { Txt("銀行", FPixel, 14, C.Ink) }
             Abs(l = 10, t = 96) { Txt("MONEY · LOOK ONLY", FMono, 8, C.Ink, 0.12f) }
@@ -246,7 +248,7 @@ fun Home2Screen(go: (Screen) -> Unit) {
         }
 
         // Maps
-        Tile(196, 214, 188, 170, C.Cyan, onClick = { open(Config.MAPS) }) {
+        Tile(196, 214, 188, 170, C.Cyan, onClick = { open(Config.MAPS) }, onLongClick = { swap(Config.MAPS) }) {
             Abs(l = 8, t = 4) { Txt("MAPS", FAnton, 66, C.Ink, 0f, 1.05f) }
             Abs(r = 8, b = 50) { Txt("地図", FPixel, 14, C.Ink) }
             Abs(l = 10, t = 96) { Txt("40.4168 N · 3.7038 W", FMono, 8, C.Ink, 0.12f) }
@@ -255,7 +257,7 @@ fun Home2Screen(go: (Screen) -> Unit) {
         }
 
         // Balatro
-        Tile(6, 388, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }) {
+        Tile(6, 388, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }, onLongClick = { swap(Config.BALATRO) }) {
             Abs(l = 8, t = 0) { Txt("BALATRO", FAnton, 46, C.Paper, 0f, 1.1f) }
             Abs(r = 8, t = 4) { Txt("♠", FArchivo, 20, C.Orange) }
             Abs(l = 10, t = 52) { Txt("ゲーム · 01", FPixel, 13, C.Orange) }
@@ -264,7 +266,7 @@ fun Home2Screen(go: (Screen) -> Unit) {
         }
 
         // Chess
-        Tile(196, 388, 188, 150, C.Paper, onClick = { open(Config.CHESS) }) {
+        Tile(196, 388, 188, 150, C.Paper, onClick = { open(Config.CHESS) }, onLongClick = { swap(Config.CHESS) }) {
             Abs(l = 8, t = 0) { Txt("CHESS", FAnton, 60, C.Ink, 0f, 1.1f) }
             Abs(r = 8, t = 6) { Txt("♞", FArchivo, 24, C.Ink) }
             Abs(l = 10, t = 66) { Txt("チェス · 02", FPixel, 13, C.Ink) }
@@ -306,7 +308,12 @@ fun DrawerScreen(go: (Screen) -> Unit) {
     val changed = Apps.changed.intValue
     val apps by produceState(emptyList<AppInfo>(), changed) { value = withContext(Dispatchers.IO) { Apps.unpinned(ctx) } }
     var menu by remember { mutableStateOf<AppInfo?>(null) }
-    val shown = remember(apps, q) { apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) } }
+    Hidden.init(ctx)
+    var showHidden by remember { mutableStateOf(false) }
+    val hiddenNow = Hidden.set.toList()
+    val shown = remember(apps, q, showHidden, hiddenNow) {
+        apps.filter { (q.isBlank() || it.label.contains(q, ignoreCase = true)) && ((it.pkg in hiddenNow) == showHidden) }
+    }
 
     // rows = letter headers and apps, plus where each letter starts so the rail can jump there
     val rows = remember(shown) {
@@ -333,11 +340,12 @@ fun DrawerScreen(go: (Screen) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Tile(6, 40, 378, 100, C.Orange) {
+        Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
             Abs(l = 8, t = 2) { Txt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS", FMono, 9, C.Ink, 0.1f) }
-            Abs(r = 50, t = 44) { Txt("NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 50, t = 44) { Txt(if (showHidden) "HIDDEN · TAP TO LEAVE" else "NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 50, t = 58) { Txt("${hiddenNow.size} HIDDEN · TAP", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Orange, C.Ink, 4) }
         }
 
@@ -430,19 +438,23 @@ fun DrawerScreen(go: (Screen) -> Unit) {
                 Abs(l = 12, t = 8) { Txt(m.label.uppercase().take(24), FAnton, 40, C.Ink, 0f, 1.1f) }
                 Abs(l = 12, b = 8) { Txt(m.pkg.take(44), FMono, 8, C.Dim, 0.06f) }
             }
-            Tile(6, 634, 186, 126, C.Red, onClick = {
+            Tile(6, 634, 378, 60, C.Orange, onClick = { Hidden.toggle(ctx, m.pkg); menu = null }) {
+                Abs(l = 10, t = 4) { Txt(if (m.pkg in hiddenNow) "UNHIDE" else "HIDE", FAnton, 40, C.Ink, 0f, 1.1f) }
+                Abs(r = 10, t = 14) { Txt(if (m.pkg in hiddenNow) "BACK IN THE DRAWER" else "OUT OF THE DRAWER · SEARCH STILL FINDS IT", FMono, 8, C.Ink, 0.08f) }
+            }
+            Tile(6, 698, 186, 62, C.Red, onClick = {
                 menu = null
                 ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + m.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) {
-                Abs(l = 10, t = 4) { Txt("UNINSTALL", FAnton, 40, C.Ink, 0f, 1.1f) }
-                Abs(l = 10, b = 8) { Txt("削除 · GONE FOR GOOD", FMono, 8, C.Ink, 0.1f) }
+                Abs(l = 10, t = 2) { Txt("UNINSTALL", FAnton, 32, C.Ink, 0f, 1.1f) }
+                Abs(l = 10, b = 4) { Txt("削除", FPixel, 10, C.Ink) }
             }
-            Tile(196, 634, 188, 126, C.Cyan, onClick = {
+            Tile(196, 698, 188, 62, C.Cyan, onClick = {
                 menu = null
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + m.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) {
-                Abs(l = 10, t = 4) { Txt("APP INFO", FAnton, 40, C.Ink, 0f, 1.1f) }
-                Abs(l = 10, b = 8) { Txt("STORAGE · PERMISSIONS", FMono, 8, C.Ink, 0.1f) }
+                Abs(l = 10, t = 2) { Txt("APP INFO", FAnton, 32, C.Ink, 0f, 1.1f) }
+                Abs(l = 10, b = 4) { Txt("情報", FPixel, 10, C.Ink) }
             }
             Tile(6, 764, 378, 58, C.Paper, onClick = { menu = null }) {
                 Abs(l = 14, t = 14) { Txt("✕  CANCEL", FArchivo, 20, C.Ink, 0.04f) }

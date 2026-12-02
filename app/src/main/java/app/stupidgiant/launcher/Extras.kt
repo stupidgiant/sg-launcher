@@ -1,0 +1,191 @@
+package app.stupidgiant.launcher
+
+import android.accessibilityservice.AccessibilityService
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
+import android.view.accessibility.AccessibilityEvent
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+// ---------------------------------------------------------------------------------------------
+// 1. Your own picks for the Home and pinned tiles (hold a tile to change it)
+// ---------------------------------------------------------------------------------------------
+object Slots {
+    private fun p(c: Context) = c.getSharedPreferences("slots", Context.MODE_PRIVATE)
+    fun get(c: Context, ref: AppRef): String? = p(c).getString(ref.label, null)
+    fun set(c: Context, ref: AppRef, pkg: String?) {
+        p(c).edit().apply { if (pkg == null) remove(ref.label) else putString(ref.label, pkg) }.apply()
+        Apps.forget()
+    }
+}
+
+@Composable
+fun SlotPickScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val target = Ui.slotTarget.value ?: run { go(Screen.Home); return }
+    var q by remember { mutableStateOf("") }
+    val apps by produceState(emptyList<AppInfo>()) { value = withContext(Dispatchers.IO) { Apps.list(ctx) } }
+    val shown = remember(apps, q) { apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) } }
+    val back = if (target in Config.PINNED_PAGE) Screen.Home2 else Screen.Home
+
+    Box(Modifier.fillMaxSize()) {
+        Tile(6, 40, 378, 100, C.Lime) {
+            Abs(l = 8, t = 2) { Txt("SWAP", FAnton, 80, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 10, t = 8) { Txt("[ 交換 ]", FPixel, 13, C.Ink) }
+            Abs(r = 10, t = 30) { Txt("TILE: ${target.label.uppercase().take(14)}", FMono, 9, C.Ink, 0.1f) }
+            Abs(r = 10, t = 46) { Txt("PICK THE APP IT OPENS", FMono, 8, C.Ink, 0.1f) }
+        }
+        Tile(6, 144, 378, 46, C.Paper) {
+            BasicTextField(
+                value = q, onValueChange = { q = it }, singleLine = true,
+                textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = ink()),
+                cursorBrush = SolidColor(ink()),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (q.isEmpty()) Txt("[ FIND ]", FArchivo, 20, C.Ink, 0.06f)
+                        inner()
+                    }
+                },
+            )
+        }
+        Tile(6, 194, 378, 566, C.Paper) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
+                items(shown, key = { it.pkg }) { a ->
+                    Box(
+                        Modifier.fillMaxWidth().height(44.u())
+                            .pointerInput(a.pkg) {
+                                detectTapGestures {
+                                    Slots.set(ctx, target, a.pkg)
+                                    Toast.makeText(ctx, "${target.label} → ${a.label}", Toast.LENGTH_SHORT).show()
+                                    Ui.slotTarget.value = null
+                                    go(back)
+                                }
+                            },
+                    ) {
+                        Abs(l = 0, t = 10) { Txt(a.label.uppercase().take(28), FArchivo, 18, C.Ink, 0.02f) }
+                        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
+                    }
+                }
+            }
+        }
+        Tile(6, 764, 186, 58, C.Orange, onClick = {
+            Slots.set(ctx, target, null); Ui.slotTarget.value = null; go(back)
+        }) {
+            Abs(l = 12, t = 4) { Txt("RESET", FAnton, 34, C.Ink, 0f, 1.1f) }
+            Abs(l = 12, b = 4) { Txt("BACK TO DEFAULT", FMono, 8, C.Ink, 0.1f) }
+        }
+        Tile(196, 764, 188, 58, C.Paper, onClick = { Ui.slotTarget.value = null; go(back) }) {
+            Abs(l = 14, t = 14) { Txt("✕  CANCEL", FArchivo, 20, C.Ink, 0.04f) }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2. Swipe down: pull the notification shade
+// ---------------------------------------------------------------------------------------------
+object Shade {
+    fun open(c: Context) {
+        try {
+            val sb = c.getSystemService("statusbar")
+            Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb)
+        } catch (e: Exception) {
+            Toast.makeText(c, "This phone won't let the launcher open notifications", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 3. Double-tap to lock: a tiny accessibility service that only presses "lock screen"
+// ---------------------------------------------------------------------------------------------
+class LockService : AccessibilityService() {
+    override fun onServiceConnected() { instance = this }
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+    override fun onInterrupt() {}
+    override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
+    override fun onDestroy() { instance = null; super.onDestroy() }
+
+    companion object {
+        @Volatile var instance: LockService? = null
+
+        fun lock(c: Context) {
+            val s = instance
+            if (s != null) { s.performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN); return }
+            Toast.makeText(c, "Turn on SG Launcher under Accessibility > Installed apps, once", Toast.LENGTH_LONG).show()
+            c.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 4. Apps hidden from the drawer (still found by search)
+// ---------------------------------------------------------------------------------------------
+object Hidden {
+    val set = mutableStateListOf<String>()
+    private var loaded = false
+    private fun p(c: Context) = c.getSharedPreferences("hidden", Context.MODE_PRIVATE)
+
+    fun init(c: Context) {
+        if (loaded) return
+        loaded = true
+        set.addAll(p(c).getStringSet("pkgs", emptySet()) ?: emptySet())
+    }
+
+    fun toggle(c: Context, pkg: String) {
+        init(c)
+        if (pkg in set) set.remove(pkg) else set.add(pkg)
+        p(c).edit().putStringSet("pkgs", set.toSet()).apply()
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 5. Focus ends on time, even if the launcher is closed
+// ---------------------------------------------------------------------------------------------
+class FocusEndReceiver : BroadcastReceiver() {
+    override fun onReceive(c: Context, i: Intent) { Focus.stop(c) }
+}
+
+object FocusAlarm {
+    private fun pi(c: Context) = PendingIntent.getBroadcast(
+        c, 7, Intent(c, FocusEndReceiver::class.java),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
+    fun set(c: Context, at: Long) {
+        val am = c.getSystemService(AlarmManager::class.java)
+        if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c))
+        else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi(c))
+    }
+
+    fun cancel(c: Context) { c.getSystemService(AlarmManager::class.java).cancel(pi(c)) }
+}

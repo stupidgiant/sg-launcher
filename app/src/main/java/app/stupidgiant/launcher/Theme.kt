@@ -119,8 +119,10 @@ fun Tile(
     border: Int = 0, borderColor: Color = Color.Unspecified,
     onClick: (() -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    onDoubleClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     val night = LocalNight.current
     val accent = nightAccent(bg)
     var pressed by remember { mutableStateOf(false) }
@@ -143,11 +145,15 @@ fun Tile(
         .background(if (night) Color.Black else bg)
     val borderW = if (border > 0) border else if (night) 2 else 0
     if (borderW > 0) m = m.border(borderW.u(), if (border > 0) borderColor else accent)
-    if (onClick != null || onLongClick != null) {
-        m = m.pointerInput(onClick, onLongClick) {
+    if (onClick != null || onLongClick != null || onDoubleClick != null) {
+        m = m.pointerInput(onClick, onLongClick, onDoubleClick) {
             detectTapGestures(
                 onPress = { pressed = true; tryAwaitRelease(); pressed = false },
-                onLongPress = { onLongClick?.invoke() },
+                onLongPress = if (onLongClick == null) null else { _ ->
+                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                    onLongClick()
+                },
+                onDoubleTap = if (onDoubleClick == null) null else { _ -> onDoubleClick() },
                 onTap = { onClick?.invoke() },
             )
         }
