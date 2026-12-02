@@ -7,6 +7,10 @@ import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.ContentUris
 import android.content.Context
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import androidx.lifecycle.LifecycleEventObserver
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
@@ -232,17 +236,33 @@ object Focus {
 @Composable
 fun rememberBattery(): State<Int> {
     val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
     val level = remember { mutableIntStateOf(currentBattery(ctx)) }
-    DisposableEffect(ctx) {
+    // Listens only while the launcher is on screen; re-reads the level when you come back.
+    DisposableEffect(owner) {
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 val l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
-                val s = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
-                if (l >= 0 && s > 0) level.intValue = l * 100 / s
+                val sc = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                if (l >= 0 && sc > 0) level.intValue = l * 100 / sc
             }
         }
-        ContextCompat.registerReceiver(ctx, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
-        onDispose { ctx.unregisterReceiver(receiver) }
+        var registered = false
+        val obs = LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START && !registered) {
+                level.intValue = currentBattery(ctx)
+                ContextCompat.registerReceiver(ctx, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+                registered = true
+            } else if (e == Lifecycle.Event.ON_STOP && registered) {
+                ctx.unregisterReceiver(receiver)
+                registered = false
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose {
+            owner.lifecycle.removeObserver(obs)
+            if (registered) ctx.unregisterReceiver(receiver)
+        }
     }
     return level
 }
@@ -258,8 +278,17 @@ fun photosGranted(ctx: Context): Boolean =
 fun rememberLatestRender(): State<ImageBitmap?> {
     val ctx = LocalContext.current
     val tick = Ui.photosTick.intValue
-    return produceState<ImageBitmap?>(null, tick) {
-        value = withContext(Dispatchers.IO) { latestRender(ctx) }
+    val changed = remember { mutableIntStateOf(0) }
+    // A new render saved to the gallery refreshes the tile right away.
+    DisposableEffect(ctx) {
+        val obs = object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { changed.intValue++ }
+        }
+        ctx.contentResolver.registerContentObserver(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, true, obs)
+        onDispose { ctx.contentResolver.unregisterContentObserver(obs) }
+    }
+    return produceState<ImageBitmap?>(null, tick, changed.intValue) {
+        value = withContext(Dispatchers.IO) { latestRender(ctx) } ?: value
     }
 }
 

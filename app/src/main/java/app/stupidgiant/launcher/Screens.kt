@@ -129,13 +129,22 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Index
-        Tile(6, 552, 378, 110, C.Paper, onClick = { go(Screen.Index) }) {
-            Abs(l = 8, t = 0) { Txt("INDEX", FAnton, 104, C.Ink, -0.01f, 1.0f) }
-            Abs(r = 60, t = 10) { Txt("インデックス", FPixel, 13, C.Ink) }
-            Abs(r = 60, t = 32) { Txt("09 APPS", FMono, 8, C.Ink, 0.1f) }
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()).width(44.u()).height(94.u()).background(ink())) {
-                Txt("▲", FArchivo, 18, if (LocalNight.current) Color.Black else C.Lime, modifier = Modifier.align(Alignment.Center))
+        Tile(6, 552, 186, 110, C.Paper, onClick = { go(Screen.Index) }) {
+            Abs(l = 6, t = 0) { Txt("INDEX", FAnton, 62, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 62) { Txt("インデックス", FPixel, 12, C.Ink) }
+            Abs(l = 8, b = 6) { Txt("TIME + LIMITS", FMono, 8, C.Ink, 0.1f) }
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()).width(30.u()).height(94.u()).background(ink())) {
+                Txt("▲", FArchivo, 14, if (LocalNight.current) Color.Black else C.Lime, modifier = Modifier.align(Alignment.Center))
             }
+        }
+
+        // Spotify
+        Tile(196, 552, 188, 110, C.Lime, onClick = { Apps.launch(ctx, Config.SPOTIFY) }) {
+            Abs(l = 6, t = 0) { Txt("SPOTIFY", FAnton, 52, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 8, t = 62) { Txt("音楽", FPixel, 13, C.Ink) }
+            Abs(l = 10, t = 62) { Txt("♪ MUSIC", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 10, b = 7) { Barcode(110, 12, C.Ink) }
+            Abs(r = 8, b = 2) { Txt("04", FAnton, 30, C.Ink, 0f, 1.1f) }
         }
 
         // Focus
