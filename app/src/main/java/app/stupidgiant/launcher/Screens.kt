@@ -77,8 +77,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
 
         // Signal
         Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }) {
-            Abs(l = 8, t = 6) { VTxt("WHATSAPP", FAnton, 52, C.Red, -0.014f, 0.95f) }
-            Abs(l = 66, t = 10) { VTxt("NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
+            Abs(l = 8, t = 6) { VTxt("WHATSAPP", FAnton, 46, C.Red, -0.014f, 0.95f) }
+            Abs(l = 60, t = 10) { VTxt("NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 10, t = 8) { VTxt("シグナル", FPixel, 13, C.Ink) }
             Abs(r = 10, b = 28) { Txt("[%02d]".format(waiting), FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt("PEOPLE WAITING", FArchivo, 12, C.Ink, 0.06f) }
