@@ -11,6 +11,8 @@
     <!-- File search: the launcher indexes file names and paths, never contents. -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" tools:ignore="ScopedStorage" />
 
+    <uses-feature android:name="android.software.live_wallpaper" android:required="false" />
+
     <queries>
         <package android:name="com.android.vending" />
         <intent>
@@ -56,6 +58,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <service
+            android:name=".LockWallpaper"
+            android:exported="true"
+            android:label="SG Lock"
+            android:permission="android.permission.BIND_WALLPAPER">
+            <intent-filter>
+                <action android:name="android.service.wallpaper.WallpaperService" />
+            </intent-filter>
+            <meta-data android:name="android.service.wallpaper" android:resource="@xml/lock_wallpaper" />
+        </service>
 
         <receiver android:name=".FocusEndReceiver" android:exported="false" />
 

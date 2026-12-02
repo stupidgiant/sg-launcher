@@ -741,6 +741,7 @@ fun SetupScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
         Item("NOTIFICATION ACCESS", "CHAT PEOPLE COUNT", SignalListener.enabled(ctx)) { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
         Item("DO NOT DISTURB", "FOCUS MODE", Focus.granted(ctx)) { open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
         Item("PHOTOS", "LATEST EVERYDAY TILE", photosGranted(ctx)) { requestPhotos() },
+        Item("LOCK SCREEN", "BLACK AMOLED LOCK · LIVE WALLPAPER", LockWallpaper.isActive(ctx)) { LockWallpaper.pick(ctx) },
     )
 
     Box(Modifier.fillMaxSize()) {
