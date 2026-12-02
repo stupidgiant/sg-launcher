@@ -80,6 +80,9 @@ object Config {
     /** Shining 3D scanner app; package unknown, found by name. */
     val EZGO = AppRef("EXStar", null, listOf("EX Star", "Einstar", "EZ GO", "Shining"))
     val CLAUDE = AppRef("Claude", "com.anthropic.claude")
+    /** The reader. Install it from the page (browser menu > Add to Home screen) and the tile opens the app. */
+    val STILLWORD = AppRef("Stillword", null, listOf("Fast Reader"))
+    const val STILLWORD_URL = "https://stupidgiant.github.io/fast-reader-2000/"
     val CHATGPT = AppRef("ChatGPT", "com.openai.chatgpt")
     val OBSIDIAN = AppRef("Obsidian", "md.obsidian")
     val GALLERY = AppRef("Gallery", "com.sec.android.gallery3d")

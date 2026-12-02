@@ -188,11 +188,27 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // ticker
-        Tile(6, 770, 378, 56, C.Panel) {
-            Abs(l = 10, t = 8) { Barcode(120, 14, C.Lime) }
-            Abs(r = 10, t = 8) { Txt("SG-02 / UNIT S23+", FMono, 8, C.Grey, 0.12f) }
-            Abs(l = 10, b = 8) { Txt("◀ ▶ PAGES  ▲ APPS  2 FINGERS = FIND", FMono, 8, C.Lime, 0.14f) }
+        // Stillword, the reader: installed web app if it's there, otherwise its page
+        Tile(6, 770, 378, 56, C.Panel, onClick = { openStillword(ctx) }) {
+            Abs(l = 10, t = 4) { Txt("STILLWORD", FAnton, 30, C.Paper, 0f, 1.1f) }
+            // one word, red anchor letter, like the reader shows it
+            Abs(l = 168, t = 8) {
+                Row {
+                    Txt("re", FArchivo, 22, C.Paper, 0.02f)
+                    Txt("a", FArchivo, 22, C.Red, 0.02f)
+                    Txt("d", FArchivo, 22, C.Paper, 0.02f)
+                }
+            }
+            Abs(r = 10, t = 8) { Txt("読む", FPixel, 13, C.Lime) }
+            Abs(r = 10, b = 6) { Txt("◀▶ PAGES ▲ APPS", FMono, 7, C.Grey, 0.12f) }
         }
+    }
+}
+
+/** Opens the installed Stillword web app, or its page in the browser. */
+fun openStillword(ctx: android.content.Context) {
+    if (!Apps.launch(ctx, Config.STILLWORD)) {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Config.STILLWORD_URL)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 }
 
