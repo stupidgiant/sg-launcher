@@ -27,8 +27,8 @@ jobs:
         with:
           name: sg-launcher-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Publish as the "latest" release
-        if: github.event_name != 'pull_request' (easy download on the phone)
+      - name: Publish as the "latest" release (easy download on the phone)
+        if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
