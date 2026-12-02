@@ -1,5 +1,6 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -113,7 +114,21 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Camera
-        Tile(6, 398, 124, 150, C.Purple, onClick = { Apps.launch(ctx, Config.CAMERA) }, onLongClick = { swap(Config.CAMERA) }) {
+        // Camera: tap = camera, hold = shutter snaps shut and the gallery opens
+        val shutter = remember { androidx.compose.animation.core.Animatable(0f) }
+        val flash = remember { androidx.compose.animation.core.Animatable(0f) }
+        val camScope = rememberCoroutineScope()
+        Tile(6, 398, 124, 150, C.Purple, onClick = { Apps.launch(ctx, Config.CAMERA) }, onLongClick = {
+            camScope.launch {
+                shutter.snapTo(0f); flash.snapTo(0f)
+                shutter.animateTo(1f, androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                flash.snapTo(1f)
+                Apps.launch(ctx, Config.GALLERY)
+                flash.animateTo(0f, androidx.compose.animation.core.tween(380))
+                kotlinx.coroutines.delay(250)
+                shutter.animateTo(0f, androidx.compose.animation.core.tween(320))
+            }
+        }) {
             Box(
                 Modifier.align(Alignment.TopEnd).padding(top = 54.u(), end = 0.u())
                     .rotate(-35f).width(110.u()).height(16.u()).background(C.Orange),
@@ -121,6 +136,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 2) { Txt("01", FAnton, 46, C.Paper, 0f, 1.1f) }
             Abs(l = 10, t = 58) { Txt("● REC", FPixel, 12, C.Orange) }
             Abs(l = 8, b = 8) { Txt("CAMERA", FArchivo, 17, C.Paper, 0.02f) }
+            ShutterOverlay(shutter.value, flash.value)
         }
 
         // EZ GO
@@ -204,6 +220,33 @@ fun HomeScreen(go: (Screen) -> Unit) {
             Abs(r = 10, b = 6) { Txt("◀▶ PAGES ▲ APPS ▼ ALERTS", FMono, 7, C.Grey, 0.1f) }
         }
     }
+}
+
+/** Six aperture blades closing in on the tile, then a white flash. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.ShutterOverlay(k: Float, flash: Float) {
+    if (k <= 0f && flash <= 0f) return
+    val night = LocalNight.current
+    androidx.compose.foundation.Canvas(Modifier.matchParentSize()) {
+        val c = center
+        val far = size.maxDimension
+        val hole = far * 0.75f * (1f - k)
+        val blade = if (night) Color.Black else C.Ink
+        // each blade: a big slab whose inner edge is tangent to the opening, spun as it closes
+        for (i in 0 until 6) {
+            rotate(i * 60f + k * 75f, c) {
+                drawRect(blade, androidx.compose.ui.geometry.Offset(c.x - far, c.y - hole - far * 2),
+                    androidx.compose.ui.geometry.Size(far * 2, far * 2))
+                drawLine(C.Orange, androidx.compose.ui.geometry.Offset(c.x - far, c.y - hole),
+                    androidx.compose.ui.geometry.Offset(c.x + far, c.y - hole), strokeWidth = 2.5f)
+            }
+        }
+        if (k > 0.9f) {
+            drawCircle(C.Orange, radius = 6f, center = c)
+        }
+        if (flash > 0f) drawRect(Color.White.copy(alpha = flash))
+    }
+    if (k > 0.85f) Abs(l = 8, t = 58) { Txt("● SNAP", FPixel, 12, C.Orange) }
 }
 
 /** Opens the installed Stillword web app, or its page in the browser. */
