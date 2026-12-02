@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -78,21 +80,24 @@ fun Root(requestPhotos: () -> Unit) {
     val night = when (Ui.nightOverride.intValue) { 1 -> true; 2 -> false; else -> auto }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(if (night) Color.Black else C.Ink)) {
-        val u = maxWidth.value / 390f
+        // fit the 390x844 design inside any screen (phone fills it, tablet gets black side bars)
+        val u = minOf(maxWidth.value / 390f, maxHeight.value / 844f)
         CompositionLocalProvider(LocalU provides u, LocalNight provides night) {
-            val swipes = Modifier.fillMaxSize().swipes(
-                screen,
-                onLeft = { if (screen == Screen.Home) screen = Screen.Home2 },
-                onRight = { if (screen == Screen.Home2) screen = Screen.Home },
-                onUp = { screen = Screen.Drawer },
-            )
-            when (screen) {
-                Screen.Home -> Box(swipes) { HomeScreen { screen = it } }
-                Screen.Home2 -> Box(swipes) { Home2Screen { screen = it } }
-                Screen.Drawer -> DrawerScreen { screen = it }
-                Screen.Index -> IndexScreen { screen = it }
-                Screen.Focus -> FocusScreen { screen = it }
-                Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
+            Box(Modifier.align(Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)) {
+                val swipes = Modifier.fillMaxSize().swipes(
+                    screen,
+                    onLeft = { if (screen == Screen.Home) screen = Screen.Home2 },
+                    onRight = { if (screen == Screen.Home2) screen = Screen.Home },
+                    onUp = { screen = Screen.Drawer },
+                )
+                when (screen) {
+                    Screen.Home -> Box(swipes) { HomeScreen { screen = it } }
+                    Screen.Home2 -> Box(swipes) { Home2Screen { screen = it } }
+                    Screen.Drawer -> DrawerScreen { screen = it }
+                    Screen.Index -> IndexScreen { screen = it }
+                    Screen.Focus -> FocusScreen { screen = it }
+                    Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
+                }
             }
         }
     }
