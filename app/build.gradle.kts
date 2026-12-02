@@ -12,7 +12,8 @@ android {
         applicationId = "app.stupidgiant.launcher"
         minSdk = 31
         targetSdk = 35
-        versionCode = 1
+        // CI run number, so every build is a real update to Android (and Play Protect)
+        versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInt()
         versionName = "0.1.0"
     }
 

@@ -182,6 +182,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     var configured by remember { mutableStateOf(Spotify.configured(app)) }
     var filter by remember { mutableStateOf<String?>(null) }
     var shelf by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { Spotify.init(app) }
@@ -223,14 +224,28 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(18.u()),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Header(all.size, status, onSync = { if (signedIn) scope.launch { Spotify.sync(app) } })
+                Header(
+                    all.size, status,
+                    onSync = { if (signedIn) scope.launch { Spotify.sync(app) } },
+                    onSetup = { editing = true },
+                )
             }
 
-            if (!configured || !signedIn) {
+            if (!configured || !signedIn || editing) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Connect(
-                        needsSetup = !configured,
-                        onSaved = { id, pl -> Spotify.saveSetup(app, id, pl); configured = Spotify.configured(app) },
+                        needsSetup = !configured || editing,
+                        canCancel = editing && configured,
+                        onSaved = { id, pl ->
+                            // a new Client ID means the old login belongs to another app: sign in again
+                            if (id.trim() != Spotify.clientId(app)) Spotify.signOut(app)
+                            Spotify.saveSetup(app, id, pl)
+                            configured = Spotify.configured(app)
+                            editing = false
+                            if (Spotify.signedIn.value) scope.launch { Spotify.sync(app) }
+                        },
+                        onEdit = { editing = true },
+                        onCancel = { editing = false },
                         onConnect = { Spotify.login(ctx) },
                     )
                 }
@@ -282,12 +297,14 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
 }
 
 @Composable
-private fun Header(count: Int, status: String, onSync: () -> Unit) {
+private fun Header(count: Int, status: String, onSync: () -> Unit, onSetup: () -> Unit) {
     Column {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
             T("COLLECTION", FAnton, 54, C.Paper, -0.01f, lh = 1f, modifier = Modifier.weight(1f))
             Column(
-                Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onSync() }) }.padding(start = 8.u(), bottom = 6.u()),
+                // tap: sync again · hold: Spotify setup (Client ID, playlist)
+                Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onSync() }, onLongPress = { onSetup() }) }
+                    .padding(start = 8.u(), bottom = 6.u()),
                 horizontalAlignment = Alignment.End,
             ) {
                 T("SG—CD · ↻", FMono, 11, C.Lime)
@@ -469,7 +486,10 @@ private fun NowBar(now: NowPlaying?, modifier: Modifier, onToggle: () -> Unit, o
 
 /** First run: paste the Client ID and the playlist link, then sign in. */
 @Composable
-private fun Connect(needsSetup: Boolean, onSaved: (String, String) -> Unit, onConnect: () -> Unit) {
+private fun Connect(
+    needsSetup: Boolean, canCancel: Boolean,
+    onSaved: (String, String) -> Unit, onEdit: () -> Unit, onCancel: () -> Unit, onConnect: () -> Unit,
+) {
     val ctx = LocalContext.current
     var id by remember { mutableStateOf(Spotify.clientId(ctx)) }
     var pl by remember { mutableStateOf(Spotify.playlist(ctx)) }
@@ -488,6 +508,12 @@ private fun Connect(needsSetup: Boolean, onSaved: (String, String) -> Unit, onCo
                     .pointerInput(id, pl) { detectTapGestures(onTap = { onSaved(id, pl) }) },
                 contentAlignment = Alignment.Center,
             ) { T("SAVE", FArchivo, 18, C.Ink, 0.04f) }
+            if (canCancel) {
+                Box(
+                    Modifier.fillMaxWidth().height(44.u()).pointerInput(Unit) { detectTapGestures(onTap = { onCancel() }) },
+                    contentAlignment = Alignment.Center,
+                ) { T("CANCEL", FMono, 12, C.Grey, 0.08f) }
+            }
         } else {
             T("CONNECT SPOTIFY", FAnton, 30, C.Lime)
             Box(Modifier.height(6.u()))
@@ -498,6 +524,10 @@ private fun Connect(needsSetup: Boolean, onSaved: (String, String) -> Unit, onCo
                     .pointerInput(Unit) { detectTapGestures(onTap = { onConnect() }) },
                 contentAlignment = Alignment.Center,
             ) { T("CONNECT", FArchivo, 18, C.Ink, 0.04f) }
+            Box(
+                Modifier.fillMaxWidth().height(44.u()).pointerInput(Unit) { detectTapGestures(onTap = { onEdit() }) },
+                contentAlignment = Alignment.Center,
+            ) { T("WRONG CLIENT ID? EDIT SETUP", FMono, 12, C.Grey, 0.08f) }
         }
     }
 }
