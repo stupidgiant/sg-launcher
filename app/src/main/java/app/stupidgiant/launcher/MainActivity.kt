@@ -167,6 +167,9 @@ private fun Modifier.twoFingers(key: Any, onTwo: () -> Unit): Modifier =
                 val e = awaitPointerEvent(PointerEventPass.Initial)
                 val down = e.changes.count { it.pressed }
                 if (down >= 2 && !fired) { fired = true; onTwo() }
+                // once two fingers landed, swallow the rest of the gesture so the tile under
+                // the first finger never sees its tap (no app opens by accident)
+                if (fired) e.changes.forEach { it.consume() }
                 if (down == 0) fired = false
             }
         }

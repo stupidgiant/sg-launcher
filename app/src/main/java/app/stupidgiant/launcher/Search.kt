@@ -1,5 +1,8 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -309,7 +312,16 @@ fun SearchScreen(go: (Screen) -> Unit) {
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
-    LaunchedEffect(Unit) { fr.requestFocus(); kb?.show() }
+    val view = LocalView.current
+    LaunchedEffect(Unit) {
+        // keyboard up straight away; retried because the screen is still sliding in on the first frame
+        repeat(3) { n ->
+            delay(if (n == 0) 30L else 150L)
+            try { fr.requestFocus() } catch (_: Exception) {}
+            kb?.show()
+            ViewCompat.getWindowInsetsController(view)?.show(WindowInsetsCompat.Type.ime())
+        }
+    }
 
     val hits by produceState(emptyList<Hit>(), q, indexed) {
         delay(60) // wait for the next keystroke before searching

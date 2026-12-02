@@ -88,9 +88,9 @@ fun HomeScreen(go: (Screen) -> Unit) {
 
         // Signal
         Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }) {
-            Abs(l = 8, t = 6) { VTxt("WHATSAPP", FAnton, 46, C.Red, -0.014f, 0.95f) }
+            Abs(l = 8, t = 6) { VTxt("WHATSAPP", FAnton, 40, C.Red, -0.014f, 0.95f) }
             Abs(l = 60, t = 10) { VTxt("NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
-            Abs(r = 10, t = 8) { VTxt("シグナル", FPixel, 13, C.Ink) }
+            Abs(r = 10, t = 8) { VTxt("チャット", FPixel, 13, C.Ink) }
             Abs(r = 10, b = 28) { Txt("[%02d]".format(waiting), FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt("PEOPLE WAITING", FArchivo, 12, C.Ink, 0.06f) }
         }
@@ -214,8 +214,8 @@ fun Home2Screen(go: (Screen) -> Unit) {
 
         // Bank
         Tile(6, 214, 186, 170, C.Red, onClick = { open(Config.BANK) }) {
-            Abs(l = 8, t = 0) { Txt("BANK", FAnton, 86, C.Ink, 0f, 1.05f) }
-            Abs(r = 8, t = 8) { Txt("銀行", FPixel, 14, C.Ink) }
+            Abs(l = 8, t = 4) { Txt("BANK", FAnton, 66, C.Ink, 0f, 1.05f) }
+            Abs(r = 8, b = 50) { Txt("銀行", FPixel, 14, C.Ink) }
             Abs(l = 10, t = 96) { Txt("MONEY · LOOK ONLY", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, b = 8) { Stripes(100, 12, C.Red, C.Ink, 5) }
             Abs(r = 8, b = 4) { Txt("05", FAnton, 36, C.Ink, 0f, 1.1f) }
@@ -223,8 +223,8 @@ fun Home2Screen(go: (Screen) -> Unit) {
 
         // Maps
         Tile(196, 214, 188, 170, C.Cyan, onClick = { open(Config.MAPS) }) {
-            Abs(l = 8, t = 0) { Txt("MAPS", FAnton, 86, C.Ink, 0f, 1.05f) }
-            Abs(r = 8, t = 8) { Txt("地図", FPixel, 14, C.Ink) }
+            Abs(l = 8, t = 4) { Txt("MAPS", FAnton, 66, C.Ink, 0f, 1.05f) }
+            Abs(r = 8, b = 50) { Txt("地図", FPixel, 14, C.Ink) }
             Abs(l = 10, t = 96) { Txt("40.4168 N · 3.7038 W", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, b = 8) { Barcode(110, 12, C.Ink) }
             Abs(r = 8, b = 4) { Txt("06", FAnton, 36, C.Ink, 0f, 1.1f) }
