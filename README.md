@@ -31,7 +31,7 @@ Everyday start date (day 1 = 2020-01-15, which gives 2514 on 2 Dec 2026), the re
 - The lock screen can't be replaced by an app on Android; see the notes in the design canvas.
 - Focus mode releases Do Not Disturb when you open the app after the timer ends (no background alarm yet).
 - Samsung's swipe-up gesture sometimes needs "Home app" to be set explicitly; test early.
-- Not built or run yet: the first CI run is the first compile.
+- First CI builds failed on the Android SDK setup step; fixed by using the SDK already on the GitHub runner.
 
 Fonts (Anton, Archivo, JetBrains Mono, DotGothic16) are SIL OFL, from Google Fonts.
 
@@ -41,3 +41,29 @@ Fonts (Anton, Archivo, JetBrains Mono, DotGothic16) are SIL OFL, from Google Fon
 - Swipe up on either page: the drawer, A to Z with search, listing only apps that are not pinned.
 - Apps are found by package name, then by label. Edit `Config.PINNED`, `Config.BANK` etc. in `Data.kt`.
   If a pinned app isn't found, tapping it opens the drawer instead.
+
+## CD wall (Spotify)
+
+Tap the Spotify tile (Home or the pinned page) to open the CD wall: your albums playlist as jewel cases.
+Hold the tile to open Spotify itself.
+
+- **Artist stacks**: any artist with two or more albums gets a stack. Tap it to play the favourite; swipe it, hold it or tap the `+N` chip to fan out all their albums.
+- **In the fanned-out shelf**: tap to play, hold to make that album the favourite. Until you pick one, the favourite is the artist's first album in the playlist.
+- **All albums**: every album A–Z; the chips filter to one artist, in release order. Tap = play, hold = open the album in Spotify.
+- **Bottom bar**: what's playing on your account, with play/pause. Tap it to open Spotify.
+- Tap `SG—CD · ↻` in the header to sync again. Covers are saved on the phone, so the wall works offline (playing still needs Spotify to reach the internet, or the album downloaded in Spotify).
+
+### One-time setup
+
+1. Go to <https://developer.spotify.com/dashboard>, log in, **Create app**. Any name. Redirect URI: `sglauncher://spotify/callback`. Tick **Web API**. (Development mode needs Spotify Premium on the account that owns the app.)
+2. Copy the app's **Client ID**.
+3. In Spotify, share your albums playlist → copy link. It has to be a playlist you own.
+4. Open the CD wall, paste both, **Save**, then **Connect**. Spotify asks you to agree once in the browser and sends you back.
+
+You can also put both in `Config.SPOTIFY_CLIENT_ID` and `Config.ALBUMS_PLAYLIST` instead of pasting.
+
+Playback goes through Spotify's Web API to this phone. If Spotify isn't running yet, the first tap opens the album in Spotify and starts it a couple of seconds later.
+
+## Builds
+
+CI builds on every push to `main` and on pull requests. Builds are signed with `app/debug.keystore` (in the repo on purpose: a debug key, not a secret), so each new APK installs over the last one.

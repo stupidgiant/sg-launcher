@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -46,12 +47,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             Root(requestPhotos = { photoPermission.launch(Manifest.permission.READ_MEDIA_IMAGES) })
         }
+        handleSpotify(intent)
+    }
+
+    /** The browser hands the Spotify login back to us on sglauncher://spotify/callback. */
+    private fun handleSpotify(intent: Intent?): Boolean {
+        val data = intent?.data
+        if (!Spotify.isRedirect(data)) return false
+        val app = applicationContext
+        Spotify.scope.launch { Spotify.handleRedirect(app, data!!) }
+        Ui.albumsTick.intValue++
+        return true
     }
 
     // pressing the Home button while already open brings you back to the home screen
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        Ui.homeTick.intValue++
+        if (!handleSpotify(intent)) Ui.homeTick.intValue++
     }
 }
 
@@ -62,6 +74,7 @@ fun Root(requestPhotos: () -> Unit) {
 
     BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
+    LaunchedEffect(Ui.albumsTick.intValue) { if (Ui.albumsTick.intValue > 0) screen = Screen.Albums }
     LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
 
     val now by rememberNow()
@@ -97,6 +110,7 @@ fun Root(requestPhotos: () -> Unit) {
                     Screen.Index -> IndexScreen { screen = it }
                     Screen.Focus -> FocusScreen { screen = it }
                     Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
+                    Screen.Albums -> AlbumsScreen { screen = it }
                 }
             }
         }
