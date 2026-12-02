@@ -127,12 +127,9 @@ fun Root(requestPhotos: () -> Unit) {
                         val t = targetState
                         val fast = tween<Float>(180)
                         when {
-                            i == Screen.Home && t == Screen.Home2 ->
-                                (slideInHorizontally(tween(340)) { it } + fadeIn(fast)) togetherWith
-                                    (slideOutHorizontally(tween(340)) { -it / 3 } + fadeOut(fast))
-                            i == Screen.Home2 && t == Screen.Home ->
-                                (slideInHorizontally(tween(340)) { -it } + fadeIn(fast)) togetherWith
-                                    (slideOutHorizontally(tween(340)) { it / 3 } + fadeOut(fast))
+                            (i == Screen.Home && t == Screen.Home2) || (i == Screen.Home2 && t == Screen.Home) ->
+                                fadeIn(tween(1)) togetherWith
+                                    (slideOutHorizontally(tween(220)) { if (t == Screen.Home2) -it / 5 else it / 5 } + fadeOut(tween(160)))
                             t == Screen.Drawer ->
                                 (slideInVertically(tween(360)) { it / 2 } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
                             i == Screen.Drawer ->

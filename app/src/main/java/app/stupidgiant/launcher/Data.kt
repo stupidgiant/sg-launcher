@@ -77,7 +77,10 @@ object Config {
     /** The messenger on the Home tile. Its unread chats are what the PEOPLE WAITING count shows. */
     val CHAT = AppRef("WhatsApp", "com.whatsapp")
     val CHAT_PKGS = setOf("com.whatsapp", "com.whatsapp.w4b")
-    val EZGO = AppRef("EZ GO") // package unknown: found by label
+    /** Shining 3D scanner app; package unknown, found by name. */
+    val EZGO = AppRef("EXStar", null, listOf("EX Star", "Einstar", "EZ GO", "Shining"))
+    val CLAUDE = AppRef("Claude", "com.anthropic.claude")
+    val CHATGPT = AppRef("ChatGPT", "com.openai.chatgpt")
     val OBSIDIAN = AppRef("Obsidian", "md.obsidian")
     val GALLERY = AppRef("Gallery", "com.sec.android.gallery3d")
 

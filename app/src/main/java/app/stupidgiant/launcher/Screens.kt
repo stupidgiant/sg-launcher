@@ -123,12 +123,12 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // EZ GO
-        Tile(134, 398, 124, 150, C.Ink, border = 2, borderColor = C.Lime, onClick = { Apps.launch(ctx, Config.EZGO) }) {
+        Tile(134, 398, 124, 150, C.Ink, border = 2, borderColor = C.Lime, onClick = { openOrStore(ctx, Config.EZGO) }) {
             Abs(l = 6, t = 0) { Txt("02", FAnton, 46, C.Lime, 0f, 1.1f) }
             Abs(l = 8, t = 56) { Txt("スキャン", FPixel, 12, C.Lime) }
             Abs(l = 8, t = 76) { Txt("PHOTOGRAMMETRY", FMono, 7, C.Grey, 0.1f) }
             Abs(l = 8, t = 86) { Txt("EINSTAR", FMono, 7, C.Grey, 0.1f) }
-            Abs(l = 6, b = 6) { Txt("EZ GO", FArchivo, 19, C.Paper, 0.02f) }
+            Abs(l = 6, b = 6) { Txt("EXSTAR", FArchivo, 19, C.Paper, 0.02f) }
         }
 
         // Obsidian
@@ -196,6 +196,14 @@ fun HomeScreen(go: (Screen) -> Unit) {
     }
 }
 
+/** Launch the app, or search the Play Store for it if it isn't installed. */
+fun openOrStore(ctx: android.content.Context, ref: AppRef) {
+    if (!Apps.launch(ctx, ref)) {
+        android.widget.Toast.makeText(ctx, "${ref.label} not found, opening Play Store", android.widget.Toast.LENGTH_SHORT).show()
+        openPlay(ctx, ref.label)
+    }
+}
+
 @Composable
 fun Home2Screen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
@@ -249,14 +257,17 @@ fun Home2Screen(go: (Screen) -> Unit) {
         }
 
         // All apps
-        Tile(6, 542, 378, 218, C.Orange, onClick = { go(Screen.Drawer) }) {
-            Abs(l = 8, t = 0) { Txt("ALL", FAnton, 104, C.Ink, 0f, 1.0f) }
-            Abs(l = 8, t = 92) { Txt("APPS", FAnton, 104, C.Ink, 0f, 1.0f) }
-            Abs(r = 10, t = 8) { Txt("全部", FPixel, 15, C.Ink) }
-            Abs(r = 10, t = 34) { Txt("$hidden MORE", FMono, 10, C.Ink, 0.12f) }
-            Abs(r = 10, b = 10) { Txt("▲", FArchivo, 40, C.Ink) }
-            Abs(l = 10, b = 8) { Txt("A → Z · SEARCH", FMono, 9, C.Ink, 0.12f) }
+        Tile(6, 542, 186, 218, C.Orange, onClick = { go(Screen.Drawer) }) {
+            Abs(l = 8, t = 4) { Txt("ALL", FAnton, 72, C.Ink, 0f, 1.0f) }
+            Abs(l = 8, t = 72) { Txt("APPS", FAnton, 72, C.Ink, 0f, 1.0f) }
+            Abs(r = 8, t = 8) { Txt("全部", FPixel, 14, C.Ink) }
+            Abs(l = 10, t = 152) { Txt("$hidden MORE", FMono, 9, C.Ink, 0.12f) }
+            Abs(r = 8, b = 4) { Txt("▲", FArchivo, 28, C.Ink) }
+            Abs(l = 10, b = 8) { Txt("A → Z", FMono, 9, C.Ink, 0.12f) }
         }
+
+        // Gremlin: hold and drag left for Claude, right for ChatGPT
+        Gremlin(196, 542, 188, 218)
 
         Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
             Abs(l = 14, t = 14) { Txt("▶  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }

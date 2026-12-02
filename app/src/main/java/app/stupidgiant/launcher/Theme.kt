@@ -128,16 +128,16 @@ fun Tile(
     // tiles assemble in from the top of the screen down, a few milliseconds apart
     val appear = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
-        delay((y / 6).toLong().coerceAtMost(130L))
-        appear.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+        delay((y * 0.42f + x * 0.22f).toLong())
+        appear.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow))
     }
-    val lift = 18.u()
+    val lift = 28.u()
     var m = Modifier.offset(x.u(), y.u()).size(w.u(), h.u())
         .graphicsLayer {
             alpha = appear.value.coerceIn(0f, 1f)
             translationY = (1f - appear.value) * lift.toPx()
-            scaleX = press * (0.97f + 0.03f * appear.value)
-            scaleY = press * (0.97f + 0.03f * appear.value)
+            scaleX = press * (0.82f + 0.18f * appear.value)
+            scaleY = press * (0.82f + 0.18f * appear.value)
         }
         .clipToBounds()
         .background(if (night) Color.Black else bg)
