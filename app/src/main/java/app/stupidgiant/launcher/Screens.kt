@@ -35,6 +35,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -51,9 +54,7 @@ private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 @Composable
 fun HomeScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
-    val now by produceState(LocalDateTime.now()) {
-        while (true) { value = LocalDateTime.now(); delay(1000) }
-    }
+    val now by rememberNow()
     val time = now.format(DateTimeFormatter.ofPattern("HH:mm"))
     val date = now.format(DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", Locale.ENGLISH)).uppercase()
     val day = ChronoUnit.DAYS.between(Config.EVERYDAY_START, now.toLocalDate()) + 1
@@ -87,7 +88,10 @@ fun HomeScreen(go: (Screen) -> Unit) {
         Tile(196, 194, 188, 200, Color(0xFF12123A), onClick = { Apps.launch(ctx, Config.GALLERY) }) {
             val img = render
             if (img != null) {
-                Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Image(
+                    img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                    alpha = if (LocalNight.current) 0.8f else 1f,
+                )
             } else {
                 Blob(Modifier.fillMaxSize())
             }
@@ -129,8 +133,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 0) { Txt("INDEX", FAnton, 104, C.Ink, -0.01f, 1.0f) }
             Abs(r = 60, t = 10) { Txt("インデックス", FPixel, 13, C.Ink) }
             Abs(r = 60, t = 32) { Txt("09 APPS", FMono, 8, C.Ink, 0.1f) }
-            Box(Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()).width(44.u()).height(94.u()).background(C.Ink)) {
-                Txt("▲", FArchivo, 18, C.Lime, modifier = Modifier.align(Alignment.Center))
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()).width(44.u()).height(94.u()).background(ink())) {
+                Txt("▲", FArchivo, 18, if (LocalNight.current) Color.Black else C.Lime, modifier = Modifier.align(Alignment.Center))
             }
         }
 
@@ -143,10 +147,12 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Battery
-        Tile(196, 666, 188, 100, C.Magenta) {
+        // tap to cycle night mode: AUTO / NIGHT / DAY
+        val modeLabel = when (Ui.nightOverride.intValue) { 1 -> "NIGHT"; 2 -> "DAY"; else -> "AUTO" }
+        Tile(196, 666, 188, 100, C.Magenta, onClick = { Ui.nightOverride.intValue = (Ui.nightOverride.intValue + 1) % 3 }) {
             Abs(l = 10, t = 8) { Txt("BATTERY", FMono, 9, C.Ink, 0.12f) }
             Abs(l = 8, t = 14) { Txt("$battery", FAnton, 64, C.Ink, 0f, 1.1f) }
-            Abs(r = 8, t = 6) { Txt("電池", FPixel, 13, C.Ink) }
+            Abs(r = 8, t = 8) { Txt("$modeLabel · 電池", FPixel, 12, C.Ink) }
             Row(
                 Modifier.align(Alignment.BottomStart).padding(start = 10.u(), end = 10.u(), bottom = 8.u()).fillMaxWidth(),
             ) {
@@ -154,8 +160,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
                 for (i in 0 until 10) {
                     val m = Modifier.weight(1f).height(10.u()).padding(end = if (i < 9) 3.u() else 0.u())
                     Box(m) {
-                        if (i < filled) Box(Modifier.fillMaxSize().background(C.Ink))
-                        else Box(Modifier.fillMaxSize().border(1.u(), C.Ink))
+                        if (i < filled) Box(Modifier.fillMaxSize().background(ink()))
+                        else Box(Modifier.fillMaxSize().border(1.u(), ink()))
                     }
                 }
             }
@@ -177,18 +183,18 @@ private fun AppRow(code: String, name: String, minutes: Int, limit: Int?, onClic
         Modifier.fillMaxWidth().height(40.u()).pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) },
     ) {
         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(38.u())) { Txt(code, FMono, 9, Color(0xFF55554F)) }
+            Box(Modifier.width(38.u())) { Txt(code, FMono, 9, C.Dim) }
             Box(Modifier.weight(1f)) { Txt(name, FArchivo, 18, C.Ink, 0.02f) }
             if (over) {
-                Box(Modifier.background(C.Red).padding(horizontal = 6.u(), vertical = 2.u())) { Txt("LIMIT", FMono, 9, C.Ink, 0.08f) }
+                Box(Modifier.background(C.Red).padding(horizontal = 6.u(), vertical = 2.u())) { Txt("LIMIT", FMono, 9, Color.Black, 0.08f) }
                 Box(Modifier.width(8.u()))
             }
             Txt(hm(minutes), FMono, 12, C.Ink)
         }
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(C.Ink))
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
         Box(
             Modifier.align(Alignment.BottomStart).width((minutes * 2.6f).toInt().coerceIn(2, 330).u()).height(3.u())
-                .background(if (over) C.Red else C.Ink),
+                .background(if (over) C.Red else ink()),
         )
     }
 }
@@ -198,10 +204,13 @@ fun IndexScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     var q by remember { mutableStateOf("") }
     val apps by produceState(emptyList<AppInfo>()) { value = withContext(Dispatchers.IO) { Apps.list(ctx) } }
-    val usage by produceState(emptyMap<String, Int>()) {
-        while (true) {
-            value = if (Usage.granted(ctx)) withContext(Dispatchers.IO) { Usage.todayMinutes(ctx) } else emptyMap()
-            delay(30_000)
+    val owner = LocalLifecycleOwner.current
+    val usage by produceState(emptyMap<String, Int>(), owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = if (Usage.granted(ctx)) withContext(Dispatchers.IO) { Usage.todayMinutes(ctx) } else emptyMap()
+                delay(30_000)
+            }
         }
     }
     val shown = apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) }
@@ -221,8 +230,8 @@ fun IndexScreen(go: (Screen) -> Unit) {
                 value = q,
                 onValueChange = { q = it },
                 singleLine = true,
-                textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = C.Ink),
-                cursorBrush = SolidColor(C.Ink),
+                textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = ink()),
+                cursorBrush = SolidColor(ink()),
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -279,9 +288,8 @@ fun IndexScreen(go: (Screen) -> Unit) {
 @Composable
 fun FocusScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
-    val nowMs by produceState(System.currentTimeMillis()) {
-        while (true) { value = System.currentTimeMillis(); delay(1000) }
-    }
+    val tickNow by rememberNow()
+    val nowMs = tickNow.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
     val end = Focus.endAt(ctx)
     val active = end > nowMs
     // timer ran out while we were not looking: release Do Not Disturb
@@ -352,9 +360,9 @@ fun FocusScreen(go: (Screen) -> Unit) {
 @Composable
 fun SetupScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
     val ctx = LocalContext.current
-    // ticking state makes the ON/OFF labels refresh when coming back from a settings page
-    val tick by produceState(0) { while (true) { delay(1000); value += 1 } }
-    if (tick < 0) return
+    // refreshes whenever the screen comes back into view, so the ON/OFF labels update after a settings page
+    val tick by rememberNow()
+    if (tick.year < 0) return
     fun open(action: String) = ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 
     data class Item(val title: String, val why: String, val on: Boolean, val act: () -> Unit)

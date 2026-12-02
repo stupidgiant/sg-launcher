@@ -12,6 +12,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -21,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 class MainActivity : ComponentActivity() {
@@ -56,9 +58,24 @@ fun Root(requestPhotos: () -> Unit) {
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
     LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(C.Ink)) {
+    val now by rememberNow()
+    val system = isSystemInDarkTheme()
+    val auto = when (Config.NIGHT) {
+        NightMode.ALWAYS -> true
+        NightMode.NEVER -> false
+        NightMode.SYSTEM -> system
+        NightMode.TIME -> {
+            val t = now.toLocalTime()
+            val s = Config.NIGHT_START
+            val e = Config.NIGHT_END
+            if (s.isAfter(e)) !t.isBefore(s) || t.isBefore(e) else !t.isBefore(s) && t.isBefore(e)
+        }
+    }
+    val night = when (Ui.nightOverride.intValue) { 1 -> true; 2 -> false; else -> auto }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(if (night) Color.Black else C.Ink)) {
         val u = maxWidth.value / 390f
-        CompositionLocalProvider(LocalU provides u) {
+        CompositionLocalProvider(LocalU provides u, LocalNight provides night) {
             when (screen) {
                 Screen.Home -> HomeScreen { screen = it }
                 Screen.Index -> IndexScreen { screen = it }

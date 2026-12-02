@@ -28,17 +28,37 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
 import java.time.ZoneId
 
 data class AppRef(val label: String, val pkg: String? = null)
 data class AppInfo(val label: String, val pkg: String)
 
+/** How the AMOLED night look is switched on. */
+enum class NightMode {
+    /** Follow Samsung's dark mode (Settings > Display > Dark mode > Turn on as scheduled > Sunset to sunrise). */
+    SYSTEM,
+    /** Use the fixed window below. Works with no phone settings at all. */
+    TIME,
+    ALWAYS,
+    NEVER,
+}
+
 /** Everything you might want to tweak lives here. */
 object Config {
+    val NIGHT = NightMode.TIME
+    val NIGHT_START: LocalTime = LocalTime.of(20, 0)
+    val NIGHT_END: LocalTime = LocalTime.of(7, 0)
+
     /** Day 1 of the Everydays. The counter shows days since this date, inclusive (2514 on 2 Dec 2026). */
     val EVERYDAY_START: LocalDate = LocalDate.of(2020, 1, 15)
 
@@ -64,6 +84,26 @@ object Config {
 object Ui {
     val photosTick = mutableIntStateOf(0)
     val homeTick = mutableIntStateOf(0)
+
+    /** 0 = automatic, 1 = force night, 2 = force day. Tap the battery tile to cycle. */
+    val nightOverride = mutableIntStateOf(0)
+}
+
+/**
+ * The current time, refreshed once a minute on the minute, and only while the launcher
+ * is on screen. (It also refreshes when you come back to it.)
+ */
+@Composable
+fun rememberNow(): State<LocalDateTime> {
+    val owner = LocalLifecycleOwner.current
+    return produceState(LocalDateTime.now(), owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                value = LocalDateTime.now()
+                delay(60_000L - (System.currentTimeMillis() % 60_000L))
+            }
+        }
+    }
 }
 
 object Apps {

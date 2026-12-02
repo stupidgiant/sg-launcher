@@ -14,6 +14,13 @@ A launcher for the Galaxy S23+ built from the Marathon-style mosaic mockup: loud
 3. Open the app once, long-press the clock tile, and go through Setup: Home app, Usage access, Notification access, Do Not Disturb, Photos.
 4. Settings → Apps → Choose default apps → Home app → SG.
 
+## Night mode (AMOLED)
+
+At night every tile loses its fill and keeps a thin coloured outline on pure black, so almost no pixels are lit.
+By default it switches on between 20:00 and 07:00 (`Config.NIGHT`, `NIGHT_START`, `NIGHT_END`).
+Set `NIGHT = NightMode.SYSTEM` to follow Samsung's dark mode instead (Settings > Display > Dark mode > Turn on as scheduled > Sunset to sunrise).
+Tap the battery tile on Home to cycle AUTO / NIGHT / DAY by hand.
+
 ## Tweak
 
 Everything personal is in `app/src/main/java/app/stupidgiant/launcher/Data.kt` (`Config`):

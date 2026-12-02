@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -47,6 +49,7 @@ object C {
     val Purple = Color(0xFF6A2CFF)
     val Grey = Color(0xFF9A9A92)
     val Panel = Color(0xFF1E1E1C)
+    val Dim = Color(0xFF55554F)
 }
 
 val FAnton = FontFamily(Font(R.font.anton))
@@ -64,6 +67,34 @@ val FPixel = FontFamily(Font(R.font.dotgothic16))
  */
 val LocalU = compositionLocalOf { 1f }
 
+/**
+ * Night mode: pure black AMOLED. Every tile loses its fill and keeps a thin outline,
+ * and the text that was dark-on-colour becomes that colour on black.
+ */
+val LocalNight = compositionLocalOf { false }
+val LocalAccent = compositionLocalOf { C.Lime }
+
+fun nightAccent(bg: Color): Color = when {
+    bg == C.Paper -> Color(0xFFBDBDB6)
+    bg.luminance() < 0.05f -> C.Lime
+    else -> bg
+}
+
+/** The "ink" colour of the current tile: near-black by day, the tile's accent at night. */
+@Composable
+fun ink(): Color = if (LocalNight.current) LocalAccent.current else C.Ink
+
+@Composable
+fun nightText(c: Color): Color {
+    if (!LocalNight.current) return c
+    return when (c) {
+        C.Ink -> LocalAccent.current
+        C.Paper -> Color(0xFFD6D6CF)
+        C.Dim -> C.Grey
+        else -> c
+    }
+}
+
 @Composable fun Int.u(): Dp = (this * LocalU.current).dp
 @Composable fun Int.us(): TextUnit = (this * LocalU.current).sp
 
@@ -76,8 +107,12 @@ fun Tile(
     onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    var m = Modifier.offset(x.u(), y.u()).size(w.u(), h.u()).clipToBounds().background(bg)
-    if (border > 0) m = m.border(border.u(), borderColor)
+    val night = LocalNight.current
+    val accent = nightAccent(bg)
+    var m = Modifier.offset(x.u(), y.u()).size(w.u(), h.u()).clipToBounds()
+        .background(if (night) Color.Black else bg)
+    val borderW = if (border > 0) border else if (night) 2 else 0
+    if (borderW > 0) m = m.border(borderW.u(), if (border > 0) borderColor else accent)
     if (onClick != null || onLongClick != null) {
         m = m.pointerInput(onClick, onLongClick) {
             detectTapGestures(
@@ -86,7 +121,9 @@ fun Tile(
             )
         }
     }
-    Box(m) { content() }
+    CompositionLocalProvider(LocalAccent provides accent) {
+        Box(m) { content() }
+    }
 }
 
 /** Absolute positioning inside a tile, from whichever edges you give. */
@@ -118,7 +155,7 @@ fun Txt(
         style = TextStyle(
             fontFamily = font,
             fontSize = size.us(),
-            color = color,
+            color = nightText(color),
             letterSpacing = spacing.em,
             lineHeight = size.us() * lh,
             drawStyle = if (outline) Stroke(width = 5f) else null,
@@ -160,12 +197,15 @@ fun Barcode(w: Int, h: Int, color: Color) {
 
 @Composable
 fun Stripes(w: Int, h: Int, a: Color, b: Color, period: Int = 8) {
+    val night = LocalNight.current
+    val ca = if (night) Color.Black else a
+    val cb = if (night) LocalAccent.current else b
     Canvas(Modifier.size(w.u(), h.u()).clipToBounds()) {
-        drawRect(a)
+        drawRect(ca)
         val p = period * size.width / w
         var k = -size.height
         while (k < size.width) {
-            drawLine(b, Offset(k, size.height), Offset(k + size.height, 0f), strokeWidth = p * 0.7f)
+            drawLine(cb, Offset(k, size.height), Offset(k + size.height, 0f), strokeWidth = p * 0.7f)
             k += p * 1.4f
         }
     }
