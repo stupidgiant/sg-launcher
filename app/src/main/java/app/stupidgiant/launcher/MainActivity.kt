@@ -2,6 +2,7 @@
 
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.pager.HorizontalPager
@@ -210,9 +211,8 @@ fun Root(requestPhotos: () -> Unit) {
         }
     }
     val sleepFx = remember {
-        androidx.compose.ui.graphics.asComposeRenderEffect(
-            android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sleepMatrix()))
-        )
+        android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sleepMatrix()))
+            .asComposeRenderEffect()
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(if (night) Color.Black else C.Ink)) {
