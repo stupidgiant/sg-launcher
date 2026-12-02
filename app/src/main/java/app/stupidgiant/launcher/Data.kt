@@ -92,6 +92,14 @@ object Config {
     /** Everything on Home or the pinned page. The drawer lists only apps NOT in here. */
     val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAPS, BALATRO, CHESS, BANK)
 
+    /**
+     * Spotify CD wall. Both can also be pasted in on the wall itself the first time you open it.
+     * Client ID: an app you make at developer.spotify.com (redirect URI sglauncher://spotify/callback).
+     */
+    const val SPOTIFY_CLIENT_ID = ""
+    /** The playlist holding all your albums: a share link, a spotify:playlist: URI or the bare ID. */
+    const val ALBUMS_PLAYLIST = ""
+
     /** Daily limits in minutes, by package name. Over the limit turns the row red in Index. */
     val LIMITS_MIN: Map<String, Int> = mapOf(
         "com.instagram.android" to 30,
@@ -103,6 +111,8 @@ object Config {
 object Ui {
     val photosTick = mutableIntStateOf(0)
     val homeTick = mutableIntStateOf(0)
+    /** Goes up when the Spotify login comes back, to show the CD wall. */
+    val albumsTick = mutableIntStateOf(0)
 
     /** 0 = automatic, 1 = force night, 2 = force day. Tap the battery tile to cycle. */
     val nightOverride = mutableIntStateOf(0)

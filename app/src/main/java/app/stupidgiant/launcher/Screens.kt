@@ -47,7 +47,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Home, Home2, Drawer, Index, Focus, Setup }
+enum class Screen { Home, Home2, Drawer, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -139,9 +139,10 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Spotify
-        Tile(196, 552, 188, 110, C.Lime, onClick = { Apps.launch(ctx, Config.SPOTIFY) }) {
+        // tap: the CD wall · hold: Spotify itself
+        Tile(196, 552, 188, 110, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { Apps.launch(ctx, Config.SPOTIFY) }) {
             Abs(l = 6, t = 0) { Txt("SPOTIFY", FAnton, 52, C.Ink, -0.01f, 1.0f) }
-            Abs(l = 10, t = 62) { Txt("♪ MUSIC · 音楽", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 10, t = 62) { Txt("♪ CD WALL · 音楽", FMono, 9, C.Ink, 0.12f) }
             Abs(l = 10, b = 7) { Barcode(110, 12, C.Ink) }
             Abs(r = 8, b = 2) { Txt("04", FAnton, 30, C.Ink, 0f, 1.1f) }
         }
@@ -192,10 +193,10 @@ fun Home2Screen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         // Spotify
-        Tile(6, 40, 378, 170, C.Lime, onClick = { open(Config.SPOTIFY) }) {
+        Tile(6, 40, 378, 170, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { open(Config.SPOTIFY) }) {
             Abs(l = 8, t = 0) { Txt("SPOTIFY", FAnton, 98, C.Ink, -0.01f, 1.05f) }
             Abs(r = 8, t = 6) { Txt("音楽", FPixel, 15, C.Ink) }
-            Abs(l = 10, t = 112) { Txt("♪  MUSIC · NO FEED · NO NOISE", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 10, t = 112) { Txt("♪  CD WALL · HOLD = APP", FMono, 9, C.Ink, 0.12f) }
             Abs(l = 10, b = 8) { Barcode(150, 14, C.Ink) }
             Abs(r = 8, b = 6) { Txt("04", FAnton, 46, C.Ink, 0f, 1.1f) }
         }

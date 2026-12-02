@@ -3,6 +3,7 @@ name: build-apk
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -17,7 +18,6 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
-      - uses: android-actions/setup-android@v3
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: 8.10.2
@@ -27,7 +27,8 @@ jobs:
         with:
           name: sg-launcher-debug
           path: app/build/outputs/apk/debug/app-debug.apk
-      - name: Publish as the "latest" release (easy download on the phone)
+      - name: Publish as the "latest" release
+        if: github.event_name != 'pull_request' (easy download on the phone)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
