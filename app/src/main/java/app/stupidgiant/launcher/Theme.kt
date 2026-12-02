@@ -115,6 +115,7 @@ fun nightText(c: Color): Color {
 
 @Composable fun Int.u(): Dp = (this * LocalU.current).dp
 @Composable fun Int.us(): TextUnit = (this * LocalU.current).sp
+@Composable fun Float.u(): Dp = (this * LocalU.current).dp
 
 /** A mosaic tile placed at an absolute spot on the 390 x 844 canvas. */
 @Composable

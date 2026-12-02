@@ -64,6 +64,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.lifecycle.Lifecycle
@@ -122,7 +125,10 @@ private fun Cover(album: Album, modifier: Modifier, titleSize: Int) {
  * thin edge underneath for a little depth.
  */
 @Composable
-fun CdCase(album: Album?, modifier: Modifier = Modifier, selected: Boolean = false, titleSize: Int = 13) {
+fun CdCase(
+    album: Album?, modifier: Modifier = Modifier, selected: Boolean = false, titleSize: Int = 13,
+    offline: Boolean = false,
+) {
     Box(modifier.aspectRatio(1f)) {
         // edge + drop shadow
         Box(Modifier.matchParentSize().offset(4.u(), 5.u()).background(Color(0x99000000), RoundedCornerShape(3.u())))
@@ -152,6 +158,12 @@ fun CdCase(album: Album?, modifier: Modifier = Modifier, selected: Boolean = fal
                     Modifier.padding(start = w * 0.11f, end = w * 0.03f, top = w * 0.03f, bottom = w * 0.03f).fillMaxSize(),
                     titleSize,
                 )
+                if (offline) {
+                    NoSignalSticker(
+                        w * 0.34f,
+                        Modifier.align(Alignment.BottomEnd).padding(end = w * 0.06f, bottom = w * 0.06f),
+                    )
+                }
             }
             // shine
             Canvas(Modifier.matchParentSize()) {
@@ -167,6 +179,49 @@ fun CdCase(album: Album?, modifier: Modifier = Modifier, selected: Boolean = fal
     }
 }
 
+
+/**
+ * The "plays offline" sticker, in the spirit of the old advisory labels on CD covers:
+ * NO SIGNAL / big black REQUIRED band / PLAYS OFFLINE. Sized from the case, so it reads the
+ * same on a small grid CD and a big shelf one.
+ */
+@Composable
+private fun NoSignalSticker(width: Dp, modifier: Modifier = Modifier) {
+    val d = LocalDensity.current
+    fun sp(f: Float) = with(d) { (width * f).toSp() }
+    val line = Modifier.fillMaxWidth()
+    Column(
+        modifier.width(width).background(Color.White).border(width * 0.035f, Color.Black),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BasicText(
+            "NO SIGNAL", line.padding(top = width * 0.03f),
+            style = TextStyle(
+                fontFamily = FArchivo, fontSize = sp(0.15f), lineHeight = sp(0.17f), color = Color.Black,
+                textAlign = TextAlign.Center, letterSpacing = 0.04.em,
+            ),
+            maxLines = 1,
+        )
+        Box(line.background(Color.Black).padding(vertical = width * 0.02f), contentAlignment = Alignment.Center) {
+            BasicText(
+                "REQUIRED",
+                style = TextStyle(fontFamily = FAnton, fontSize = sp(0.23f), lineHeight = sp(0.25f), color = Color.White, letterSpacing = 0.02.em),
+                maxLines = 1,
+            )
+        }
+        BasicText(
+            "PLAYS OFFLINE", line.padding(bottom = width * 0.03f),
+            style = TextStyle(
+                fontFamily = FMono, fontSize = sp(0.095f), lineHeight = sp(0.12f), color = Color.Black,
+                textAlign = TextAlign.Center,
+            ),
+            maxLines = 1,
+        )
+    }
+}
+
+private const val OFFLINE = "__offline"
+
 private data class Stack(val artist: String, val artistId: String, val albums: List<Album>, val fav: Album)
 
 @Composable
@@ -179,10 +234,12 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     val signedIn by Spotify.signedIn.collectAsState()
     val now by Spotify.now.collectAsState()
     val favTick by Spotify.favTick.collectAsState()
+    val offline by Spotify.offline.collectAsState()
     var configured by remember { mutableStateOf(Spotify.configured(app)) }
     var filter by remember { mutableStateOf<String?>(null) }
     var shelf by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
+    var menu by remember { mutableStateOf<Album?>(null) }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { Spotify.init(app) }
@@ -208,12 +265,16 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
             .sortedBy { it.artist.lowercase() }
     }
     val artists = remember(all) { byArtist.values.map { it[0].artist to it[0].artistId }.sortedBy { it.first.lowercase() } }
-    val shown = remember(all, filter) {
-        if (filter == null) all.sortedBy { it.name.lowercase() }
-        else (byArtist[filter] ?: emptyList()).sortedBy { it.year }
+    val shown = remember(all, filter, offline) {
+        when (filter) {
+            null -> all.sortedBy { it.name.lowercase() }
+            OFFLINE -> all.filter { it.id in offline }.sortedBy { it.name.lowercase() }
+            else -> (byArtist[filter] ?: emptyList()).sortedBy { it.year }
+        }
     }
 
-    BackHandler(enabled = shelf != null) { shelf = null }
+    BackHandler(enabled = shelf != null && menu == null) { shelf = null }
+    BackHandler(enabled = menu != null) { menu = null }
 
     Box(Modifier.fillMaxSize().background(C.Ink)) {
         LazyVerticalGrid(
@@ -254,7 +315,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
             if (stacks.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Label("ARTISTS", "TAP = FAVOURITE · SWIPE = ALL") }
                 items(stacks, key = { "s" + it.artistId }, span = { GridItemSpan(3) }) { s ->
-                    StackTile(s, onPlay = { play(s.fav) }, onOpen = { shelf = s.artistId })
+                    StackTile(s, s.fav.id in offline, onPlay = { play(s.fav) }, onOpen = { shelf = s.artistId })
                 }
             }
 
@@ -263,14 +324,25 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
                     Column {
                         Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF333333)))
                         Box(Modifier.height(10.u()))
-                        Label("ALL ALBUMS", if (filter == null) "A—Z" else "BY YEAR")
+                        Label(
+                            "ALL ALBUMS",
+                            when (filter) { null -> "A—Z"; OFFLINE -> "${shown.size} PLAY WITH NO SIGNAL"; else -> "BY YEAR" },
+                        )
                     }
                 }
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Chips(artists, filter) { filter = it }
                 }
+                if (filter == OFFLINE && shown.isEmpty()) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        T(
+                            "Nothing marked yet. Download an album in Spotify, then hold its CD here → MARK OFFLINE.",
+                            FArchivo, 12, C.Grey, lines = 3,
+                        )
+                    }
+                }
                 items(shown, key = { "a" + it.id }, span = { GridItemSpan(2) }) { a ->
-                    AlbumCell(a, now?.albumId == a.id, onPlay = { play(a) }, onHold = { Spotify.openInSpotify(ctx, a.id) })
+                    AlbumCell(a, now?.albumId == a.id, a.id in offline, onPlay = { play(a) }, onHold = { menu = a })
                 }
             }
         }
@@ -280,10 +352,26 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
             val theirs = (byArtist[open] ?: emptyList()).sortedBy { it.year }
             val fav = stacks.firstOrNull { it.artistId == open }?.fav
             Shelf(
-                theirs, fav?.id, now?.albumId,
+                theirs, fav?.id, now?.albumId, offline,
                 onPlay = { play(it) },
-                onFav = { Spotify.setFavourite(app, it) },
+                onHold = { menu = it },
                 onClose = { shelf = null },
+            )
+        }
+
+        val held = menu
+        if (held != null) {
+            val theirs = byArtist[held.artistId] ?: emptyList()
+            HoldMenu(
+                held,
+                isFav = stacks.firstOrNull { it.artistId == held.artistId }?.fav?.id == held.id,
+                canFav = theirs.size >= 2,
+                isOffline = held.id in offline,
+                onPlay = { play(held); menu = null },
+                onOpen = { Spotify.openInSpotify(ctx, held.id); menu = null },
+                onFav = { Spotify.setFavourite(app, held); menu = null },
+                onOffline = { Spotify.toggleOffline(app, held); menu = null },
+                onClose = { menu = null },
             )
         }
 
@@ -328,8 +416,11 @@ private fun Label(left: String, right: String) {
 }
 
 @Composable
-private fun StackTile(s: Stack, onPlay: () -> Unit, onOpen: () -> Unit) {
-    val others = s.albums.filter { it.id != s.fav.id }
+private fun StackTile(s: Stack, favOffline: Boolean, onPlay: () -> Unit, onOpen: () -> Unit) {
+    // one case per album, the favourite in front; the rest fan out behind it
+    val behind = s.albums.filter { it.id != s.fav.id }
+    val n = behind.size
+    val step = if (n == 0) 0f else minOf(6f, 24f / n)
     var dx by remember { mutableStateOf(0f) }
     Column(
         Modifier
@@ -342,28 +433,26 @@ private fun StackTile(s: Stack, onPlay: () -> Unit, onOpen: () -> Unit) {
             }
             .pointerInput(s.artistId) { detectTapGestures(onTap = { onPlay() }, onLongPress = { onOpen() }) },
     ) {
-        Box(Modifier.fillMaxWidth().padding(top = 12.u(), end = 12.u())) {
-            CdCase(others.getOrNull(1), Modifier.fillMaxWidth().offset(12.u(), (-12).u()).rotate(4f))
-            CdCase(others.getOrNull(0), Modifier.fillMaxWidth().offset(6.u(), (-6).u()).rotate(2f))
-            CdCase(s.fav, Modifier.fillMaxWidth(), titleSize = 20)
-            Box(
-                Modifier.align(Alignment.BottomEnd).offset(10.u(), 6.u())
-                    .height(44.u()).background(C.Lime, RoundedCornerShape(22.u()))
-                    .pointerInput(s.artistId) { detectTapGestures(onTap = { onOpen() }) }
-                    .padding(horizontal = 12.u()),
-                contentAlignment = Alignment.Center,
-            ) {
-                T("+${s.albums.size - 1}", FArchivo, 15, C.Ink)
+        Box(Modifier.fillMaxWidth().padding(top = 24.u(), end = 24.u())) {
+            for (i in n downTo 1) {
+                CdCase(
+                    behind[i - 1],
+                    Modifier.fillMaxWidth().offset((step * i).u(), (-step * i).u()).rotate(minOf(i * 1.3f, 9f)),
+                )
             }
+            CdCase(s.fav, Modifier.fillMaxWidth(), titleSize = 20, offline = favOffline)
         }
         Box(Modifier.height(10.u()))
-        T(s.artist.uppercase(), FArchivo, 14, C.Paper, 0.02f)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            T(s.artist.uppercase(), FArchivo, 14, C.Paper, 0.02f, modifier = Modifier.weight(1f))
+            T("${s.albums.size} CDs", FMono, 10, C.Grey, 0.04f)
+        }
     }
 }
 
 @Composable
 private fun Chips(artists: List<Pair<String, String>>, filter: String?, pick: (String?) -> Unit) {
-    val list = listOf<Pair<String, String?>>("ALL" to null) + artists
+    val list = listOf<Pair<String, String?>>("ALL" to null, "⬇ OFFLINE" to OFFLINE) + artists
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.u())) {
         items(list, key = { it.second ?: "all" }) { (name, id) ->
             val on = filter == id
@@ -382,9 +471,9 @@ private fun Chips(artists: List<Pair<String, String>>, filter: String?, pick: (S
 }
 
 @Composable
-private fun AlbumCell(a: Album, playing: Boolean, onPlay: () -> Unit, onHold: () -> Unit) {
+private fun AlbumCell(a: Album, playing: Boolean, offline: Boolean, onPlay: () -> Unit, onHold: () -> Unit) {
     Column(Modifier.pointerInput(a.id) { detectTapGestures(onTap = { onPlay() }, onLongPress = { onHold() }) }) {
-        CdCase(a, Modifier.fillMaxWidth(), selected = playing)
+        CdCase(a, Modifier.fillMaxWidth(), selected = playing, offline = offline)
         Box(Modifier.height(8.u()))
         T(a.name, FArchivo, 11, C.Paper, lines = 2)
         T("${a.artist} · ${a.year}", FMono, 9, C.Grey)
@@ -393,8 +482,8 @@ private fun AlbumCell(a: Album, playing: Boolean, onPlay: () -> Unit, onHold: ()
 
 @Composable
 private fun Shelf(
-    albums: List<Album>, favId: String?, playingId: String?,
-    onPlay: (Album) -> Unit, onFav: (Album) -> Unit, onClose: () -> Unit,
+    albums: List<Album>, favId: String?, playingId: String?, offline: Set<String>,
+    onPlay: (Album) -> Unit, onHold: (Album) -> Unit, onClose: () -> Unit,
 ) {
     Box(
         Modifier.fillMaxSize().background(Color(0xF00E0E0E))
@@ -410,7 +499,7 @@ private fun Shelf(
                 ) { T("✕", FArchivo, 16, C.Paper) }
             }
             Box(Modifier.height(6.u()))
-            T("TAP = PLAY · HOLD = MAKE FAVOURITE", FMono, 10, C.Grey, 0.06f, modifier = Modifier.padding(horizontal = 18.u()))
+            T("TAP = PLAY · HOLD = MORE", FMono, 10, C.Grey, 0.06f, modifier = Modifier.padding(horizontal = 18.u()))
             Box(Modifier.height(14.u()))
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 18.u()),
@@ -419,9 +508,9 @@ private fun Shelf(
                 items(albums, key = { it.id }) { a ->
                     Column(
                         Modifier.width(150.u())
-                            .pointerInput(a.id) { detectTapGestures(onTap = { onPlay(a) }, onLongPress = { onFav(a) }) },
+                            .pointerInput(a.id) { detectTapGestures(onTap = { onPlay(a) }, onLongPress = { onHold(a) }) },
                     ) {
-                        CdCase(a, Modifier.fillMaxWidth(), selected = a.id == playingId, titleSize = 18)
+                        CdCase(a, Modifier.fillMaxWidth(), selected = a.id == playingId, titleSize = 18, offline = a.id in offline)
                         Box(Modifier.height(10.u()))
                         T(a.name, FArchivo, 12, C.Paper, lines = 2)
                         T(if (a.id == favId) "${a.year} · ★ FAVOURITE" else a.year, FMono, 10, if (a.id == favId) C.Lime else C.Grey)
@@ -545,5 +634,56 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
             cursorBrush = SolidColor(C.Ink),
             modifier = Modifier.fillMaxWidth().height(44.u()).background(C.Paper).clipToBounds().padding(horizontal = 10.u(), vertical = 12.u()),
         )
+    }
+}
+
+/** Hold a CD: play, open in Spotify, make it the artist's favourite, mark it as downloaded. */
+@Composable
+private fun HoldMenu(
+    a: Album, isFav: Boolean, canFav: Boolean, isOffline: Boolean,
+    onPlay: () -> Unit, onOpen: () -> Unit, onFav: () -> Unit, onOffline: () -> Unit, onClose: () -> Unit,
+) {
+    Box(
+        Modifier.fillMaxSize().background(Color(0xD90E0E0E))
+            .pointerInput(Unit) { detectTapGestures(onTap = { onClose() }) },
+    ) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(start = 12.u(), end = 12.u(), bottom = 108.u())
+                .background(C.Panel)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .padding(14.u()),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                CdCase(a, Modifier.width(72.u()), offline = isOffline)
+                Box(Modifier.width(14.u()))
+                Column(Modifier.weight(1f)) {
+                    T(a.name, FArchivo, 15, C.Paper, lines = 2)
+                    T("${a.artist} · ${a.year}", FMono, 10, C.Grey)
+                }
+            }
+            Box(Modifier.height(12.u()))
+            MenuRow("▶  PLAY", C.Lime, onPlay)
+            MenuRow("↗  OPEN IN SPOTIFY", C.Paper, onOpen)
+            if (canFav) {
+                MenuRow(
+                    if (isFav) "★  FAVOURITE (FRONT OF THE STACK)" else "☆  MAKE FAVOURITE",
+                    if (isFav) C.Lime else C.Paper,
+                    if (isFav) onClose else onFav,
+                )
+            }
+            MenuRow(if (isOffline) "⬇  MARKED OFFLINE · UNMARK" else "⬇  MARK OFFLINE (DOWNLOADED)", C.Paper, onOffline)
+        }
+    }
+}
+
+@Composable
+private fun MenuRow(label: String, color: Color, onTap: () -> Unit) {
+    Column {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0xFF333333)))
+        Box(
+            Modifier.fillMaxWidth().height(52.u()).pointerInput(label) { detectTapGestures(onTap = { onTap() }) },
+            contentAlignment = Alignment.CenterStart,
+        ) { T(label, FMono, 13, color, 0.04f) }
     }
 }
