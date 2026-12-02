@@ -69,8 +69,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
         Tile(6, 40, 378, 150, C.Lime, onLongClick = { go(Screen.Setup) }) {
             Abs(l = 8, t = 0) { Txt(time, FAnton, 124, C.Ink, -0.016f, 1.1f) }
             Abs(r = 8, t = 6) { Txt("[ ホーム ]", FPixel, 15, C.Ink) }
-            Abs(r = 30, t = 30) { VTxt("SYS.UI/02 · LAYOUT 04 · GRID 6×N · NO BADGES", FMono, 7, C.Ink, 0.12f) }
-            Abs(r = 19, t = 30) { VTxt("SG-02 · 1080×2340 · S23+", FMono, 7, C.Ink, 0.12f) }
+            Abs(r = 30, t = 30) { VTxt("SYS.UI/02 · GRID 6×N", FMono, 7, C.Ink, 0.12f) }
+            Abs(r = 19, t = 30) { VTxt("S23+ · 1080×2340", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 6, t = 30) { Stripes(8, 110, C.Lime, C.Ink, 6) }
             Abs(l = 10, b = 7) { Txt(date, FMono, 10, C.Ink, 0.1f) }
         }
@@ -80,7 +80,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 6) { VTxt("SIGNAL", FAnton, 70, C.Red, -0.014f, 0.95f) }
             Abs(l = 82, t = 10) { VTxt("E2E ENCRYPTED · NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 10, t = 8) { VTxt("シグナル", FPixel, 13, C.Ink) }
-            Abs(r = 10, b = 6) { Txt("[%02d]".format(waiting), FPixel, 30, C.Ink) }
+            Abs(r = 10, b = 28) { Txt("[%02d]".format(waiting), FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt("PEOPLE WAITING", FArchivo, 12, C.Ink, 0.06f) }
         }
 
@@ -141,8 +141,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         // Spotify
         Tile(196, 552, 188, 110, C.Lime, onClick = { Apps.launch(ctx, Config.SPOTIFY) }) {
             Abs(l = 6, t = 0) { Txt("SPOTIFY", FAnton, 52, C.Ink, -0.01f, 1.0f) }
-            Abs(r = 8, t = 62) { Txt("音楽", FPixel, 13, C.Ink) }
-            Abs(l = 10, t = 62) { Txt("♪ MUSIC", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 10, t = 62) { Txt("♪ MUSIC · 音楽", FMono, 9, C.Ink, 0.12f) }
             Abs(l = 10, b = 7) { Barcode(110, 12, C.Ink) }
             Abs(r = 8, b = 2) { Txt("04", FAnton, 30, C.Ink, 0f, 1.1f) }
         }
@@ -263,7 +262,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Orange) {
-            Abs(l = 8, t = 0) { Txt("DRAWER", FAnton, 104, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 0) { Txt("DRAWER", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS · NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Orange, C.Ink, 4) }
@@ -354,9 +353,9 @@ fun IndexScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Lime) {
-            Abs(l = 8, t = 0) { Txt("INDEX", FAnton, 104, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { Txt("INDEX", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ インデックス ]", FPixel, 13, C.Ink) }
-            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · NOTHING HIDDEN", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · ALL SHOWN", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Lime, C.Ink, 4) }
         }
 
@@ -439,13 +438,13 @@ fun FocusScreen(go: (Screen) -> Unit) {
 
         Tile(6, 58, 378, 440, C.Lime) {
             Abs(l = 10, t = 8) { Txt(if (active) "FOCUS · HEADS DOWN" else "FOCUS · READY", FMono, 10, C.Ink, 0.14f) }
-            Abs(l = 6, t = 26) {
+            Abs(l = 6, t = 34) {
                 Box {
-                    Txt("%02d".format(leftMin / 60), FAnton, 222, C.Ink, -0.013f, 0.8f)
+                    Txt("%02d".format(leftMin / 60), FAnton, 190, C.Ink, -0.013f, 0.9f)
                 }
             }
             Abs(l = 6, t = 204) {
-                Txt("%02d".format(leftMin % 60), FAnton, 222, C.Ink, -0.013f, 0.8f, outline = true)
+                Txt("%02d".format(leftMin % 60), FAnton, 190, C.Ink, -0.013f, 0.9f, outline = true)
             }
             Abs(r = 34, t = 30) { VTxt("HOURS · MINUTES · REMAINING · ENDS $endsAt", FMono, 8, C.Ink, 0.14f) }
             Abs(r = 20, t = 30) { VTxt("DND ${if (active) "ON" else "OFF"} · TIMER ${Config.FOCUS_MINUTES} MIN", FMono, 8, C.Ink, 0.14f) }
@@ -512,7 +511,7 @@ fun SetupScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Orange) {
-            Abs(l = 8, t = 0) { Txt("SETUP", FAnton, 104, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { Txt("SETUP", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 10) { Txt("[ 設定 ]", FPixel, 14, C.Ink) }
             Abs(r = 10, t = 34) { Txt("ONE-TIME PERMISSIONS", FMono, 8, C.Ink, 0.1f) }
         }
