@@ -1,7 +1,7 @@
 package app.stupidgiant.launcher
 
 import androidx.compose.foundation.gestures.detectTapGestures
-androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
