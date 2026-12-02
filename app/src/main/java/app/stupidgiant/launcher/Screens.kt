@@ -93,8 +93,9 @@ fun HomeScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 6) { VTxt("WHATSAPP", FAnton, 40, C.Red, -0.014f, 0.95f) }
             Abs(l = 60, t = 10) { VTxt("NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 10, t = 8) { VTxt("チャット", FPixel, 13, C.Ink) }
-            Abs(r = 10, b = 28) { Txt("[%02d]".format(waiting), FPixel, 30, C.Ink) }
-            Abs(l = 10, b = 8) { Txt("PEOPLE WAITING", FArchivo, 12, C.Ink, 0.06f) }
+            val counting = remember(now) { SignalListener.enabled(ctx) }
+            Abs(r = 10, b = 28) { Txt(if (counting) "[%02d]".format(waiting) else "[--]", FPixel, 30, C.Ink) }
+            Abs(l = 10, b = 8) { Txt(if (counting) "PEOPLE WAITING" else "COUNT OFF · SETUP", FArchivo, 12, if (counting) C.Ink else C.Red, 0.06f) }
         }
 
         // Everyday render + counter
@@ -273,12 +274,22 @@ fun Home2Screen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         // Spotify
-        Tile(6, 40, 378, 170, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { open(Config.SPOTIFY) }) {
-            Abs(l = 8, t = 0) { Txt("SPOTIFY", FAnton, 98, C.Ink, -0.01f, 1.05f) }
-            Abs(r = 8, t = 6) { Txt("音楽", FPixel, 15, C.Ink) }
-            Abs(l = 10, t = 112) { Txt("♪  CD WALL · HOLD = APP", FMono, 9, C.Ink, 0.12f) }
-            Abs(l = 10, b = 8) { Barcode(150, 14, C.Ink) }
-            Abs(r = 8, b = 6) { Txt("04", FAnton, 46, C.Ink, 0f, 1.1f) }
+        Tile(6, 40, 186, 170, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { open(Config.SPOTIFY) }) {
+            Abs(l = 6, t = 2) { Txt("SPOTIFY", FAnton, 50, C.Ink, -0.01f, 1.05f) }
+            Abs(l = 10, t = 64) { Txt("音楽", FPixel, 14, C.Ink) }
+            Abs(l = 10, t = 88) { Txt("♪ CD WALL", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 10, t = 102) { Txt("HOLD = APP", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 10, b = 8) { Barcode(100, 12, C.Ink) }
+            Abs(r = 8, b = 2) { Txt("04", FAnton, 34, C.Ink, 0f, 1.1f) }
+        }
+
+        // Mail
+        Tile(196, 40, 188, 170, C.Paper, onClick = { open(Config.MAIL) }, onLongClick = { swap(Config.MAIL) }) {
+            Abs(l = 8, t = 4) { Txt("MAIL", FAnton, 66, C.Ink, 0f, 1.05f) }
+            Abs(r = 8, b = 50) { Txt("郵便", FPixel, 14, C.Ink) }
+            Abs(l = 10, t = 92) { Txt("INBOX · NO BADGE", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, b = 8) { Stripes(100, 12, C.Paper, C.Red, 5) }
+            Abs(r = 8, b = 2) { Txt("07", FAnton, 34, C.Ink, 0f, 1.1f) }
         }
 
         // Bank

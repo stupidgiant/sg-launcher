@@ -358,8 +358,19 @@ fun SearchScreen(go: (Screen) -> Unit) {
             )
         }
 
-        Tile(6, 194, 378, 566, C.Paper) {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
+        // how much of the layout the keyboard covers, in layout units
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val imePx = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
+        val navPx = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density)
+        val u = LocalU.current
+        val kbUnits = with(density) { (imePx - navPx).coerceAtLeast(0).toDp().value } / u
+        val keyboardUp = kbUnits > 40f
+        val listH = if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
+        val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress && keyboardUp) kb?.hide() }
+
+        Tile(6, 194, 378, listH, C.Paper) {
+            LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
                 itemsIndexed(hits) { _, h ->
                     Box(
                         Modifier.fillMaxWidth().height(48.u())
@@ -378,13 +389,15 @@ fun SearchScreen(go: (Screen) -> Unit) {
             }
         }
 
-        Tile(6, 764, 150, 58, C.Paper, onClick = { go(Screen.Home) }) {
-            Abs(l = 12, t = 14) { Txt("◀  HOME", FArchivo, 20, C.Ink, 0.04f) }
-        }
-        Tile(120, 764, 264, 58, C.Lime, onClick = { openPlay(ctx, q) }) {
-            Abs(l = 14, t = 4) { Txt("PLAY STORE", FAnton, 34, C.Ink, 0f, 1.1f) }
-            Abs(r = 14, t = 10) { Txt("▶", FArchivo, 22, C.Ink) }
-            Abs(l = 14, b = 4) { Txt(if (q.isBlank()) "GET A NEW APP" else "SEARCH FOR '${q.take(18).uppercase()}'", FMono, 8, C.Ink, 0.1f) }
+        if (!keyboardUp) {
+            Tile(6, 764, 150, 58, C.Paper, onClick = { go(Screen.Home) }) {
+                Abs(l = 12, t = 14) { Txt("◀  HOME", FArchivo, 20, C.Ink, 0.04f) }
+            }
+            Tile(120, 764, 264, 58, C.Lime, onClick = { openPlay(ctx, q) }) {
+                Abs(l = 14, t = 4) { Txt("PLAY STORE", FAnton, 34, C.Ink, 0f, 1.1f) }
+                Abs(r = 14, t = 10) { Txt("▶", FArchivo, 22, C.Ink) }
+                Abs(l = 14, b = 4) { Txt(if (q.isBlank()) "GET A NEW APP" else "SEARCH FOR '${q.take(18).uppercase()}'", FMono, 8, C.Ink, 0.1f) }
+            }
         }
     }
 }

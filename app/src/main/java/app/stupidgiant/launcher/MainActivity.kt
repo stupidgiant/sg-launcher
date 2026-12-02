@@ -128,6 +128,11 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         Widgets.init(this)
         try { Widgets.host.startListening() } catch (_: Exception) {}
+        // Samsung likes to unplug the notification listener after updates or in battery saving;
+        // asking for a re-bind keeps the WhatsApp count alive
+        if (SignalListener.enabled(this)) {
+            try { android.service.notification.NotificationListenerService.requestRebind(android.content.ComponentName(this, SignalListener::class.java)) } catch (_: Exception) {}
+        }
     }
 
     override fun onStop() {

@@ -80,6 +80,7 @@ object Config {
     /** Shining 3D scanner app; package unknown, found by name. */
     val EZGO = AppRef("EXStar", null, listOf("EX Star", "Einstar", "EZ GO", "Shining"))
     val CLAUDE = AppRef("Claude", "com.anthropic.claude")
+    val MAIL = AppRef("Gmail", "com.google.android.gm", listOf("Email", "Outlook", "Proton Mail", "Mail"))
     /** The reader. Install it from the page (browser menu > Add to Home screen) and the tile opens the app. */
     val STILLWORD = AppRef("Stillword", null, listOf("Fast Reader"))
     const val STILLWORD_URL = "https://stupidgiant.github.io/fast-reader-2000/"
@@ -96,10 +97,10 @@ object Config {
     val BANK = AppRef("Bank", null, listOf("BBVA", "Santander", "CaixaBank", "Revolut", "Wise", "N26", "Ficohsa", "Atlantida", "BAC", "Banpais", "Banco"))
 
     /** Tiles on the pinned page (used to know where to go back after swapping one). */
-    val PINNED_PAGE = listOf(MAPS, BALATRO, CHESS, BANK)
+    val PINNED_PAGE = listOf(MAIL, MAPS, BALATRO, CHESS, BANK)
 
     /** Everything on Home or the pinned page. The drawer lists only apps NOT in here. */
-    val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAPS, BALATRO, CHESS, BANK)
+    val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAIL, MAPS, BALATRO, CHESS, BANK)
 
     /**
      * Spotify CD wall. Both can also be pasted in on the wall itself the first time you open it.
