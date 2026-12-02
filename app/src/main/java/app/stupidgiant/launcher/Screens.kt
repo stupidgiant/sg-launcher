@@ -106,7 +106,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             if (img != null) {
                 Image(
                     img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                    alpha = if (LocalNight.current) 0.8f else 1f,
+                    alpha = if (LocalSleep.current) 0.35f else if (LocalNight.current) 0.8f else 1f,
                 )
             } else {
                 Blob(Modifier.fillMaxSize())
@@ -188,8 +188,9 @@ fun HomeScreen(go: (Screen) -> Unit) {
 
         // Battery
         // tap to cycle night mode: AUTO / NIGHT / DAY
-        val modeLabel = when (Ui.nightOverride.intValue) { 1 -> "NIGHT"; 2 -> "DAY"; else -> "AUTO" }
-        Tile(196, 666, 188, 100, C.Magenta, onClick = { Ui.nightOverride.intValue = (Ui.nightOverride.intValue + 1) % 3 }) {
+        // AUTO -> NIGHT -> SLEEP -> DAY -> AUTO
+        val modeLabel = when (Ui.nightOverride.intValue) { 1 -> "NIGHT"; 2 -> "DAY"; 3 -> "SLEEP"; else -> "AUTO" }
+        Tile(196, 666, 188, 100, C.Magenta, onClick = { Ui.nightOverride.intValue = when (Ui.nightOverride.intValue) { 0 -> 1; 1 -> 3; 3 -> 2; else -> 0 } }) {
             Abs(l = 10, t = 8) { Txt("BATTERY", FMono, 9, C.Ink, 0.12f) }
             Abs(l = 8, t = 14) { Txt("$battery", FAnton, 64, C.Ink, 0f, 1.1f) }
             Abs(r = 8, t = 8) { Txt("$modeLabel · 電池", FPixel, 12, C.Ink) }
@@ -257,8 +258,10 @@ private fun androidx.compose.foundation.layout.BoxScope.ShutterOverlay(k: Float,
 private fun ClockFace(time: String) {
     val owner = LocalLifecycleOwner.current
     var on by remember { mutableStateOf(true) }
-    LaunchedEffect(owner) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+    val sleep = LocalSleep.current
+    LaunchedEffect(owner, sleep) {
+        on = true
+        if (!sleep) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) { delay(1000 - System.currentTimeMillis() % 1000); on = !on }
         }
     }

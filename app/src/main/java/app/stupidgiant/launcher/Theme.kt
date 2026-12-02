@@ -89,6 +89,8 @@ val LocalU = compositionLocalOf { 1f }
  */
 val LocalNight = compositionLocalOf { false }
 val LocalAccent = compositionLocalOf { C.Lime }
+/** Sleep mode: plain, warm and dim. Decoration (stripes, barcodes) disappears. */
+val LocalSleep = compositionLocalOf { false }
 /** On the swipeable pages: how far this page is on screen (0 = off, 1 = settled). Tiles build in with it. */
 val LocalPage = compositionLocalOf<(() -> Float)?> { null }
 
@@ -234,6 +236,7 @@ fun VTxt(text: String, font: FontFamily, size: Int, color: Color, spacing: Float
 
 @Composable
 fun Barcode(w: Int, h: Int, color: Color) {
+    if (LocalSleep.current) return
     val pat = intArrayOf(3, 1, 4, 1, 2, 1, 3, 1, 4, 2, 1, 3, 1, 2, 4, 1, 3, 2, 1, 4)
     Canvas(Modifier.size(w.u(), h.u())) {
         val unit = size.width / w
@@ -250,6 +253,7 @@ fun Barcode(w: Int, h: Int, color: Color) {
 
 @Composable
 fun Stripes(w: Int, h: Int, a: Color, b: Color, period: Int = 8) {
+    if (LocalSleep.current) return
     val night = LocalNight.current
     val ca = if (night) Color.Black else a
     val cb = if (night) LocalAccent.current else b

@@ -63,6 +63,8 @@ class LockWallpaper : WallpaperService() {
         private val orange = 0xFFFF7A00.toInt()
 
         private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val sleepFilter = android.graphics.ColorMatrixColorFilter(sleepMatrix())
+        private var fx: android.graphics.ColorFilter? = null
 
         override fun onVisibilityChanged(v: Boolean) {
             visible = v
@@ -110,21 +112,21 @@ class LockWallpaper : WallpaperService() {
         private var oy = 0f
 
         private fun box(x: Float, y: Float, w: Float, h: Float, color: Int, width: Float = 1.5f) {
-            p.reset(); p.isAntiAlias = true
+            p.reset(); p.isAntiAlias = true; p.colorFilter = fx
             p.style = Paint.Style.STROKE; p.strokeWidth = width * s; p.color = color
             val hw = width * s / 2
             c.drawRect(RectF(ox + x * s + hw, oy + y * s + hw, ox + (x + w) * s - hw, oy + (y + h) * s - hw), p)
         }
 
         private fun fill(x: Float, y: Float, w: Float, h: Float, color: Int) {
-            p.reset(); p.style = Paint.Style.FILL; p.color = color
+            p.reset(); p.colorFilter = fx; p.style = Paint.Style.FILL; p.color = color
             c.drawRect(ox + x * s, oy + y * s, ox + (x + w) * s, oy + (y + h) * s, p)
         }
 
         /** Text whose line box (size x lh) starts at [top], glyphs centred in it like the design canvas. */
         private fun text(str: String, tf: Typeface, size: Float, color: Int, x: Float, top: Float,
                          lh: Float = 1.1f, spacing: Float = 0f, stroke: Float = 0f, right: Boolean = false) {
-            p.reset(); p.isAntiAlias = true
+            p.reset(); p.isAntiAlias = true; p.colorFilter = fx
             p.typeface = tf; p.textSize = size * s; p.color = color; p.letterSpacing = spacing
             if (stroke > 0f) { p.style = Paint.Style.STROKE; p.strokeWidth = stroke * s } else p.style = Paint.Style.FILL
             val fm = p.fontMetrics
@@ -142,9 +144,10 @@ class LockWallpaper : WallpaperService() {
         }
 
         private fun stripes(x: Float, y: Float, w: Float, h: Float, color: Int, period: Float = 8f) {
+            if (fx != null) return
             c.save()
             c.clipRect(ox + x * s, oy + y * s, ox + (x + w) * s, oy + (y + h) * s)
-            p.reset(); p.isAntiAlias = true; p.color = color; p.strokeWidth = 2f * s
+            p.reset(); p.isAntiAlias = true; p.colorFilter = fx; p.color = color; p.strokeWidth = 2f * s
             var k = -h
             while (k < w + h) {
                 c.drawLine(ox + (x + k) * s, oy + (y + h) * s, ox + (x + k + h) * s, oy + y * s, p)
@@ -154,6 +157,7 @@ class LockWallpaper : WallpaperService() {
         }
 
         private fun barcode(x: Float, y: Float, w: Float, h: Float, color: Int) {
+            if (fx != null) return
             val pat = intArrayOf(4, 1, 5, 2, 1, 4, 1, 6, 2, 1, 4, 2, 1, 5, 1, 3, 2, 1, 5, 2)
             var cx = 0f; var i = 0
             while (cx < w) {
@@ -173,6 +177,9 @@ class LockWallpaper : WallpaperService() {
             s = minOf(w / 390f, h / 844f)
             // centre the 390 x 844 layout; then drift a few px per minute against burn-in
             val now = LocalDateTime.now()
+            val o = Ui.nightOverride.intValue
+            val sleep = o == 3 || (o == 0 && inWindow(now.toLocalTime(), Config.SLEEP_START, Config.SLEEP_END))
+            fx = if (sleep) sleepFilter else null
             val m = now.minute
             ox = (w - 390f * s) / 2f + ((m % 7) - 3) * s
             oy = (h - 844f * s) / 2f + (((m / 7) % 7) - 3) * s

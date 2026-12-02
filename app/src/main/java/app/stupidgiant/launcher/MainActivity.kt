@@ -2,6 +2,7 @@
 
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -195,7 +196,24 @@ fun Root(requestPhotos: () -> Unit) {
             if (s.isAfter(e)) !t.isBefore(s) || t.isBefore(e) else !t.isBefore(s) && t.isBefore(e)
         }
     }
-    val night = when (Ui.nightOverride.intValue) { 1 -> true; 2 -> false; else -> auto }
+    val sleepAuto = inWindow(now.toLocalTime(), Config.SLEEP_START, Config.SLEEP_END)
+    val sleep = when (Ui.nightOverride.intValue) { 3 -> true; 0 -> sleepAuto; else -> false }
+    val night = sleep || when (Ui.nightOverride.intValue) { 1 -> true; 2 -> false; else -> auto }
+
+    // sleep: our own window goes very dim (no permission needed, the rest of the phone is untouched)
+    val act = ctx as? android.app.Activity
+    LaunchedEffect(sleep) {
+        act?.window?.let { w ->
+            val lp = w.attributes
+            lp.screenBrightness = if (sleep) 0.04f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            w.attributes = lp
+        }
+    }
+    val sleepFx = remember {
+        androidx.compose.ui.graphics.asComposeRenderEffect(
+            android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sleepMatrix()))
+        )
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(if (night) Color.Black else C.Ink)) {
         // fit the 390x844 design inside any screen (phone fills it, tablet gets black side bars)
@@ -203,8 +221,11 @@ fun Root(requestPhotos: () -> Unit) {
         // ignore the phone's font-size setting: the layout is drawn to exact sizes, and a bigger
         // system font was blowing up the clock, the battery and the other numbers
         val d = LocalDensity.current
-        CompositionLocalProvider(LocalU provides u, LocalNight provides night, LocalDensity provides Density(d.density, 1f)) {
-            Box(Modifier.align(Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)) {
+        CompositionLocalProvider(LocalU provides u, LocalNight provides night, LocalSleep provides sleep, LocalDensity provides Density(d.density, 1f)) {
+            Box(
+                Modifier.align(Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)
+                    .graphicsLayer { renderEffect = if (sleep) sleepFx else null },
+            ) {
                 val gestures = Modifier.fillMaxSize()
                     .pointerInput(Unit) { detectTapGestures(onDoubleTap = { LockService.lock(ctx) }) }
                     .twoFingers(Unit) { screen = Screen.Search }

@@ -63,6 +63,9 @@ object Config {
     val NIGHT = NightMode.TIME
     val NIGHT_START: LocalTime = LocalTime.of(20, 0)
     val NIGHT_END: LocalTime = LocalTime.of(7, 0)
+    /** Sleep mode: night mode, but warm, dim and plain. Turns on by itself in this window. */
+    val SLEEP_START: LocalTime = LocalTime.of(23, 0)
+    val SLEEP_END: LocalTime = LocalTime.of(6, 30)
 
     /** Day 1 of the Everydays. The counter shows days since this date, inclusive (2514 on 2 Dec 2026). */
     val EVERYDAY_START: LocalDate = LocalDate.of(2020, 1, 15)
@@ -138,7 +141,7 @@ object Ui {
         return android.app.ActivityOptions.makeClipRevealAnimation(v, r.left, r.top, r.width(), r.height()).toBundle()
     }
 
-    /** 0 = automatic, 1 = force night, 2 = force day. Tap the battery tile to cycle. */
+    /** 0 = automatic, 1 = force night, 2 = force day, 3 = force sleep. Tap the battery tile to cycle. */
     val nightOverride = mutableIntStateOf(0)
 }
 
@@ -389,4 +392,19 @@ private fun latestRender(ctx: Context): ImageBitmap? {
     } catch (e: Exception) {
         null
     }
+}
+
+/** True when [t] falls inside the start..end window (which may wrap past midnight). */
+fun inWindow(t: java.time.LocalTime, s: java.time.LocalTime, e: java.time.LocalTime): Boolean =
+    if (s.isAfter(e)) !t.isBefore(s) || t.isBefore(e) else !t.isBefore(s) && t.isBefore(e)
+
+/** Warm amber, low-contrast greyscale: what sleep mode turns every colour into. */
+fun sleepMatrix(): FloatArray {
+    val r = 0.62f; val g = 0.40f; val b = 0.20f
+    return floatArrayOf(
+        0.299f * r, 0.587f * r, 0.114f * r, 0f, 0f,
+        0.299f * g, 0.587f * g, 0.114f * g, 0f, 0f,
+        0.299f * b, 0.587f * b, 0.114f * b, 0f, 0f,
+        0f, 0f, 0f, 1f, 0f,
+    )
 }
