@@ -76,9 +76,9 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Signal
-        Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.SIGNAL) }) {
-            Abs(l = 8, t = 6) { VTxt("SIGNAL", FAnton, 70, C.Red, -0.014f, 0.95f) }
-            Abs(l = 82, t = 10) { VTxt("E2E ENCRYPTED · NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
+        Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }) {
+            Abs(l = 8, t = 6) { VTxt("WHATSAPP", FAnton, 52, C.Red, -0.014f, 0.95f) }
+            Abs(l = 66, t = 10) { VTxt("NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 10, t = 8) { VTxt("シグナル", FPixel, 13, C.Ink) }
             Abs(r = 10, b = 28) { Txt("[%02d]".format(waiting), FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt("PEOPLE WAITING", FArchivo, 12, C.Ink, 0.06f) }
@@ -460,9 +460,9 @@ fun FocusScreen(go: (Screen) -> Unit) {
             Abs(l = 10, b = 8) { Txt("CALL", FArchivo, 30, C.Paper, 0.04f) }
             Abs(r = 10, t = 8) { Txt("電話", FPixel, 13, C.Paper) }
         }
-        Tile(196, 502, 188, 80, C.Ink, border = 2, borderColor = C.Paper, onClick = { Apps.launch(ctx, Config.SIGNAL) }) {
+        Tile(196, 502, 188, 80, C.Ink, border = 2, borderColor = C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }) {
             Abs(l = 10, t = 8) { Txt("ALLOWED", FMono, 8, C.Lime, 0.12f) }
-            Abs(l = 10, b = 8) { Txt("SIGNAL", FArchivo, 30, C.Paper, 0.04f) }
+            Abs(l = 10, b = 8) { Txt("WHATSAPP", FArchivo, 24, C.Paper, 0.04f) }
             Abs(r = 10, t = 8) { Txt("通信", FPixel, 13, C.Paper) }
         }
 
@@ -504,7 +504,7 @@ fun SetupScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
     val items = listOf(
         Item("HOME APP", "MAKE THIS YOUR LAUNCHER", false) { open(Settings.ACTION_HOME_SETTINGS) },
         Item("USAGE ACCESS", "SCREEN TIME IN INDEX", Usage.granted(ctx)) { open(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
-        Item("NOTIFICATION ACCESS", "SIGNAL PEOPLE COUNT", SignalListener.enabled(ctx)) { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+        Item("NOTIFICATION ACCESS", "CHAT PEOPLE COUNT", SignalListener.enabled(ctx)) { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
         Item("DO NOT DISTURB", "FOCUS MODE", Focus.granted(ctx)) { open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
         Item("PHOTOS", "LATEST EVERYDAY TILE", photosGranted(ctx)) { requestPhotos() },
     )

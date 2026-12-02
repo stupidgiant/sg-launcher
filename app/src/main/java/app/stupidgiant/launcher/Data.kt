@@ -74,6 +74,9 @@ object Config {
 
     val CAMERA = AppRef("Camera", "com.sec.android.app.camera")
     val SIGNAL = AppRef("Signal", "org.thoughtcrime.securesms")
+    /** The messenger on the Home tile. Its unread chats are what the PEOPLE WAITING count shows. */
+    val CHAT = AppRef("WhatsApp", "com.whatsapp")
+    val CHAT_PKGS = setOf("com.whatsapp", "com.whatsapp.w4b")
     val EZGO = AppRef("EZ GO") // package unknown: found by label
     val OBSIDIAN = AppRef("Obsidian", "md.obsidian")
     val GALLERY = AppRef("Gallery", "com.sec.android.gallery3d")
@@ -87,7 +90,7 @@ object Config {
     val BANK = AppRef("Bank", null, listOf("BBVA", "Santander", "CaixaBank", "Revolut", "Wise", "N26", "Ficohsa", "Atlantida", "BAC", "Banpais", "Banco"))
 
     /** Everything on Home or the pinned page. The drawer lists only apps NOT in here. */
-    val PINNED = listOf(CAMERA, SIGNAL, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAPS, BALATRO, CHESS, BANK)
+    val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAPS, BALATRO, CHESS, BANK)
 
     /** Daily limits in minutes, by package name. Over the limit turns the row red in Index. */
     val LIMITS_MIN: Map<String, Int> = mapOf(
@@ -179,7 +182,7 @@ object Usage {
     }
 }
 
-/** Counts Signal conversations with an unread notification. Never reads their text. */
+/** Counts chat conversations with an unread notification. Never reads their text. */
 class SignalListener : NotificationListenerService() {
     companion object {
         val waiting = MutableStateFlow(0)
@@ -196,7 +199,7 @@ class SignalListener : NotificationListenerService() {
         val active = try { activeNotifications } catch (e: Exception) { null } ?: return
         waiting.value = active
             .filter {
-                it.packageName == Config.SIGNAL.pkg &&
+                it.packageName in Config.CHAT_PKGS &&
                     !it.isOngoing &&
                     (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
             }
