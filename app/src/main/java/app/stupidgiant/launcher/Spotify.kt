@@ -60,6 +60,11 @@ object Spotify {
     val coverTick = MutableStateFlow(0)
     /** Goes up when a favourite changes. */
     val favTick = MutableStateFlow(0)
+    /**
+     * Albums you've marked as downloaded in Spotify. Spotify's API can't say what's on the phone,
+     * so this is your own mark (hold a CD → MARK OFFLINE); they get the NO SIGNAL sticker.
+     */
+    val offline = MutableStateFlow<Set<String>>(emptySet())
 
     private var loaded = false
     var syncedThisLaunch = false
@@ -79,6 +84,7 @@ object Spotify {
         signedIn.value = prefs(c).getString("refresh", null) != null
         if (!loaded) {
             loaded = true
+            offline.value = prefs(c).getStringSet("offline", emptySet())?.toSet() ?: emptySet()
             if (albums.value.isEmpty()) albums.value = loadCache(c)
         }
     }
@@ -329,6 +335,12 @@ object Spotify {
     fun favourite(c: Context, artistId: String, theirs: List<Album>): Album? {
         val id = prefs(c).getString("fav_$artistId", null)
         return theirs.firstOrNull { it.id == id } ?: theirs.firstOrNull()
+    }
+
+    fun toggleOffline(c: Context, a: Album) {
+        val next = offline.value.toMutableSet().apply { if (!remove(a.id)) add(a.id) }.toSet()
+        prefs(c).edit().putStringSet("offline", next).apply()
+        offline.value = next
     }
 
     fun setFavourite(c: Context, a: Album) {

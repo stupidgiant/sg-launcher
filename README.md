@@ -47,9 +47,10 @@ Fonts (Anton, Archivo, JetBrains Mono, DotGothic16) are SIL OFL, from Google Fon
 Tap the Spotify tile (Home or the pinned page) to open the CD wall: your albums playlist as jewel cases.
 Hold the tile to open Spotify itself.
 
-- **Artist stacks**: any artist with two or more albums gets a stack. Tap it to play the favourite; swipe it, hold it or tap the `+N` chip to fan out all their albums.
-- **In the fanned-out shelf**: tap to play, hold to make that album the favourite. Until you pick one, the favourite is the artist's first album in the playlist.
-- **All albums**: every album A–Z; the chips filter to one artist, in release order. Tap = play, hold = open the album in Spotify.
+- **Artist stacks**: any artist with two or more albums gets a stack, one CD case per album, with the favourite in front. Tap it to play the favourite; swipe or hold it to fan out all their albums.
+- **Hold any CD** for a menu: play, open in Spotify, make favourite, mark offline. Until you pick one, the favourite is the artist's first album in the playlist.
+- **Offline**: Spotify's API can't see what's downloaded on the phone, so you mark albums yourself (hold → MARK OFFLINE). They get the NO SIGNAL REQUIRED sticker and show under the ⬇ OFFLINE chip.
+- **All albums**: every album A–Z; the chips filter to one artist, in release order. Tap = play.
 - **Bottom bar**: what's playing on your account, with play/pause. Tap it to open Spotify.
 - Tap `SG—CD · ↻` in the header to sync again. Covers are saved on the phone, so the wall works offline (playing still needs Spotify to reach the internet, or the album downloaded in Spotify).
 
