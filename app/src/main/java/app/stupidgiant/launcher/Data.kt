@@ -1,0 +1,219 @@
+package app.stupidgiant.launcher
+
+import android.app.AppOpsManager
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.usage.UsageStatsManager
+import android.content.BroadcastReceiver
+import android.content.ContentUris
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.os.BatteryManager
+import android.os.Process
+import android.provider.MediaStore
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import android.service.notification.StatusBarNotification
+import android.util.Size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class AppRef(val label: String, val pkg: String? = null)
+data class AppInfo(val label: String, val pkg: String)
+
+/** Everything you might want to tweak lives here. */
+object Config {
+    /** Day 1 of the Everydays. The counter shows days since this date, inclusive (2514 on 2 Dec 2026). */
+    val EVERYDAY_START: LocalDate = LocalDate.of(2020, 1, 15)
+
+    /** Folder (as MediaStore sees it) holding the renders. The newest image shows in the render tile. */
+    const val EVERYDAYS_PATH = "Pictures/Everydays"
+
+    const val FOCUS_MINUTES = 90
+
+    val CAMERA = AppRef("Camera", "com.sec.android.app.camera")
+    val SIGNAL = AppRef("Signal", "org.thoughtcrime.securesms")
+    val EZGO = AppRef("EZ GO") // package unknown: found by label
+    val OBSIDIAN = AppRef("Obsidian", "md.obsidian")
+    val GALLERY = AppRef("Gallery", "com.sec.android.gallery3d")
+
+    /** Daily limits in minutes, by package name. Over the limit turns the row red in Index. */
+    val LIMITS_MIN: Map<String, Int> = mapOf(
+        "com.instagram.android" to 30,
+        "com.google.android.youtube" to 45,
+    )
+}
+
+/** Small shared UI triggers. */
+object Ui {
+    val photosTick = mutableIntStateOf(0)
+    val homeTick = mutableIntStateOf(0)
+}
+
+object Apps {
+    @Suppress("DEPRECATION")
+    fun list(ctx: Context): List<AppInfo> {
+        val pm = ctx.packageManager
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(i, 0)
+            .map { AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+            .filter { it.pkg != ctx.packageName }
+            .distinctBy { it.pkg }
+            .sortedBy { it.label.lowercase() }
+    }
+
+    fun launchPkg(ctx: Context, pkg: String): Boolean {
+        val intent = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+        ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        return true
+    }
+
+    /** Tries the package name first, then falls back to matching the app label. */
+    fun launch(ctx: Context, ref: AppRef): Boolean {
+        val pm = ctx.packageManager
+        var pkg = ref.pkg?.takeIf { pm.getLaunchIntentForPackage(it) != null }
+        if (pkg == null) pkg = list(ctx).firstOrNull { it.label.contains(ref.label, ignoreCase = true) }?.pkg
+        return pkg != null && launchPkg(ctx, pkg)
+    }
+}
+
+object Usage {
+    fun granted(ctx: Context): Boolean {
+        val ops = ctx.getSystemService(AppOpsManager::class.java)
+        val mode = ops.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.packageName)
+        return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    /** package -> minutes in the foreground since midnight. */
+    fun todayMinutes(ctx: Context): Map<String, Int> {
+        val usm = ctx.getSystemService(UsageStatsManager::class.java)
+        val start = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return usm.queryAndAggregateUsageStats(start, System.currentTimeMillis())
+            .mapValues { (it.value.totalTimeInForeground / 60000L).toInt() }
+    }
+}
+
+/** Counts Signal conversations with an unread notification. Never reads their text. */
+class SignalListener : NotificationListenerService() {
+    companion object {
+        val waiting = MutableStateFlow(0)
+
+        fun enabled(ctx: Context): Boolean =
+            NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+    }
+
+    override fun onListenerConnected() = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
+
+    private fun refresh() {
+        val active = try { activeNotifications } catch (e: Exception) { null } ?: return
+        waiting.value = active
+            .filter {
+                it.packageName == Config.SIGNAL.pkg &&
+                    !it.isOngoing &&
+                    (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
+            }
+            .map { it.notification.shortcutId ?: "${it.tag}:${it.id}" }
+            .distinct()
+            .size
+    }
+}
+
+/** Heads-down mode: Do Not Disturb plus a countdown. */
+object Focus {
+    private fun prefs(c: Context) = c.getSharedPreferences("sg", Context.MODE_PRIVATE)
+
+    fun granted(c: Context) = c.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
+
+    fun endAt(c: Context): Long = prefs(c).getLong("focus_end", 0L)
+
+    /** Returns false (and opens the settings page) if Do Not Disturb access is missing. */
+    fun start(c: Context, minutes: Int): Boolean {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) {
+            c.startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return false
+        }
+        nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+        prefs(c).edit().putLong("focus_end", System.currentTimeMillis() + minutes * 60_000L).apply()
+        return true
+    }
+
+    fun stop(c: Context) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (nm.isNotificationPolicyAccessGranted) nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+        prefs(c).edit().remove("focus_end").apply()
+    }
+}
+
+@Composable
+fun rememberBattery(): State<Int> {
+    val ctx = LocalContext.current
+    val level = remember { mutableIntStateOf(currentBattery(ctx)) }
+    DisposableEffect(ctx) {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) {
+                val l = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val s = i.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                if (l >= 0 && s > 0) level.intValue = l * 100 / s
+            }
+        }
+        ContextCompat.registerReceiver(ctx, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED)
+        onDispose { ctx.unregisterReceiver(receiver) }
+    }
+    return level
+}
+
+private fun currentBattery(ctx: Context): Int =
+    ctx.getSystemService(BatteryManager::class.java).getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+
+fun photosGranted(ctx: Context): Boolean =
+    ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+
+/** Newest image in Config.EVERYDAYS_PATH, or null. */
+@Composable
+fun rememberLatestRender(): State<ImageBitmap?> {
+    val ctx = LocalContext.current
+    val tick = Ui.photosTick.intValue
+    return produceState<ImageBitmap?>(null, tick) {
+        value = withContext(Dispatchers.IO) { latestRender(ctx) }
+    }
+}
+
+private fun latestRender(ctx: Context): ImageBitmap? {
+    if (!photosGranted(ctx)) return null
+    return try {
+        val base = MediaStore.Images.Media.EXTERNAL_CONTENT_URI
+        val cursor = ctx.contentResolver.query(
+            base,
+            arrayOf(MediaStore.Images.Media._ID),
+            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?",
+            arrayOf("${Config.EVERYDAYS_PATH}%"),
+            "${MediaStore.Images.Media.DATE_ADDED} DESC",
+        ) ?: return null
+        cursor.use {
+            if (!it.moveToFirst()) return null
+            val uri = ContentUris.withAppendedId(base, it.getLong(0))
+            ctx.contentResolver.loadThumbnail(uri, Size(720, 720), null).asImageBitmap()
+        }
+    } catch (e: Exception) {
+        null
+    }
+}

@@ -1,0 +1,70 @@
+package app.stupidgiant.launcher
+
+import android.Manifest
+import android.content.Intent
+import android.graphics.Color as AColor
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+
+class MainActivity : ComponentActivity() {
+
+    private val photoPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        Ui.photosTick.intValue++
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
+        )
+        setContent {
+            Root(requestPhotos = { photoPermission.launch(Manifest.permission.READ_MEDIA_IMAGES) })
+        }
+    }
+
+    // pressing the Home button while already open brings you back to the home screen
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        Ui.homeTick.intValue++
+    }
+}
+
+@Composable
+fun Root(requestPhotos: () -> Unit) {
+    val ctx = LocalContext.current
+    var screen by remember { mutableStateOf(Screen.Home) }
+
+    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+    LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
+    LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(C.Ink)) {
+        val u = maxWidth.value / 390f
+        CompositionLocalProvider(LocalU provides u) {
+            when (screen) {
+                Screen.Home -> HomeScreen { screen = it }
+                Screen.Index -> IndexScreen { screen = it }
+                Screen.Focus -> FocusScreen { screen = it }
+                Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
+            }
+        }
+    }
+}

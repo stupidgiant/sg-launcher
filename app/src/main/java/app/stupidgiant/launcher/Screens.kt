@@ -1,0 +1,391 @@
+package app.stupidgiant.launcher
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
+
+enum class Screen { Home, Index, Focus, Setup }
+
+private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
+
+@Composable
+fun HomeScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val now by produceState(LocalDateTime.now()) {
+        while (true) { value = LocalDateTime.now(); delay(1000) }
+    }
+    val time = now.format(DateTimeFormatter.ofPattern("HH:mm"))
+    val date = now.format(DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", Locale.ENGLISH)).uppercase()
+    val day = ChronoUnit.DAYS.between(Config.EVERYDAY_START, now.toLocalDate()) + 1
+    val battery by rememberBattery()
+    val waiting by SignalListener.waiting.collectAsState()
+    val render by rememberLatestRender()
+    val focusEnd = remember(now) { Focus.endAt(ctx) }
+    val focusLeftMin = if (focusEnd > System.currentTimeMillis()) ((focusEnd - System.currentTimeMillis()) / 60000L).toInt() else -1
+
+    Box(Modifier.fillMaxSize()) {
+        // clock (long-press opens setup)
+        Tile(6, 40, 378, 150, C.Lime, onLongClick = { go(Screen.Setup) }) {
+            Abs(l = 8, t = 0) { Txt(time, FAnton, 124, C.Ink, -0.016f, 1.1f) }
+            Abs(r = 8, t = 6) { Txt("[ ホーム ]", FPixel, 15, C.Ink) }
+            Abs(r = 30, t = 30) { VTxt("SYS.UI/02 · LAYOUT 04 · GRID 6×N · NO BADGES", FMono, 7, C.Ink, 0.12f) }
+            Abs(r = 19, t = 30) { VTxt("SG-02 · 1080×2340 · S23+", FMono, 7, C.Ink, 0.12f) }
+            Abs(r = 6, t = 30) { Stripes(8, 110, C.Lime, C.Ink, 6) }
+            Abs(l = 10, b = 7) { Txt(date, FMono, 10, C.Ink, 0.1f) }
+        }
+
+        // Signal
+        Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.SIGNAL) }) {
+            Abs(l = 8, t = 6) { VTxt("SIGNAL", FAnton, 70, C.Red, -0.014f, 0.95f) }
+            Abs(l = 82, t = 10) { VTxt("E2E ENCRYPTED · NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
+            Abs(r = 10, t = 8) { VTxt("シグナル", FPixel, 13, C.Ink) }
+            Abs(r = 10, b = 6) { Txt("[%02d]".format(waiting), FPixel, 30, C.Ink) }
+            Abs(l = 10, b = 8) { Txt("PEOPLE WAITING", FArchivo, 12, C.Ink, 0.06f) }
+        }
+
+        // Everyday render + counter
+        Tile(196, 194, 188, 200, Color(0xFF12123A), onClick = { Apps.launch(ctx, Config.GALLERY) }) {
+            val img = render
+            if (img != null) {
+                Image(img, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                Blob(Modifier.fillMaxSize())
+            }
+            Abs(l = 8, t = 8) { Txt("EVERYDAY · DAY", FMono, 8, C.Cyan, 0.12f) }
+            Abs(r = 8, t = 6) { Txt("毎日", FPixel, 12, C.Paper) }
+            Abs(l = 8, b = 0) { Txt(day.toString(), FAnton, 68, C.Paper, 0f, 1.05f) }
+        }
+
+        // Camera
+        Tile(6, 398, 124, 150, C.Purple, onClick = { Apps.launch(ctx, Config.CAMERA) }) {
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = 54.u(), end = 0.u())
+                    .rotate(-35f).width(110.u()).height(16.u()).background(C.Orange),
+            )
+            Abs(l = 8, t = 2) { Txt("01", FAnton, 46, C.Paper, 0f, 1.1f) }
+            Abs(l = 10, t = 58) { Txt("● REC", FPixel, 12, C.Orange) }
+            Abs(l = 8, b = 8) { Txt("CAMERA", FArchivo, 17, C.Paper, 0.02f) }
+        }
+
+        // EZ GO
+        Tile(134, 398, 124, 150, C.Ink, border = 2, borderColor = C.Lime, onClick = { Apps.launch(ctx, Config.EZGO) }) {
+            Abs(l = 6, t = 0) { Txt("02", FAnton, 46, C.Lime, 0f, 1.1f) }
+            Abs(l = 8, t = 56) { Txt("スキャン", FPixel, 12, C.Lime) }
+            Abs(l = 8, t = 76) { Txt("PHOTOGRAMMETRY", FMono, 7, C.Grey, 0.1f) }
+            Abs(l = 8, t = 86) { Txt("EINSTAR", FMono, 7, C.Grey, 0.1f) }
+            Abs(l = 6, b = 6) { Txt("EZ GO", FArchivo, 19, C.Paper, 0.02f) }
+        }
+
+        // Obsidian
+        Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }) {
+            Abs(l = 8, t = 2) { Txt("03", FAnton, 46, C.Ink, 0f, 1.1f) }
+            Abs(l = 10, t = 58) { Txt("THE VAULT", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, t = 76) { Stripes(60, 10, C.Orange, C.Ink, 4) }
+            Abs(l = 8, b = 8) { Txt("OBSIDIAN", FArchivo, 15, C.Ink, 0.02f) }
+        }
+
+        // Index
+        Tile(6, 552, 378, 110, C.Paper, onClick = { go(Screen.Index) }) {
+            Abs(l = 8, t = 0) { Txt("INDEX", FAnton, 104, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 60, t = 10) { Txt("インデックス", FPixel, 13, C.Ink) }
+            Abs(r = 60, t = 32) { Txt("09 APPS", FMono, 8, C.Ink, 0.1f) }
+            Box(Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()).width(44.u()).height(94.u()).background(C.Ink)) {
+                Txt("▲", FArchivo, 18, C.Lime, modifier = Modifier.align(Alignment.Center))
+            }
+        }
+
+        // Focus
+        Tile(6, 666, 186, 100, C.Cyan, onClick = { go(Screen.Focus) }) {
+            Abs(l = 8, t = 2) { Txt("FOCUS", FAnton, 60, C.Ink, 0f, 1.1f) }
+            Abs(r = 8, t = 8) { Txt("集中", FPixel, 14, C.Ink) }
+            val label = if (focusLeftMin >= 0) "ON · ${hm(focusLeftMin)} LEFT" else "HEADS DOWN · ${hm(Config.FOCUS_MINUTES)}"
+            Abs(l = 10, b = 7) { Txt(label, FMono, 9, C.Ink, 0.1f) }
+        }
+
+        // Battery
+        Tile(196, 666, 188, 100, C.Magenta) {
+            Abs(l = 10, t = 8) { Txt("BATTERY", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 8, t = 14) { Txt("$battery", FAnton, 64, C.Ink, 0f, 1.1f) }
+            Abs(r = 8, t = 6) { Txt("電池", FPixel, 13, C.Ink) }
+            Row(
+                Modifier.align(Alignment.BottomStart).padding(start = 10.u(), end = 10.u(), bottom = 8.u()).fillMaxWidth(),
+            ) {
+                val filled = (battery + 5) / 10
+                for (i in 0 until 10) {
+                    val m = Modifier.weight(1f).height(10.u()).padding(end = if (i < 9) 3.u() else 0.u())
+                    Box(m) {
+                        if (i < filled) Box(Modifier.fillMaxSize().background(C.Ink))
+                        else Box(Modifier.fillMaxSize().border(1.u(), C.Ink))
+                    }
+                }
+            }
+        }
+
+        // ticker
+        Tile(6, 770, 378, 56, C.Panel) {
+            Abs(l = 10, t = 8) { Barcode(120, 14, C.Lime) }
+            Abs(r = 10, t = 8) { Txt("SG-02 / UNIT S23+", FMono, 8, C.Grey, 0.12f) }
+            Abs(l = 10, b = 8) { Txt("NO BADGES · NO FEED · NO NOISE · NO BADGES · NO FEED", FMono, 8, C.Lime, 0.14f) }
+        }
+    }
+}
+
+@Composable
+private fun AppRow(code: String, name: String, minutes: Int, limit: Int?, onClick: () -> Unit) {
+    val over = limit != null && minutes >= limit
+    Box(
+        Modifier.fillMaxWidth().height(40.u()).pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) },
+    ) {
+        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(38.u())) { Txt(code, FMono, 9, Color(0xFF55554F)) }
+            Box(Modifier.weight(1f)) { Txt(name, FArchivo, 18, C.Ink, 0.02f) }
+            if (over) {
+                Box(Modifier.background(C.Red).padding(horizontal = 6.u(), vertical = 2.u())) { Txt("LIMIT", FMono, 9, C.Ink, 0.08f) }
+                Box(Modifier.width(8.u()))
+            }
+            Txt(hm(minutes), FMono, 12, C.Ink)
+        }
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(C.Ink))
+        Box(
+            Modifier.align(Alignment.BottomStart).width((minutes * 2.6f).toInt().coerceIn(2, 330).u()).height(3.u())
+                .background(if (over) C.Red else C.Ink),
+        )
+    }
+}
+
+@Composable
+fun IndexScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    var q by remember { mutableStateOf("") }
+    val apps by produceState(emptyList<AppInfo>()) { value = withContext(Dispatchers.IO) { Apps.list(ctx) } }
+    val usage by produceState(emptyMap<String, Int>()) {
+        while (true) {
+            value = if (Usage.granted(ctx)) withContext(Dispatchers.IO) { Usage.todayMinutes(ctx) } else emptyMap()
+            delay(30_000)
+        }
+    }
+    val shown = apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) }
+    val total = apps.sumOf { usage[it.pkg] ?: 0 }
+    val granted = Usage.granted(ctx)
+
+    Box(Modifier.fillMaxSize()) {
+        Tile(6, 40, 378, 100, C.Lime) {
+            Abs(l = 8, t = 0) { Txt("INDEX", FAnton, 104, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 50, t = 8) { Txt("[ インデックス ]", FPixel, 13, C.Ink) }
+            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · NOTHING HIDDEN", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 6, t = 8) { Stripes(30, 84, C.Lime, C.Ink, 4) }
+        }
+
+        Tile(6, 144, 378, 46, C.Paper) {
+            BasicTextField(
+                value = q,
+                onValueChange = { q = it },
+                singleLine = true,
+                textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = C.Ink),
+                cursorBrush = SolidColor(C.Ink),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (q.isEmpty()) Txt("[ FIND ]", FArchivo, 20, C.Ink, 0.06f)
+                        inner()
+                    }
+                },
+            )
+        }
+
+        Tile(6, 194, 378, 496, C.Paper) {
+            if (!granted) {
+                Box(
+                    Modifier.fillMaxSize().padding(14.u())
+                        .pointerInput(Unit) {
+                            detectTapGestures(onTap = {
+                                ctx.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            })
+                        },
+                ) {
+                    Txt("TAP TO ALLOW USAGE ACCESS", FArchivo, 16, C.Red, 0.02f)
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
+                    itemsIndexed(shown) { i, a ->
+                        AppRow(
+                            code = "A%02d".format(i + 1),
+                            name = a.label.uppercase(),
+                            minutes = usage[a.pkg] ?: 0,
+                            limit = Config.LIMITS_MIN[a.pkg],
+                            onClick = { Apps.launchPkg(ctx, a.pkg) },
+                        )
+                    }
+                }
+            }
+        }
+
+        Tile(6, 694, 186, 66, C.Purple) {
+            Abs(l = 10, t = 6) { Txt("TODAY TOTAL", FMono, 9, C.Paper, 0.12f) }
+            Abs(l = 8, t = 14) { Txt(hm(total), FAnton, 48, C.Paper, 0f, 1.1f) }
+        }
+        Tile(196, 694, 188, 66, C.Orange) {
+            Abs(l = 10, t = 8) { Txt("RED = OVER LIMIT", FArchivo, 16, C.Ink, 0.03f) }
+            Abs(l = 10, t = 34) { Txt("THE NUMBERS DO THE NUDGING.", FMono, 8, C.Ink, 0.1f) }
+        }
+
+        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 14, t = 14) { Txt("▼  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
+            Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
+        }
+    }
+}
+
+@Composable
+fun FocusScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val nowMs by produceState(System.currentTimeMillis()) {
+        while (true) { value = System.currentTimeMillis(); delay(1000) }
+    }
+    val end = Focus.endAt(ctx)
+    val active = end > nowMs
+    // timer ran out while we were not looking: release Do Not Disturb
+    LaunchedEffect(end, active) { if (end != 0L && !active) Focus.stop(ctx) }
+    val leftMin = if (active) ((end - nowMs) / 60000L).toInt() else Config.FOCUS_MINUTES
+    val endsAt = DateTimeFormatter.ofPattern("HH:mm").format(
+        LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(if (active) end else nowMs + Config.FOCUS_MINUTES * 60_000L), java.time.ZoneId.systemDefault()),
+    )
+
+    Box(Modifier.fillMaxSize()) {
+        Tile(6, 40, 378, 14, C.Ink) { Stripes(378, 14, C.Lime, C.Ink, 7) }
+
+        Tile(6, 58, 378, 440, C.Lime) {
+            Abs(l = 10, t = 8) { Txt(if (active) "FOCUS · HEADS DOWN" else "FOCUS · READY", FMono, 10, C.Ink, 0.14f) }
+            Abs(l = 6, t = 26) {
+                Box {
+                    Txt("%02d".format(leftMin / 60), FAnton, 222, C.Ink, -0.013f, 0.8f)
+                }
+            }
+            Abs(l = 6, t = 204) {
+                Txt("%02d".format(leftMin % 60), FAnton, 222, C.Ink, -0.013f, 0.8f, outline = true)
+            }
+            Abs(r = 34, t = 30) { VTxt("HOURS · MINUTES · REMAINING · ENDS $endsAt", FMono, 8, C.Ink, 0.14f) }
+            Abs(r = 20, t = 30) { VTxt("DND ${if (active) "ON" else "OFF"} · TIMER ${Config.FOCUS_MINUTES} MIN", FMono, 8, C.Ink, 0.14f) }
+            Abs(r = 6, t = 30) { Stripes(9, 330, C.Lime, C.Ink, 4) }
+            Abs(l = 10, b = 34) { Txt("[ 集中モード ]", FPixel, 22, C.Ink) }
+            Abs(l = 12, b = 12) { Txt("IT ENDS WHEN THE TIMER DOES.", FMono, 9, C.Ink, 0.14f) }
+        }
+
+        Tile(6, 502, 186, 80, C.Ink, border = 2, borderColor = C.Paper, onClick = {
+            ctx.startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }) {
+            Abs(l = 10, t = 8) { Txt("ALLOWED", FMono, 8, C.Lime, 0.12f) }
+            Abs(l = 10, b = 8) { Txt("CALL", FArchivo, 30, C.Paper, 0.04f) }
+            Abs(r = 10, t = 8) { Txt("電話", FPixel, 13, C.Paper) }
+        }
+        Tile(196, 502, 188, 80, C.Ink, border = 2, borderColor = C.Paper, onClick = { Apps.launch(ctx, Config.SIGNAL) }) {
+            Abs(l = 10, t = 8) { Txt("ALLOWED", FMono, 8, C.Lime, 0.12f) }
+            Abs(l = 10, b = 8) { Txt("SIGNAL", FArchivo, 30, C.Paper, 0.04f) }
+            Abs(r = 10, t = 8) { Txt("通信", FPixel, 13, C.Paper) }
+        }
+
+        Tile(6, 586, 186, 90, C.Purple) {
+            Abs(l = 10, t = 8) { Txt("ENDS", FMono, 9, C.Paper, 0.12f) }
+            Abs(l = 8, t = 16) { Txt(endsAt, FAnton, 66, C.Paper, 0f, 1.1f) }
+        }
+        Tile(196, 586, 188, 90, C.Paper) {
+            Abs(l = 10, t = 8) { Txt("NOTIFICATIONS", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 8, t = 16) { Txt(if (active) "OFF" else "ON", FAnton, 66, C.Red, 0f, 1.1f) }
+        }
+
+        Tile(6, 680, 378, 76, C.Magenta) {
+            Abs(l = 10, t = 8) { Txt("NOTHING ELSE GETS IN.", FArchivo, 22, C.Ink, 0.03f) }
+            Abs(l = 10, t = 40) { Txt("THE REST OF THE PHONE WAITS.", FMono, 9, C.Ink, 0.1f) }
+            Abs(l = 10, t = 54) { Txt("NOTHING IS LOST, ONLY LATER.", FMono, 9, C.Ink, 0.1f) }
+            Abs(r = 10, b = 8) { Txt("静か", FPixel, 16, C.Ink) }
+        }
+
+        Tile(6, 760, 378, 62, C.Paper, onClick = {
+            if (active) Focus.stop(ctx) else Focus.start(ctx, Config.FOCUS_MINUTES)
+        }) {
+            Abs(l = 14, t = 18) { Txt(if (active) "END EARLY" else "START · ${Config.FOCUS_MINUTES} MIN", FArchivo, 22, C.Ink, 0.06f) }
+            Abs(r = 14, t = 22) { Txt(if (active) "終了" else "開始", FPixel, 16, C.Ink) }
+        }
+    }
+}
+
+@Composable
+fun SetupScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
+    val ctx = LocalContext.current
+    // ticking state makes the ON/OFF labels refresh when coming back from a settings page
+    val tick by produceState(0) { while (true) { delay(1000); value += 1 } }
+    if (tick < 0) return
+    fun open(action: String) = ctx.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+
+    data class Item(val title: String, val why: String, val on: Boolean, val act: () -> Unit)
+
+    val items = listOf(
+        Item("HOME APP", "MAKE THIS YOUR LAUNCHER", false) { open(Settings.ACTION_HOME_SETTINGS) },
+        Item("USAGE ACCESS", "SCREEN TIME IN INDEX", Usage.granted(ctx)) { open(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
+        Item("NOTIFICATION ACCESS", "SIGNAL PEOPLE COUNT", SignalListener.enabled(ctx)) { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+        Item("DO NOT DISTURB", "FOCUS MODE", Focus.granted(ctx)) { open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
+        Item("PHOTOS", "LATEST EVERYDAY TILE", photosGranted(ctx)) { requestPhotos() },
+    )
+
+    Box(Modifier.fillMaxSize()) {
+        Tile(6, 40, 378, 100, C.Orange) {
+            Abs(l = 8, t = 0) { Txt("SETUP", FAnton, 104, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 10, t = 10) { Txt("[ 設定 ]", FPixel, 14, C.Ink) }
+            Abs(r = 10, t = 34) { Txt("ONE-TIME PERMISSIONS", FMono, 8, C.Ink, 0.1f) }
+        }
+        var y = 144
+        for (item in items) {
+            val status = if (item.title == "HOME APP") "OPEN" else if (item.on) "ON" else "OFF"
+            Tile(6, y, 378, 72, if (item.on) C.Lime else C.Paper, onClick = item.act) {
+                Abs(l = 12, t = 10) { Txt(item.title, FArchivo, 20, C.Ink, 0.02f) }
+                Abs(l = 12, t = 42) { Txt(item.why, FMono, 9, C.Ink, 0.1f) }
+                Abs(r = 12, t = 14) { Txt(status, FAnton, 30, if (item.on || status == "OPEN") C.Ink else C.Red) }
+            }
+            y += 76
+        }
+        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 14, t = 14) { Txt("▼  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
+            Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
+        }
+    }
+}
