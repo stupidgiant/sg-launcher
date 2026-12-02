@@ -305,9 +305,10 @@ fun DrawerScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Orange) {
-            Abs(l = 8, t = 2) { Txt("DRAWER", FAnton, 90, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { Txt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
-            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 50, t = 30) { Txt("${apps.size} APPS", FMono, 9, C.Ink, 0.1f) }
+            Abs(r = 50, t = 44) { Txt("NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Orange, C.Ink, 4) }
         }
 
@@ -335,8 +336,8 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             ) {
                 items(rows.size, key = { i -> (rows[i] as? AppInfo)?.pkg ?: "h" + rows[i] }) { i ->
                     when (val r = rows[i]) {
-                        is String -> Box(Modifier.fillMaxWidth().height(34.u())) {
-                            Abs(l = 0, t = 4) { Txt(r, FAnton, 26, C.Ink, 0f, 1.0f) }
+                        is String -> Box(Modifier.fillMaxWidth().height(38.u())) {
+                            Abs(l = 0, t = 2) { Txt(r, FAnton, 24, C.Ink, 0f, 1.0f) }
                             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.u()).background(ink()))
                         }
                         is AppInfo -> Box(

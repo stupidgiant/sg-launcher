@@ -2,6 +2,7 @@
 
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -188,6 +189,8 @@ fun Txt(
             color = nightText(color),
             letterSpacing = spacing.em,
             lineHeight = size.us() * lh,
+            // centre the glyphs in the line box like CSS does (Anton is much taller than its line height)
+            lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None),
             drawStyle = if (outline) Stroke(width = 5f) else null,
         ),
         maxLines = 1,
