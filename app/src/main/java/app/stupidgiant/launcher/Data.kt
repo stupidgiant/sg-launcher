@@ -40,7 +40,8 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 
-data class AppRef(val label: String, val pkg: String? = null)
+/** [pkg] is tried first, then [label], then each of [alts] (all matched against app names, case-insensitive). */
+data class AppRef(val label: String, val pkg: String? = null, val alts: List<String> = emptyList())
 data class AppInfo(val label: String, val pkg: String)
 
 /** How the AMOLED night look is switched on. */
@@ -72,6 +73,17 @@ object Config {
     val EZGO = AppRef("EZ GO") // package unknown: found by label
     val OBSIDIAN = AppRef("Obsidian", "md.obsidian")
     val GALLERY = AppRef("Gallery", "com.sec.android.gallery3d")
+
+    // Pinned page (swipe left on Home)
+    val SPOTIFY = AppRef("Spotify", "com.spotify.music")
+    val MAPS = AppRef("Maps", "com.google.android.apps.maps")
+    val BALATRO = AppRef("Balatro", "com.playstack.balatro.android")
+    val CHESS = AppRef("Chess", "com.chess", listOf("Lichess"))
+    /** Put your own bank's package or name first if it isn't found. Falls back to the drawer. */
+    val BANK = AppRef("Bank", null, listOf("BBVA", "Santander", "CaixaBank", "Revolut", "Wise", "N26", "Ficohsa", "Atlantida", "BAC", "Banpais", "Banco"))
+
+    /** Everything on Home or the pinned page. The drawer lists only apps NOT in here. */
+    val PINNED = listOf(CAMERA, SIGNAL, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAPS, BALATRO, CHESS, BANK)
 
     /** Daily limits in minutes, by package name. Over the limit turns the row red in Index. */
     val LIMITS_MIN: Map<String, Int> = mapOf(
@@ -124,12 +136,26 @@ object Apps {
         return true
     }
 
-    /** Tries the package name first, then falls back to matching the app label. */
-    fun launch(ctx: Context, ref: AppRef): Boolean {
+    /** Package name first, then the label, then the alternative names. */
+    fun resolve(ctx: Context, ref: AppRef, all: List<AppInfo> = list(ctx)): String? {
         val pm = ctx.packageManager
-        var pkg = ref.pkg?.takeIf { pm.getLaunchIntentForPackage(it) != null }
-        if (pkg == null) pkg = list(ctx).firstOrNull { it.label.contains(ref.label, ignoreCase = true) }?.pkg
-        return pkg != null && launchPkg(ctx, pkg)
+        ref.pkg?.takeIf { pm.getLaunchIntentForPackage(it) != null }?.let { return it }
+        for (name in listOf(ref.label) + ref.alts) {
+            all.firstOrNull { it.label.contains(name, ignoreCase = true) }?.let { return it.pkg }
+        }
+        return null
+    }
+
+    fun launch(ctx: Context, ref: AppRef): Boolean {
+        val pkg = resolve(ctx, ref) ?: return false
+        return launchPkg(ctx, pkg)
+    }
+
+    /** Apps that live in the drawer: everything except what's already pinned. */
+    fun unpinned(ctx: Context): List<AppInfo> {
+        val all = list(ctx)
+        val pinned = Config.PINNED.mapNotNull { resolve(ctx, it, all) }.toSet()
+        return all.filter { it.pkg !in pinned }
     }
 }
 

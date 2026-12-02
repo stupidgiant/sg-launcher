@@ -47,7 +47,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Home, Index, Focus, Setup }
+enum class Screen { Home, Home2, Drawer, Index, Focus, Setup }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -171,7 +171,133 @@ fun HomeScreen(go: (Screen) -> Unit) {
         Tile(6, 770, 378, 56, C.Panel) {
             Abs(l = 10, t = 8) { Barcode(120, 14, C.Lime) }
             Abs(r = 10, t = 8) { Txt("SG-02 / UNIT S23+", FMono, 8, C.Grey, 0.12f) }
-            Abs(l = 10, b = 8) { Txt("NO BADGES · NO FEED · NO NOISE · NO BADGES · NO FEED", FMono, 8, C.Lime, 0.14f) }
+            Abs(l = 10, b = 8) { Txt("◀ SWIPE · PINNED     ▲ SWIPE · ALL APPS", FMono, 8, C.Lime, 0.14f) }
+        }
+    }
+}
+
+@Composable
+fun Home2Screen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val hidden by produceState(0) { value = withContext(Dispatchers.IO) { Apps.unpinned(ctx).size } }
+    fun open(ref: AppRef) { if (!Apps.launch(ctx, ref)) go(Screen.Drawer) }
+
+    Box(Modifier.fillMaxSize()) {
+        // Spotify
+        Tile(6, 40, 378, 170, C.Lime, onClick = { open(Config.SPOTIFY) }) {
+            Abs(l = 8, t = 0) { Txt("SPOTIFY", FAnton, 98, C.Ink, -0.01f, 1.05f) }
+            Abs(r = 8, t = 6) { Txt("音楽", FPixel, 15, C.Ink) }
+            Abs(l = 10, t = 112) { Txt("♪  MUSIC · NO FEED · NO NOISE", FMono, 9, C.Ink, 0.12f) }
+            Abs(l = 10, b = 8) { Barcode(150, 14, C.Ink) }
+            Abs(r = 8, b = 6) { Txt("04", FAnton, 46, C.Ink, 0f, 1.1f) }
+        }
+
+        // Bank
+        Tile(6, 214, 186, 170, C.Red, onClick = { open(Config.BANK) }) {
+            Abs(l = 8, t = 0) { Txt("BANK", FAnton, 86, C.Ink, 0f, 1.05f) }
+            Abs(r = 8, t = 8) { Txt("銀行", FPixel, 14, C.Ink) }
+            Abs(l = 10, t = 96) { Txt("MONEY · LOOK ONLY", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, b = 8) { Stripes(100, 12, C.Red, C.Ink, 5) }
+            Abs(r = 8, b = 4) { Txt("05", FAnton, 36, C.Ink, 0f, 1.1f) }
+        }
+
+        // Maps
+        Tile(196, 214, 188, 170, C.Cyan, onClick = { open(Config.MAPS) }) {
+            Abs(l = 8, t = 0) { Txt("MAPS", FAnton, 86, C.Ink, 0f, 1.05f) }
+            Abs(r = 8, t = 8) { Txt("地図", FPixel, 14, C.Ink) }
+            Abs(l = 10, t = 96) { Txt("40.4168 N · 3.7038 W", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, b = 8) { Barcode(110, 12, C.Ink) }
+            Abs(r = 8, b = 4) { Txt("06", FAnton, 36, C.Ink, 0f, 1.1f) }
+        }
+
+        // Balatro
+        Tile(6, 388, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }) {
+            Abs(l = 8, t = 0) { Txt("BALATRO", FAnton, 46, C.Paper, 0f, 1.1f) }
+            Abs(r = 8, t = 4) { Txt("♠", FArchivo, 20, C.Orange) }
+            Abs(l = 10, t = 52) { Txt("ゲーム · 01", FPixel, 13, C.Orange) }
+            Abs(l = 10, t = 74) { Txt("ONE MORE HAND", FMono, 8, C.Paper, 0.12f) }
+            Abs(l = 8, b = 6) { Txt("PLAY", FArchivo, 18, C.Paper, 0.04f) }
+        }
+
+        // Chess
+        Tile(196, 388, 188, 150, C.Paper, onClick = { open(Config.CHESS) }) {
+            Abs(l = 8, t = 0) { Txt("CHESS", FAnton, 60, C.Ink, 0f, 1.1f) }
+            Abs(r = 8, t = 6) { Txt("♞", FArchivo, 24, C.Ink) }
+            Abs(l = 10, t = 66) { Txt("チェス · 02", FPixel, 13, C.Ink) }
+            Abs(l = 10, t = 86) { Txt("64 SQUARES · NO CLOCK", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 8, b = 6) { Stripes(100, 8, C.Paper, C.Ink, 4) }
+        }
+
+        // All apps
+        Tile(6, 542, 378, 218, C.Orange, onClick = { go(Screen.Drawer) }) {
+            Abs(l = 8, t = 0) { Txt("ALL", FAnton, 104, C.Ink, 0f, 1.0f) }
+            Abs(l = 8, t = 92) { Txt("APPS", FAnton, 104, C.Ink, 0f, 1.0f) }
+            Abs(r = 10, t = 8) { Txt("全部", FPixel, 15, C.Ink) }
+            Abs(r = 10, t = 34) { Txt("$hidden MORE", FMono, 10, C.Ink, 0.12f) }
+            Abs(r = 10, b = 10) { Txt("▲", FArchivo, 40, C.Ink) }
+            Abs(l = 10, b = 8) { Txt("A → Z · SEARCH", FMono, 9, C.Ink, 0.12f) }
+        }
+
+        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 14, t = 14) { Txt("▶  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
+            Abs(r = 14, t = 18) { Txt("02 / 02", FMono, 10, C.Ink) }
+        }
+    }
+}
+
+@Composable
+fun DrawerScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    var q by remember { mutableStateOf("") }
+    val apps by produceState(emptyList<AppInfo>()) { value = withContext(Dispatchers.IO) { Apps.unpinned(ctx) } }
+    val shown = apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) }
+
+    Box(Modifier.fillMaxSize()) {
+        Tile(6, 40, 378, 100, C.Orange) {
+            Abs(l = 8, t = 0) { Txt("DRAWER", FAnton, 104, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
+            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 6, t = 8) { Stripes(30, 84, C.Orange, C.Ink, 4) }
+        }
+
+        Tile(6, 144, 378, 46, C.Paper) {
+            BasicTextField(
+                value = q,
+                onValueChange = { q = it },
+                singleLine = true,
+                textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = ink()),
+                cursorBrush = SolidColor(ink()),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (q.isEmpty()) Txt("[ FIND ]", FArchivo, 20, C.Ink, 0.06f)
+                        inner()
+                    }
+                },
+            )
+        }
+
+        Tile(6, 194, 378, 566, C.Paper) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
+                itemsIndexed(shown) { i, a ->
+                    Box(
+                        Modifier.fillMaxWidth().height(44.u())
+                            .pointerInput(a.pkg) { detectTapGestures(onTap = { Apps.launchPkg(ctx, a.pkg) }) },
+                    ) {
+                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(38.u())) { Txt("D%02d".format(i + 1), FMono, 9, C.Dim) }
+                            Box(Modifier.weight(1f)) { Txt(a.label.uppercase(), FArchivo, 18, C.Ink, 0.02f) }
+                            Txt("▸", FArchivo, 14, C.Ink)
+                        }
+                        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
+                    }
+                }
+            }
+        }
+
+        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 14, t = 14) { Txt("▼  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
+            Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
         }
     }
 }

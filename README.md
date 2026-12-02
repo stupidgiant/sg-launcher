@@ -34,3 +34,10 @@ Everyday start date (day 1 = 2020-01-15, which gives 2514 on 2 Dec 2026), the re
 - Not built or run yet: the first CI run is the first compile.
 
 Fonts (Anton, Archivo, JetBrains Mono, DotGothic16) are SIL OFL, from Google Fonts.
+
+## Pinned page, drawer and swipes
+
+- Swipe left on Home: the pinned page (Spotify, Bank, Maps, Balatro, Chess). Swipe right to return.
+- Swipe up on either page: the drawer, A to Z with search, listing only apps that are not pinned.
+- Apps are found by package name, then by label. Edit `Config.PINNED`, `Config.BANK` etc. in `Data.kt`.
+  If a pinned app isn't found, tapping it opens the drawer instead.
