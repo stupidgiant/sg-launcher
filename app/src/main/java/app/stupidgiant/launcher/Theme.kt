@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+
 package app.stupidgiant.launcher
 
 import androidx.compose.foundation.Canvas
