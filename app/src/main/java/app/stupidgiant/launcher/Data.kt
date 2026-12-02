@@ -136,15 +136,45 @@ fun rememberNow(): State<LocalDateTime> {
 }
 
 object Apps {
+    @Volatile private var cache: List<AppInfo>? = null
+    private val resolved = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private var watching = false
+
+    /** Loading every app label is slow (one IPC per app), so it is done once and kept until an app is installed or removed. */
     @Suppress("DEPRECATION")
     fun list(ctx: Context): List<AppInfo> {
+        cache?.let { return it }
+        watch(ctx.applicationContext)
         val pm = ctx.packageManager
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        return pm.queryIntentActivities(i, 0)
+        val out = pm.queryIntentActivities(i, 0)
             .map { AppInfo(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
             .filter { it.pkg != ctx.packageName }
             .distinctBy { it.pkg }
             .sortedBy { it.label.lowercase() }
+        cache = out
+        return out
+    }
+
+    /** Fills the cache on a background thread so the first tap or search is instant. */
+    fun warm(ctx: Context) {
+        if (cache != null) return
+        val app = ctx.applicationContext
+        Thread { list(app); unpinned(app) }.apply { priority = Thread.MIN_PRIORITY; start() }
+    }
+
+    private fun watch(app: Context) {
+        if (watching) return
+        watching = true
+        val f = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { cache = null; resolved.clear() }
+        }, f, ContextCompat.RECEIVER_EXPORTED)
     }
 
     fun launchPkg(ctx: Context, pkg: String): Boolean {
@@ -153,12 +183,14 @@ object Apps {
         return true
     }
 
-    /** Package name first, then the label, then the alternative names. */
-    fun resolve(ctx: Context, ref: AppRef, all: List<AppInfo> = list(ctx)): String? {
-        val pm = ctx.packageManager
-        ref.pkg?.takeIf { pm.getLaunchIntentForPackage(it) != null }?.let { return it }
+    /** Package name first, then the label, then the alternative names. Remembered after the first lookup. */
+    fun resolve(ctx: Context, ref: AppRef): String? {
+        val key = ref.label + "|" + ref.pkg
+        resolved[key]?.let { return it }
+        ref.pkg?.takeIf { ctx.packageManager.getLaunchIntentForPackage(it) != null }?.let { resolved[key] = it; return it }
+        val all = list(ctx)
         for (name in listOf(ref.label) + ref.alts) {
-            all.firstOrNull { it.label.contains(name, ignoreCase = true) }?.let { return it.pkg }
+            all.firstOrNull { it.label.contains(name, ignoreCase = true) }?.let { resolved[key] = it.pkg; return it.pkg }
         }
         return null
     }
@@ -171,7 +203,7 @@ object Apps {
     /** Apps that live in the drawer: everything except what's already pinned. */
     fun unpinned(ctx: Context): List<AppInfo> {
         val all = list(ctx)
-        val pinned = Config.PINNED.mapNotNull { resolve(ctx, it, all) }.toSet()
+        val pinned = Config.PINNED.mapNotNull { resolve(ctx, it) }.toSet()
         return all.filter { it.pkg !in pinned }
     }
 }

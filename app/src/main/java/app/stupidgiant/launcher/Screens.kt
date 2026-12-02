@@ -47,7 +47,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Home, Home2, Drawer, Index, Focus, Setup, Albums }
+enum class Screen { Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -180,7 +180,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         Tile(6, 770, 378, 56, C.Panel) {
             Abs(l = 10, t = 8) { Barcode(120, 14, C.Lime) }
             Abs(r = 10, t = 8) { Txt("SG-02 / UNIT S23+", FMono, 8, C.Grey, 0.12f) }
-            Abs(l = 10, b = 8) { Txt("◀ SWIPE · PINNED     ▲ SWIPE · ALL APPS", FMono, 8, C.Lime, 0.14f) }
+            Abs(l = 10, b = 8) { Txt("◀ PINNED   ▲ APPS   ▼ FIND", FMono, 8, C.Lime, 0.14f) }
         }
     }
 }

@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
             Root(requestPhotos = { photoPermission.launch(Manifest.permission.READ_MEDIA_IMAGES) })
         }
         handleSpotify(intent)
+        Apps.warm(this)
+        FileIndex.refresh()
     }
 
     /** The browser hands the Spotify login back to us on sglauncher://spotify/callback. */
@@ -102,11 +104,13 @@ fun Root(requestPhotos: () -> Unit) {
                     onLeft = { if (screen == Screen.Home) screen = Screen.Home2 },
                     onRight = { if (screen == Screen.Home2) screen = Screen.Home },
                     onUp = { screen = Screen.Drawer },
+                    onDown = { screen = Screen.Search },
                 )
                 when (screen) {
                     Screen.Home -> Box(swipes) { HomeScreen { screen = it } }
                     Screen.Home2 -> Box(swipes) { Home2Screen { screen = it } }
                     Screen.Drawer -> DrawerScreen { screen = it }
+                    Screen.Search -> SearchScreen { screen = it }
                     Screen.Index -> IndexScreen { screen = it }
                     Screen.Focus -> FocusScreen { screen = it }
                     Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
@@ -118,7 +122,7 @@ fun Root(requestPhotos: () -> Unit) {
 }
 
 /** One finger: left / right / up swipes. Taps and long-presses on the tiles still work. */
-private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, onUp: () -> Unit): Modifier =
+private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, onUp: () -> Unit, onDown: () -> Unit): Modifier =
     pointerInput(key) {
         var dx = 0f
         var dy = 0f
@@ -129,6 +133,7 @@ private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, o
             onDragEnd = {
                 when {
                     -dy > min && -dy > kotlin.math.abs(dx) -> onUp()
+                    dy > min && dy > kotlin.math.abs(dx) -> onDown()
                     -dx > min && -dx > kotlin.math.abs(dy) -> onLeft()
                     dx > min && dx > kotlin.math.abs(dy) -> onRight()
                 }

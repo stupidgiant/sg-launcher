@@ -1,0 +1,362 @@
+package app.stupidgiant.launcher
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.webkit.MimeTypeMap
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/** One row in the search results. */
+class Hit(val kind: String, val title: String, val sub: String = "", val open: (Context) -> Unit)
+
+// ---------------------------------------------------------------------------------------------
+// Files: a path index of shared storage, built in the background. Needs "All files access".
+// ---------------------------------------------------------------------------------------------
+object FileIndex {
+    @Volatile var paths: Array<String> = emptyArray() // relative to storage root, folders end with "/"
+    @Volatile private var builtAt = 0L
+    @Volatile private var running = false
+    val count = mutableIntStateOf(0)
+    val root: File = Environment.getExternalStorageDirectory()
+
+    fun granted() = Environment.isExternalStorageManager()
+
+    fun refresh(force: Boolean = false) {
+        if (!granted() || running) return
+        if (!force && System.currentTimeMillis() - builtAt < 3 * 60_000L) return
+        running = true
+        Thread {
+            try {
+                val out = ArrayList<String>(60_000)
+                val stack = ArrayDeque<File>()
+                stack.add(root)
+                val rootLen = root.path.length + 1
+                while (stack.isNotEmpty() && out.size < 400_000) {
+                    val dir = stack.removeLast()
+                    val kids = dir.listFiles() ?: continue
+                    for (f in kids) {
+                        val n = f.name
+                        if (n.startsWith(".")) continue
+                        val rel = f.path.substring(rootLen)
+                        if (rel == "Android") continue // app-private data, unreadable anyway
+                        if (f.isDirectory) { out.add("$rel/"); stack.add(f) } else out.add(rel)
+                    }
+                }
+                paths = out.toTypedArray()
+                count.intValue = out.size
+                builtAt = System.currentTimeMillis()
+            } catch (_: Throwable) {
+            } finally { running = false }
+        }.apply { priority = Thread.MIN_PRIORITY; start() }
+    }
+
+    /** Every word must appear somewhere in the path; name matches rank first. */
+    fun search(q: String, limit: Int): List<String> {
+        val toks = q.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        if (toks.isEmpty()) return emptyList()
+        val all = paths
+        val scored = ArrayList<Pair<Int, String>>()
+        for (p in all) {
+            var ok = true
+            for (t in toks) if (!p.contains(t, ignoreCase = true)) { ok = false; break }
+            if (!ok) continue
+            val name = p.trimEnd('/').substringAfterLast('/')
+            val s = when {
+                name.equals(toks[0], true) -> 0
+                name.startsWith(toks[0], true) -> 1
+                name.contains(toks[0], true) -> 2
+                else -> 3
+            }
+            scored.add(s * 1000 + minOf(p.length, 999) to p)
+            if (scored.size >= 6000) break
+        }
+        return scored.sortedBy { it.first }.take(limit).map { it.second }
+    }
+
+    fun open(ctx: Context, rel: String) {
+        val isDir = rel.endsWith("/")
+        val f = File(root, rel)
+        try {
+            val i = if (isDir) {
+                Intent(Intent.ACTION_VIEW).setDataAndType(
+                    DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:" + rel.trimEnd('/')),
+                    DocumentsContract.Document.MIME_TYPE_DIR,
+                )
+            } else {
+                val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", f)
+                val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            Toast.makeText(ctx, "Nothing can open this", Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// System settings: a fixed list of pages you can jump straight to.
+// ---------------------------------------------------------------------------------------------
+private class SettingPage(val title: String, val words: String, val action: String)
+
+private val SETTING_PAGES = listOf(
+    SettingPage("Wi-Fi", "wifi wireless internet network", "android.settings.WIFI_SETTINGS"),
+    SettingPage("Bluetooth", "bluetooth pair headphones", "android.settings.BLUETOOTH_SETTINGS"),
+    SettingPage("Network", "mobile data sim roaming", "android.settings.WIRELESS_SETTINGS"),
+    SettingPage("Airplane mode", "flight", "android.settings.AIRPLANE_MODE_SETTINGS"),
+    SettingPage("Hotspot", "tethering share internet", "android.settings.TETHER_SETTINGS"),
+    SettingPage("VPN", "proxy private network", "android.settings.VPN_SETTINGS"),
+    SettingPage("NFC", "tap pay contactless", "android.settings.NFC_SETTINGS"),
+    SettingPage("Display", "screen brightness dark mode refresh rate timeout font size night light", "android.settings.DISPLAY_SETTINGS"),
+    SettingPage("Sound", "volume ringtone vibration media", "android.settings.SOUND_SETTINGS"),
+    SettingPage("Do not disturb", "dnd silent focus quiet", "android.settings.ZEN_MODE_SETTINGS"),
+    SettingPage("Battery", "power usage drain charging", "android.intent.action.POWER_USAGE_SUMMARY"),
+    SettingPage("Battery saver", "power saving low power", "android.settings.BATTERY_SAVER_SETTINGS"),
+    SettingPage("Apps", "applications installed uninstall permissions", "android.settings.APPLICATION_SETTINGS"),
+    SettingPage("All apps", "manage applications app info clear cache", "android.settings.MANAGE_ALL_APPLICATIONS_SETTINGS"),
+    SettingPage("Default apps", "browser launcher sms phone assistant", "android.settings.MANAGE_DEFAULT_APPS_SETTINGS"),
+    SettingPage("Home app", "launcher default home", "android.settings.HOME_SETTINGS"),
+    SettingPage("Storage", "space memory free clean", "android.settings.INTERNAL_STORAGE_SETTINGS"),
+    SettingPage("Location", "gps", "android.settings.LOCATION_SOURCE_SETTINGS"),
+    SettingPage("Security", "lock screen password fingerprint face pin", "android.settings.SECURITY_SETTINGS"),
+    SettingPage("Privacy", "permissions camera microphone", "android.settings.PRIVACY_SETTINGS"),
+    SettingPage("Accessibility", "talkback magnification contrast", "android.settings.ACCESSIBILITY_SETTINGS"),
+    SettingPage("Date and time", "clock timezone time zone", "android.settings.DATE_SETTINGS"),
+    SettingPage("Language", "locale region", "android.settings.LOCALE_SETTINGS"),
+    SettingPage("Keyboard", "input typing", "android.settings.INPUT_METHOD_SETTINGS"),
+    SettingPage("Accounts", "sync google samsung login", "android.settings.SYNC_SETTINGS"),
+    SettingPage("Developer options", "debug usb adb", "android.settings.APPLICATION_DEVELOPMENT_SETTINGS"),
+    SettingPage("About device", "model version android build serial", "android.settings.DEVICE_INFO_SETTINGS"),
+    SettingPage("Cast", "screen mirroring", "android.settings.CAST_SETTINGS"),
+    SettingPage("Printing", "printer", "android.settings.PRINT_SETTINGS"),
+    SettingPage("Usage access", "screen time stats launcher", "android.settings.USAGE_ACCESS_SETTINGS"),
+    SettingPage("Notification access", "listener signal whatsapp count", "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"),
+    SettingPage("All files access", "file search storage manager", "android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION"),
+    SettingPage("Settings", "all system", "android.settings.SETTINGS"),
+)
+
+private fun openSetting(ctx: Context, page: SettingPage) {
+    try {
+        ctx.startActivity(Intent(page.action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+        try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// A tiny calculator: "12*(3+4)", "2^10", "15% of 80" is not supported, keep it to arithmetic.
+// ---------------------------------------------------------------------------------------------
+private fun calc(q: String): String? {
+    val s = q.replace(" ", "").replace(",", ".").replace("x", "*").replace("×", "*").replace("÷", "/")
+    if (s.isEmpty() || !s.any { it in "+-*/^" } || !s.all { it.isDigit() || it in "+-*/^()." }) return null
+    var i = 0
+    fun peek() = if (i < s.length) s[i] else '\u0000'
+    fun expr(): Double {
+        fun factor(): Double {
+            if (peek() == '-') { i++; return -factor() }
+            if (peek() == '(') { i++; val v = expr(); if (peek() == ')') i++; return v }
+            val st = i
+            while (peek().isDigit() || peek() == '.') i++
+            return s.substring(st, i).toDouble()
+        }
+        fun power(): Double { val b = factor(); return if (peek() == '^') { i++; Math.pow(b, power()) } else b }
+        fun term(): Double {
+            var v = power()
+            while (peek() == '*' || peek() == '/') { val op = s[i++]; val r = power(); v = if (op == '*') v * r else v / r }
+            return v
+        }
+        var v = term()
+        while (peek() == '+' || peek() == '-') { val op = s[i++]; val r = term(); v = if (op == '+') v + r else v - r }
+        return v
+    }
+    return try {
+        val v = expr()
+        if (i != s.length || v.isNaN() || v.isInfinite()) null
+        else if (v == Math.floor(v) && Math.abs(v) < 1e15) v.toLong().toString() else "%.8f".format(v).trimEnd('0').trimEnd('.')
+    } catch (e: Exception) { null }
+}
+
+private fun runSearch(ctx: Context, q: String): List<Hit> {
+    val query = q.trim()
+    if (query.isEmpty()) return emptyList()
+    val out = ArrayList<Hit>()
+
+    calc(query)?.let { r ->
+        out.add(Hit("=", r, "$query  ·  tap to copy") { c ->
+            val cm = c.getSystemService(android.content.ClipboardManager::class.java)
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("result", r))
+            Toast.makeText(c, "Copied $r", Toast.LENGTH_SHORT).show()
+        })
+    }
+
+    // Apps: name starts with the query first, then any word starts with it, then contains it.
+    val apps = Apps.list(ctx)
+    val low = query.lowercase()
+    val appHits = apps.mapNotNull { a ->
+        val l = a.label.lowercase()
+        val rank = when {
+            l.startsWith(low) -> 0
+            l.split(' ', '-', '.').any { it.startsWith(low) } -> 1
+            l.contains(low) -> 2
+            else -> return@mapNotNull null
+        }
+        rank to a
+    }.sortedBy { it.first }.take(6)
+    appHits.forEach { (_, a) -> out.add(Hit("APP", a.label.uppercase(), a.pkg) { c -> Apps.launchPkg(c, a.pkg) }) }
+
+    // Settings pages
+    val toks = low.split(' ').filter { it.isNotEmpty() }
+    SETTING_PAGES
+        .filter { p -> toks.all { t -> p.title.lowercase().contains(t) || p.words.contains(t) } }
+        .take(5)
+        .forEach { p -> out.add(Hit("SET", p.title.uppercase(), "system settings") { c -> openSetting(c, p) }) }
+
+    // Files and folders
+    if (FileIndex.granted()) {
+        FileIndex.search(query, 20).forEach { rel ->
+            val isDir = rel.endsWith("/")
+            val name = rel.trimEnd('/').substringAfterLast('/')
+            val parent = rel.trimEnd('/').substringBeforeLast('/', "")
+            out.add(Hit(if (isDir) "DIR" else "FILE", name, "/" + parent) { c -> FileIndex.open(c, rel) })
+        }
+    } else {
+        out.add(Hit("SET", "ALLOW FILE SEARCH", "give All files access, then search files and paths") { c ->
+            try {
+                c.startActivity(Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", Uri.parse("package:" + c.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (e: Exception) {
+                c.startActivity(Intent("android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        })
+    }
+
+    out.add(Hit("WEB", "SEARCH THE WEB", query) { c ->
+        c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    })
+    out.add(Hit("MAP", "FIND ON MAPS", query) { c ->
+        c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    })
+    return out
+}
+
+@Composable
+fun SearchScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    var q by remember { mutableStateOf("") }
+    val fr = remember { FocusRequester() }
+    val kb = LocalSoftwareKeyboardController.current
+    val indexed by FileIndex.count
+
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) FileIndex.refresh() }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    LaunchedEffect(Unit) { fr.requestFocus(); kb?.show() }
+
+    val hits by produceState(emptyList<Hit>(), q, indexed) {
+        delay(60) // wait for the next keystroke before searching
+        value = withContext(Dispatchers.Default) { runSearch(ctx, q) }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        Tile(6, 40, 378, 100, C.Cyan) {
+            Abs(l = 8, t = 2) { Txt("FIND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 50, t = 8) { Txt("[ 検索 ]", FPixel, 13, C.Ink) }
+            Abs(r = 50, t = 30) { Txt("APPS · SETTINGS · FILES", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 50, t = 44) {
+                Txt(if (FileIndex.granted()) "${"%,d".format(indexed)} PATHS INDEXED" else "FILES OFF", FMono, 8, C.Ink, 0.1f)
+            }
+            Abs(r = 6, t = 8) { Stripes(30, 84, C.Cyan, C.Ink, 4) }
+        }
+
+        Tile(6, 144, 378, 46, C.Paper) {
+            BasicTextField(
+                value = q,
+                onValueChange = { q = it },
+                singleLine = true,
+                textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = ink()),
+                cursorBrush = SolidColor(ink()),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+                keyboardActions = KeyboardActions(onGo = { hits.firstOrNull()?.open?.invoke(ctx) }),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()).focusRequester(fr),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (q.isEmpty()) Txt("[ APP · SETTING · FILE · /PATH · 2+2 ]", FArchivo, 16, C.Ink, 0.04f)
+                        inner()
+                    }
+                },
+            )
+        }
+
+        Tile(6, 194, 378, 566, C.Paper) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
+                itemsIndexed(hits) { _, h ->
+                    Box(
+                        Modifier.fillMaxWidth().height(48.u())
+                            .pointerInput(h) { detectTapGestures(onTap = { h.open(ctx) }) },
+                    ) {
+                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.width(44.u())) { Txt(h.kind, FMono, 9, C.Dim) }
+                            Box(Modifier.weight(1f)) {
+                                Abs(l = 0, t = 4) { Txt(h.title.take(34), FArchivo, 17, C.Ink, 0.02f) }
+                                Abs(l = 0, t = 27) { Txt(h.sub.take(52), FMono, 8, C.Dim, 0.04f) }
+                            }
+                        }
+                        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
+                    }
+                }
+            }
+        }
+
+        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 14, t = 14) { Txt("▲  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
+            Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
+        }
+    }
+}
