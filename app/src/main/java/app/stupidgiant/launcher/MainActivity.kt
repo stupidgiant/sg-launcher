@@ -1,5 +1,7 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.animation.AnimatedContent
@@ -167,7 +169,10 @@ fun Root(requestPhotos: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize().background(if (night) Color.Black else C.Ink)) {
         // fit the 390x844 design inside any screen (phone fills it, tablet gets black side bars)
         val u = minOf(maxWidth.value / 390f, maxHeight.value / 844f)
-        CompositionLocalProvider(LocalU provides u, LocalNight provides night) {
+        // ignore the phone's font-size setting: the layout is drawn to exact sizes, and a bigger
+        // system font was blowing up the clock, the battery and the other numbers
+        val d = LocalDensity.current
+        CompositionLocalProvider(LocalU provides u, LocalNight provides night, LocalDensity provides Density(d.density, 1f)) {
             Box(Modifier.align(Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)) {
                 val swipes = Modifier.fillMaxSize()
                     .twoFingers(screen) { screen = Screen.Search }
