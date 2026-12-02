@@ -140,6 +140,8 @@ fun rememberNow(): State<LocalDateTime> {
 
 object Apps {
     @Volatile private var cache: List<AppInfo>? = null
+    /** Goes up when an app is installed or removed, so lists refresh. */
+    val changed = mutableIntStateOf(0)
     private val resolved = java.util.concurrent.ConcurrentHashMap<String, String>()
     private var watching = false
 
@@ -176,7 +178,7 @@ object Apps {
             addDataScheme("package")
         }
         ContextCompat.registerReceiver(app, object : BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) { cache = null; resolved.clear() }
+            override fun onReceive(c: Context, i: Intent) { cache = null; resolved.clear(); changed.intValue++ }
         }, f, ContextCompat.RECEIVER_EXPORTED)
     }
 

@@ -58,7 +58,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Widgets, WidgetPick, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -191,7 +191,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         Tile(6, 770, 378, 56, C.Panel) {
             Abs(l = 10, t = 8) { Barcode(120, 14, C.Lime) }
             Abs(r = 10, t = 8) { Txt("SG-02 / UNIT S23+", FMono, 8, C.Grey, 0.12f) }
-            Abs(l = 10, b = 8) { Txt("◀ PINNED  ▲ APPS  2 FINGERS = FIND", FMono, 8, C.Lime, 0.14f) }
+            Abs(l = 10, b = 8) { Txt("◀ ▶ PAGES  ▲ APPS  2 FINGERS = FIND", FMono, 8, C.Lime, 0.14f) }
         }
     }
 }
@@ -287,7 +287,9 @@ private fun letterOf(label: String): String {
 fun DrawerScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     var q by remember { mutableStateOf("") }
-    val apps by produceState(emptyList<AppInfo>()) { value = withContext(Dispatchers.IO) { Apps.unpinned(ctx) } }
+    val changed = Apps.changed.intValue
+    val apps by produceState(emptyList<AppInfo>(), changed) { value = withContext(Dispatchers.IO) { Apps.unpinned(ctx) } }
+    var menu by remember { mutableStateOf<AppInfo?>(null) }
     val shown = remember(apps, q) { apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) } }
 
     // rows = letter headers and apps, plus where each letter starts so the rail can jump there
@@ -353,7 +355,12 @@ fun DrawerScreen(go: (Screen) -> Unit) {
                         }
                         is AppInfo -> Box(
                             Modifier.fillMaxWidth().height(44.u())
-                                .pointerInput(r.pkg) { detectTapGestures(onTap = { Apps.launchPkg(ctx, r.pkg) }) },
+                                .pointerInput(r.pkg) {
+                                    detectTapGestures(
+                                        onTap = { Apps.launchPkg(ctx, r.pkg) },
+                                        onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); menu = r },
+                                    )
+                                },
                         ) {
                             Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.weight(1f)) { Txt(r.label.uppercase(), FArchivo, 18, C.Ink, 0.02f) }
@@ -398,6 +405,32 @@ fun DrawerScreen(go: (Screen) -> Unit) {
         Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
             Abs(l = 14, t = 14) { Txt("▼  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
             Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
+        }
+
+        // hold an app: uninstall / app info
+        menu?.let { m ->
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).pointerInput(m) { detectTapGestures { menu = null } })
+            Tile(6, 540, 378, 90, C.Paper) {
+                Abs(l = 12, t = 8) { Txt(m.label.uppercase().take(24), FAnton, 40, C.Ink, 0f, 1.1f) }
+                Abs(l = 12, b = 8) { Txt(m.pkg.take(44), FMono, 8, C.Dim, 0.06f) }
+            }
+            Tile(6, 634, 186, 126, C.Red, onClick = {
+                menu = null
+                ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + m.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }) {
+                Abs(l = 10, t = 4) { Txt("UNINSTALL", FAnton, 40, C.Ink, 0f, 1.1f) }
+                Abs(l = 10, b = 8) { Txt("削除 · GONE FOR GOOD", FMono, 8, C.Ink, 0.1f) }
+            }
+            Tile(196, 634, 188, 126, C.Cyan, onClick = {
+                menu = null
+                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + m.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }) {
+                Abs(l = 10, t = 4) { Txt("APP INFO", FAnton, 40, C.Ink, 0f, 1.1f) }
+                Abs(l = 10, b = 8) { Txt("STORAGE · PERMISSIONS", FMono, 8, C.Ink, 0.1f) }
+            }
+            Tile(6, 764, 378, 58, C.Paper, onClick = { menu = null }) {
+                Abs(l = 14, t = 14) { Txt("✕  CANCEL", FArchivo, 20, C.Ink, 0.04f) }
+            }
         }
     }
 }

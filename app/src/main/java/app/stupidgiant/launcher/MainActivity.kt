@@ -1,5 +1,7 @@
 package app.stupidgiant.launcher
 
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -43,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
+private const val REQ_CONFIGURE = 4201
+
 class MainActivity : ComponentActivity() {
 
     private val photoPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -59,6 +63,7 @@ class MainActivity : ComponentActivity() {
             Root(requestPhotos = { photoPermission.launch(Manifest.permission.READ_MEDIA_IMAGES) })
         }
         handleSpotify(intent)
+        Widgets.onPick = { pickWidget(it) }
         Apps.warm(this)
         FileIndex.refresh()
     }
@@ -74,6 +79,59 @@ class MainActivity : ComponentActivity() {
     }
 
     // pressing the Home button while already open brings you back to the home screen
+    // ---- widgets: bind, configure, then keep ----
+    private var pendingId = -1
+    private var pendingInfo: AppWidgetProviderInfo? = null
+    private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == RESULT_OK) configureWidget() else cancelWidget()
+    }
+
+    private fun pickWidget(info: AppWidgetProviderInfo) {
+        Widgets.init(this)
+        val id = Widgets.host.allocateAppWidgetId()
+        pendingId = id; pendingInfo = info
+        if (Widgets.mgr.bindAppWidgetIdIfAllowed(id, info.provider)) configureWidget()
+        else bindWidget.launch(
+            Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+        )
+    }
+
+    private fun configureWidget() {
+        if (pendingInfo?.configure != null) {
+            try {
+                Widgets.host.startAppWidgetConfigureActivityForResult(this, pendingId, 0, REQ_CONFIGURE, null)
+                return
+            } catch (_: Exception) {}
+        }
+        Widgets.add(this, pendingId); pendingId = -1
+    }
+
+    private fun cancelWidget() {
+        if (pendingId != -1) try { Widgets.host.deleteAppWidgetId(pendingId) } catch (_: Exception) {}
+        pendingId = -1
+    }
+
+    @Deprecated("needed for the widget configure screen")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_CONFIGURE) {
+            if (resultCode == RESULT_OK) { Widgets.add(this, pendingId); pendingId = -1 } else cancelWidget()
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        Widgets.init(this)
+        try { Widgets.host.startListening() } catch (_: Exception) {}
+    }
+
+    override fun onStop() {
+        super.onStop()
+        try { Widgets.host.stopListening() } catch (_: Exception) {}
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (!handleSpotify(intent)) Ui.homeTick.intValue++
@@ -85,8 +143,9 @@ fun Root(requestPhotos: () -> Unit) {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf(Screen.Home) }
 
-    BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
+    BackHandler(enabled = screen != Screen.Home) { screen = if (screen == Screen.WidgetPick) Screen.Widgets else Screen.Home }
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
+    LaunchedEffect(Widgets.addedTick.intValue) { if (Widgets.addedTick.intValue > 0) screen = Screen.Widgets }
     LaunchedEffect(Ui.albumsTick.intValue) { if (Ui.albumsTick.intValue > 0) screen = Screen.Albums }
     LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
 
@@ -115,7 +174,7 @@ fun Root(requestPhotos: () -> Unit) {
                     .swipes(
                         screen,
                         onLeft = { if (screen == Screen.Home) screen = Screen.Home2 },
-                        onRight = { if (screen == Screen.Home2) screen = Screen.Home },
+                        onRight = { if (screen == Screen.Home2) screen = Screen.Home else if (screen == Screen.Home) screen = Screen.Widgets },
                         onUp = { screen = Screen.Drawer },
                     )
                 AnimatedContent(
@@ -123,13 +182,14 @@ fun Root(requestPhotos: () -> Unit) {
                     modifier = Modifier.fillMaxSize(),
                     label = "screen",
                     transitionSpec = {
+                        val pages = setOf(Screen.Widgets, Screen.Home, Screen.Home2)
                         val i = initialState
                         val t = targetState
                         val fast = tween<Float>(180)
                         when {
-                            (i == Screen.Home && t == Screen.Home2) || (i == Screen.Home2 && t == Screen.Home) ->
+                            i in pages && t in pages ->
                                 fadeIn(tween(1)) togetherWith
-                                    (slideOutHorizontally(tween(220)) { if (t == Screen.Home2) -it / 5 else it / 5 } + fadeOut(tween(160)))
+                                    (slideOutHorizontally(tween(220)) { if (t.ordinal > i.ordinal) -it / 5 else it / 5 } + fadeOut(tween(160)))
                             t == Screen.Drawer ->
                                 (slideInVertically(tween(360)) { it / 2 } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
                             i == Screen.Drawer ->
@@ -148,6 +208,10 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.Focus -> FocusScreen { screen = it }
                         Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
                         Screen.Albums -> AlbumsScreen { screen = it }
+                        Screen.Widgets -> Box(
+                            Modifier.fillMaxSize().swipes(screen, onLeft = { screen = Screen.Home }, onRight = {}, onUp = {}),
+                        ) { WidgetsScreen { screen = it } }
+                        Screen.WidgetPick -> WidgetPickScreen { screen = it }
                     }
                 }
             }
