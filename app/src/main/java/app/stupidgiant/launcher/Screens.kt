@@ -1,5 +1,16 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import kotlinx.coroutines.launch
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -180,7 +191,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         Tile(6, 770, 378, 56, C.Panel) {
             Abs(l = 10, t = 8) { Barcode(120, 14, C.Lime) }
             Abs(r = 10, t = 8) { Txt("SG-02 / UNIT S23+", FMono, 8, C.Grey, 0.12f) }
-            Abs(l = 10, b = 8) { Txt("◀ PINNED   ▲ APPS   ▼ FIND", FMono, 8, C.Lime, 0.14f) }
+            Abs(l = 10, b = 8) { Txt("◀ PINNED  ▲ APPS  2 FINGERS = FIND", FMono, 8, C.Lime, 0.14f) }
         }
     }
 }
@@ -254,16 +265,47 @@ fun Home2Screen(go: (Screen) -> Unit) {
     }
 }
 
+private val LETTERS = ('A'..'Z').map { it.toString() } + "#"
+
+private fun letterOf(label: String): String {
+    val c = java.text.Normalizer.normalize(label.trim(), java.text.Normalizer.Form.NFD).firstOrNull()?.uppercaseChar()
+    return if (c != null && c in 'A'..'Z') c.toString() else "#"
+}
+
 @Composable
 fun DrawerScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     var q by remember { mutableStateOf("") }
     val apps by produceState(emptyList<AppInfo>()) { value = withContext(Dispatchers.IO) { Apps.unpinned(ctx) } }
-    val shown = apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) }
+    val shown = remember(apps, q) { apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) } }
+
+    // rows = letter headers and apps, plus where each letter starts so the rail can jump there
+    val rows = remember(shown) {
+        val out = ArrayList<Any>()
+        shown.groupBy { letterOf(it.label) }.toSortedMap(compareBy { LETTERS.indexOf(it) }).forEach { (l, list) ->
+            out.add(l); out.addAll(list)
+        }
+        out
+    }
+    val starts = remember(rows) { rows.withIndex().filter { it.value is String }.associate { it.value as String to it.index } }
+
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val haptic = LocalHapticFeedback.current
+    var active by remember { mutableStateOf<String?>(null) }
+
+    fun jump(frac: Float) {
+        val want = (frac * LETTERS.size).toInt().coerceIn(0, LETTERS.size - 1)
+        // nearest letter that actually has apps, looking forward first
+        val l = LETTERS.drop(want).firstOrNull { it in starts } ?: LETTERS.take(want).lastOrNull { it in starts } ?: return
+        if (l != active) haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        active = l
+        scope.launch { list.scrollToItem(starts.getValue(l)) }
+    }
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Orange) {
-            Abs(l = 8, t = 0) { Txt("DRAWER", FAnton, 90, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { Txt("DRAWER", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS · NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Orange, C.Ink, 4) }
@@ -287,19 +329,56 @@ fun DrawerScreen(go: (Screen) -> Unit) {
         }
 
         Tile(6, 194, 378, 566, C.Paper) {
-            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
-                itemsIndexed(shown) { i, a ->
-                    Box(
-                        Modifier.fillMaxWidth().height(44.u())
-                            .pointerInput(a.pkg) { detectTapGestures(onTap = { Apps.launchPkg(ctx, a.pkg) }) },
-                    ) {
-                        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(38.u())) { Txt("D%02d".format(i + 1), FMono, 9, C.Dim) }
-                            Box(Modifier.weight(1f)) { Txt(a.label.uppercase(), FArchivo, 18, C.Ink, 0.02f) }
-                            Txt("▸", FArchivo, 14, C.Ink)
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize().padding(start = 10.u(), end = 30.u(), top = 8.u(), bottom = 8.u()),
+            ) {
+                items(rows.size, key = { i -> (rows[i] as? AppInfo)?.pkg ?: "h" + rows[i] }) { i ->
+                    when (val r = rows[i]) {
+                        is String -> Box(Modifier.fillMaxWidth().height(34.u())) {
+                            Abs(l = 0, t = 4) { Txt(r, FAnton, 26, C.Ink, 0f, 1.0f) }
+                            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.u()).background(ink()))
                         }
-                        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
+                        is AppInfo -> Box(
+                            Modifier.fillMaxWidth().height(44.u())
+                                .pointerInput(r.pkg) { detectTapGestures(onTap = { Apps.launchPkg(ctx, r.pkg) }) },
+                        ) {
+                            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.weight(1f)) { Txt(r.label.uppercase(), FArchivo, 18, C.Ink, 0.02f) }
+                                Txt("▸", FArchivo, 14, C.Ink)
+                            }
+                            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
+                        }
                     }
+                }
+            }
+
+            // A to Z rail: tap a letter or slide a finger along it
+            if (q.isBlank()) {
+                Column(
+                    Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(28.u()).padding(vertical = 6.u())
+                        .pointerInput(starts) { detectTapGestures(onPress = { o -> jump(o.y / size.height); tryAwaitRelease(); active = null }) }
+                        .pointerInput(starts) {
+                            detectDragGestures(
+                                onDragStart = { o -> jump(o.y / size.height) },
+                                onDrag = { c, _ -> c.consume(); jump(c.position.y / size.height) },
+                                onDragEnd = { active = null },
+                                onDragCancel = { active = null },
+                            )
+                        },
+                    verticalArrangement = Arrangement.SpaceEvenly,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    LETTERS.forEach { l ->
+                        Txt(l, FMono, 10, if (l in starts) C.Ink else C.Dim)
+                    }
+                }
+            }
+
+            // big letter while the finger is on the rail
+            active?.let { l ->
+                Box(Modifier.align(Alignment.Center).size(110.u()).background(ink()), contentAlignment = Alignment.Center) {
+                    Txt(l, FAnton, 84, if (LocalNight.current) Color.Black else C.Lime, 0f, 1.0f)
                 }
             }
         }

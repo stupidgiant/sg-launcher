@@ -221,6 +221,16 @@ private fun calc(q: String): String? {
     } catch (e: Exception) { null }
 }
 
+fun openPlay(ctx: Context, q: String) {
+    val enc = Uri.encode(q.trim())
+    try {
+        val uri = if (enc.isEmpty()) "market://" else "market://search?q=$enc&c=apps"
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).setPackage("com.android.vending").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) {
+        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/search?q=$enc&c=apps")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+}
+
 private fun runSearch(ctx: Context, q: String): List<Hit> {
     val query = q.trim()
     if (query.isEmpty()) return emptyList()
@@ -248,6 +258,8 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
         rank to a
     }.sortedBy { it.first }.take(6)
     appHits.forEach { (_, a) -> out.add(Hit("APP", a.label.uppercase(), a.pkg) { c -> Apps.launchPkg(c, a.pkg) }) }
+
+    out.add(Hit("PLAY", "FIND '${query.take(20).uppercase()}' ON PLAY STORE", "install it as an app") { c -> openPlay(c, query) })
 
     // Settings pages
     val toks = low.split(' ').filter { it.isNotEmpty() }
@@ -354,9 +366,13 @@ fun SearchScreen(go: (Screen) -> Unit) {
             }
         }
 
-        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
-            Abs(l = 14, t = 14) { Txt("▲  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
-            Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
+        Tile(6, 764, 150, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 12, t = 14) { Txt("◀  HOME", FArchivo, 20, C.Ink, 0.04f) }
+        }
+        Tile(120, 764, 264, 58, C.Lime, onClick = { openPlay(ctx, q) }) {
+            Abs(l = 14, t = 4) { Txt("PLAY STORE", FAnton, 34, C.Ink, 0f, 1.1f) }
+            Abs(r = 14, t = 10) { Txt("▶", FArchivo, 22, C.Ink) }
+            Abs(l = 14, b = 4) { Txt(if (q.isBlank()) "GET A NEW APP" else "SEARCH FOR '${q.take(18).uppercase()}'", FMono, 8, C.Ink, 0.1f) }
         }
     }
 }

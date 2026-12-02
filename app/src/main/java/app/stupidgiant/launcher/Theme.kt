@@ -2,6 +2,17 @@
 
 package app.stupidgiant.launcher
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -111,13 +122,30 @@ fun Tile(
 ) {
     val night = LocalNight.current
     val accent = nightAccent(bg)
-    var m = Modifier.offset(x.u(), y.u()).size(w.u(), h.u()).clipToBounds()
+    var pressed by remember { mutableStateOf(false) }
+    val press by animateFloatAsState(if (pressed) 0.94f else 1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), label = "press")
+    // tiles assemble in from the top of the screen down, a few milliseconds apart
+    val appear = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay((y / 6).toLong().coerceAtMost(130L))
+        appear.animateTo(1f, spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow))
+    }
+    val lift = 18.u()
+    var m = Modifier.offset(x.u(), y.u()).size(w.u(), h.u())
+        .graphicsLayer {
+            alpha = appear.value.coerceIn(0f, 1f)
+            translationY = (1f - appear.value) * lift.toPx()
+            scaleX = press * (0.97f + 0.03f * appear.value)
+            scaleY = press * (0.97f + 0.03f * appear.value)
+        }
+        .clipToBounds()
         .background(if (night) Color.Black else bg)
     val borderW = if (border > 0) border else if (night) 2 else 0
     if (borderW > 0) m = m.border(borderW.u(), if (border > 0) borderColor else accent)
     if (onClick != null || onLongClick != null) {
         m = m.pointerInput(onClick, onLongClick) {
             detectTapGestures(
+                onPress = { pressed = true; tryAwaitRelease(); pressed = false },
                 onLongPress = { onLongClick?.invoke() },
                 onTap = { onClick?.invoke() },
             )

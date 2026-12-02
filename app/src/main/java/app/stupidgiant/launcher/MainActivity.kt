@@ -1,5 +1,16 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.input.pointer.PointerEventPass
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color as AColor
@@ -99,30 +110,70 @@ fun Root(requestPhotos: () -> Unit) {
         val u = minOf(maxWidth.value / 390f, maxHeight.value / 844f)
         CompositionLocalProvider(LocalU provides u, LocalNight provides night) {
             Box(Modifier.align(Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)) {
-                val swipes = Modifier.fillMaxSize().swipes(
-                    screen,
-                    onLeft = { if (screen == Screen.Home) screen = Screen.Home2 },
-                    onRight = { if (screen == Screen.Home2) screen = Screen.Home },
-                    onUp = { screen = Screen.Drawer },
-                    onDown = { screen = Screen.Search },
-                )
-                when (screen) {
-                    Screen.Home -> Box(swipes) { HomeScreen { screen = it } }
-                    Screen.Home2 -> Box(swipes) { Home2Screen { screen = it } }
-                    Screen.Drawer -> DrawerScreen { screen = it }
-                    Screen.Search -> SearchScreen { screen = it }
-                    Screen.Index -> IndexScreen { screen = it }
-                    Screen.Focus -> FocusScreen { screen = it }
-                    Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
-                    Screen.Albums -> AlbumsScreen { screen = it }
+                val swipes = Modifier.fillMaxSize()
+                    .twoFingers(screen) { screen = Screen.Search }
+                    .swipes(
+                        screen,
+                        onLeft = { if (screen == Screen.Home) screen = Screen.Home2 },
+                        onRight = { if (screen == Screen.Home2) screen = Screen.Home },
+                        onUp = { screen = Screen.Drawer },
+                    )
+                AnimatedContent(
+                    targetState = screen,
+                    modifier = Modifier.fillMaxSize(),
+                    label = "screen",
+                    transitionSpec = {
+                        val i = initialState
+                        val t = targetState
+                        val fast = tween<Float>(180)
+                        when {
+                            i == Screen.Home && t == Screen.Home2 ->
+                                (slideInHorizontally(tween(340)) { it } + fadeIn(fast)) togetherWith
+                                    (slideOutHorizontally(tween(340)) { -it / 3 } + fadeOut(fast))
+                            i == Screen.Home2 && t == Screen.Home ->
+                                (slideInHorizontally(tween(340)) { -it } + fadeIn(fast)) togetherWith
+                                    (slideOutHorizontally(tween(340)) { it / 3 } + fadeOut(fast))
+                            t == Screen.Drawer ->
+                                (slideInVertically(tween(360)) { it / 2 } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
+                            i == Screen.Drawer ->
+                                fadeIn(tween(240)) togetherWith (slideOutVertically(tween(300)) { it / 2 } + fadeOut(tween(220)))
+                            else ->
+                                (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.95f)) togetherWith fadeOut(tween(140))
+                        }
+                    },
+                ) { s ->
+                    when (s) {
+                        Screen.Home -> Box(swipes) { HomeScreen { screen = it } }
+                        Screen.Home2 -> Box(swipes) { Home2Screen { screen = it } }
+                        Screen.Drawer -> DrawerScreen { screen = it }
+                        Screen.Search -> SearchScreen { screen = it }
+                        Screen.Index -> IndexScreen { screen = it }
+                        Screen.Focus -> FocusScreen { screen = it }
+                        Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
+                        Screen.Albums -> AlbumsScreen { screen = it }
+                    }
                 }
             }
         }
     }
 }
 
+/** Two fingers down at once, anywhere on Home: opens search. Watches without consuming, so taps and swipes are unaffected. */
+private fun Modifier.twoFingers(key: Any, onTwo: () -> Unit): Modifier =
+    pointerInput(key) {
+        awaitPointerEventScope {
+            var fired = false
+            while (true) {
+                val e = awaitPointerEvent(PointerEventPass.Initial)
+                val down = e.changes.count { it.pressed }
+                if (down >= 2 && !fired) { fired = true; onTwo() }
+                if (down == 0) fired = false
+            }
+        }
+    }
+
 /** One finger: left / right / up swipes. Taps and long-presses on the tiles still work. */
-private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, onUp: () -> Unit, onDown: () -> Unit): Modifier =
+private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, onUp: () -> Unit): Modifier =
     pointerInput(key) {
         var dx = 0f
         var dy = 0f
@@ -133,7 +184,6 @@ private fun Modifier.swipes(key: Any, onLeft: () -> Unit, onRight: () -> Unit, o
             onDragEnd = {
                 when {
                     -dy > min && -dy > kotlin.math.abs(dx) -> onUp()
-                    dy > min && dy > kotlin.math.abs(dx) -> onDown()
                     -dx > min && -dx > kotlin.math.abs(dy) -> onLeft()
                     dx > min && dx > kotlin.math.abs(dy) -> onRight()
                 }
