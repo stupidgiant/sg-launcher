@@ -274,72 +274,70 @@ fun Home2Screen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         // Spotify
-        Tile(6, 40, 186, 170, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { open(Config.SPOTIFY) }) {
-            Abs(l = 6, t = 2) { Txt("SPOTIFY", FAnton, 50, C.Ink, -0.01f, 1.05f) }
-            Abs(l = 10, t = 64) { Txt("音楽", FPixel, 14, C.Ink) }
-            Abs(l = 10, t = 88) { Txt("♪ CD WALL", FMono, 9, C.Ink, 0.12f) }
-            Abs(l = 10, t = 102) { Txt("HOLD = APP", FMono, 9, C.Ink, 0.12f) }
-            Abs(l = 10, b = 8) { Barcode(100, 12, C.Ink) }
-            Abs(r = 8, b = 2) { Txt("04", FAnton, 34, C.Ink, 0f, 1.1f) }
+        Tile(6, 40, 262, 150, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { open(Config.SPOTIFY) }) {
+            Abs(l = 6, t = 0) { Txt("SPOTIFY", FAnton, 74, C.Ink, -0.01f, 1.05f) }
+            Abs(r = 8, t = 6) { Txt("音楽", FPixel, 14, C.Ink) }
+            Abs(l = 10, t = 84) { Txt("♪ CD WALL · HOLD = APP", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, b = 8) { Barcode(130, 14, C.Ink) }
+            Abs(r = 8, b = 0) { Txt("04", FAnton, 50, C.Ink, 0f, 1.1f, outline = true) }
         }
 
         // Mail
-        Tile(196, 40, 188, 170, C.Paper, onClick = { open(Config.MAIL) }, onLongClick = { swap(Config.MAIL) }) {
-            Abs(l = 8, t = 4) { Txt("MAIL", FAnton, 66, C.Ink, 0f, 1.05f) }
-            Abs(r = 8, b = 50) { Txt("郵便", FPixel, 14, C.Ink) }
-            Abs(l = 10, t = 92) { Txt("INBOX · NO BADGE", FMono, 8, C.Ink, 0.12f) }
-            Abs(l = 10, b = 8) { Stripes(100, 12, C.Paper, C.Red, 5) }
-            Abs(r = 8, b = 2) { Txt("07", FAnton, 34, C.Ink, 0f, 1.1f) }
+        Tile(272, 40, 112, 150, C.Ink, border = 2, borderColor = C.Red, onClick = { open(Config.MAIL) }, onLongClick = { swap(Config.MAIL) }) {
+            Abs(l = 6, t = 6) { VTxt("MAIL", FAnton, 60, C.Red, 0f, 0.95f) }
+            Abs(r = 8, t = 8) { VTxt("郵便", FPixel, 13, C.Paper) }
+            Abs(r = 8, b = 8) { Txt("07", FAnton, 26, C.Paper, 0f, 1.1f) }
+            Abs(l = 8, b = 6) { Stripes(30, 10, C.Ink, C.Red, 4) }
         }
 
         // Bank
-        Tile(6, 214, 186, 170, C.Red, onClick = { open(Config.BANK) }, onLongClick = { swap(Config.BANK) }) {
-            Abs(l = 8, t = 4) { Txt("BANK", FAnton, 66, C.Ink, 0f, 1.05f) }
-            Abs(r = 8, b = 50) { Txt("銀行", FPixel, 14, C.Ink) }
-            Abs(l = 10, t = 96) { Txt("MONEY · LOOK ONLY", FMono, 8, C.Ink, 0.12f) }
-            Abs(l = 10, b = 8) { Stripes(100, 12, C.Red, C.Ink, 5) }
-            Abs(r = 8, b = 4) { Txt("05", FAnton, 36, C.Ink, 0f, 1.1f) }
+        Tile(6, 194, 112, 176, C.Red, onClick = { open(Config.BANK) }, onLongClick = { swap(Config.BANK) }) {
+            Abs(l = 6, t = 6) { VTxt("BANK", FAnton, 60, C.Ink, 0f, 0.95f) }
+            Abs(r = 8, t = 8) { VTxt("銀行 · LOOK ONLY", FMono, 7, C.Ink, 0.12f) }
+            Abs(r = 8, b = 6) { Txt("05", FAnton, 26, C.Ink, 0f, 1.1f) }
         }
 
         // Maps
-        Tile(196, 214, 188, 170, C.Cyan, onClick = { open(Config.MAPS) }, onLongClick = { swap(Config.MAPS) }) {
-            Abs(l = 8, t = 4) { Txt("MAPS", FAnton, 66, C.Ink, 0f, 1.05f) }
-            Abs(r = 8, b = 50) { Txt("地図", FPixel, 14, C.Ink) }
-            Abs(l = 10, t = 96) { Txt("40.4168 N · 3.7038 W", FMono, 8, C.Ink, 0.12f) }
-            Abs(l = 10, b = 8) { Barcode(110, 12, C.Ink) }
-            Abs(r = 8, b = 4) { Txt("06", FAnton, 36, C.Ink, 0f, 1.1f) }
+        Tile(122, 194, 262, 176, C.Cyan, onClick = { open(Config.MAPS) }, onLongClick = { swap(Config.MAPS) }) {
+            Abs(l = 8, t = 0) { Txt("MAPS", FAnton, 96, C.Ink, -0.01f, 1.05f) }
+            Abs(r = 8, t = 4) { Txt("◎", FArchivo, 24, C.Ink) }
+            Abs(r = 8, t = 40) { VTxt("地図", FPixel, 13, C.Ink) }
+            Abs(l = 10, t = 118) { Txt("40.4168 N · 3.7038 W", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, b = 8) { Stripes(120, 10, C.Cyan, C.Ink, 5) }
+            Abs(r = 8, b = 0) { Txt("06", FAnton, 40, C.Ink, 0f, 1.1f, outline = true) }
         }
 
         // Balatro
-        Tile(6, 388, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }, onLongClick = { swap(Config.BALATRO) }) {
+        Tile(6, 374, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }, onLongClick = { swap(Config.BALATRO) }) {
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(bottom = 30.u())
+                    .rotate(-28f).width(130.u()).height(14.u()).background(C.Orange),
+            )
             Abs(l = 8, t = 0) { Txt("BALATRO", FAnton, 46, C.Paper, 0f, 1.1f) }
             Abs(r = 8, t = 4) { Txt("♠", FArchivo, 20, C.Orange) }
-            Abs(l = 10, t = 52) { Txt("ゲーム · 01", FPixel, 13, C.Orange) }
-            Abs(l = 10, t = 74) { Txt("ONE MORE HAND", FMono, 8, C.Paper, 0.12f) }
+            Abs(l = 10, t = 54) { Txt("ゲーム · 01", FPixel, 13, C.Orange) }
+            Abs(l = 10, t = 76) { Txt("ONE MORE HAND", FMono, 8, C.Paper, 0.12f) }
             Abs(l = 8, b = 6) { Txt("PLAY", FArchivo, 18, C.Paper, 0.04f) }
         }
 
         // Chess
-        Tile(196, 388, 188, 150, C.Paper, onClick = { open(Config.CHESS) }, onLongClick = { swap(Config.CHESS) }) {
-            Abs(l = 8, t = 0) { Txt("CHESS", FAnton, 60, C.Ink, 0f, 1.1f) }
-            Abs(r = 8, t = 6) { Txt("♞", FArchivo, 24, C.Ink) }
-            Abs(l = 10, t = 66) { Txt("チェス · 02", FPixel, 13, C.Ink) }
-            Abs(l = 10, t = 86) { Txt("64 SQUARES · NO CLOCK", FMono, 8, C.Ink, 0.12f) }
-            Abs(l = 8, b = 6) { Stripes(100, 8, C.Paper, C.Ink, 4) }
-        }
-
-        // All apps
-        Tile(6, 542, 186, 218, C.Orange, onClick = { go(Screen.Drawer) }) {
-            Abs(l = 8, t = 4) { Txt("ALL", FAnton, 72, C.Ink, 0f, 1.0f) }
-            Abs(l = 8, t = 72) { Txt("APPS", FAnton, 72, C.Ink, 0f, 1.0f) }
-            Abs(r = 8, t = 8) { Txt("全部", FPixel, 14, C.Ink) }
-            Abs(l = 10, t = 152) { Txt("$hidden MORE", FMono, 9, C.Ink, 0.12f) }
-            Abs(r = 8, b = 4) { Txt("▲", FArchivo, 28, C.Ink) }
-            Abs(l = 10, b = 8) { Txt("A → Z", FMono, 9, C.Ink, 0.12f) }
+        Tile(196, 374, 188, 150, C.Ink, border = 2, borderColor = C.Paper, onClick = { open(Config.CHESS) }, onLongClick = { swap(Config.CHESS) }) {
+            Abs(l = 8, t = 0) { Txt("CHESS", FAnton, 58, C.Paper, 0f, 1.1f) }
+            Abs(r = 8, t = 6) { Txt("♞", FArchivo, 24, C.Lime) }
+            Abs(l = 10, t = 70) { Txt("チェス · 02", FPixel, 13, C.Lime) }
+            Abs(l = 10, t = 92) { Txt("64 SQUARES · NO CLOCK", FMono, 8, C.Grey, 0.12f) }
+            Abs(l = 8, b = 8) { Stripes(110, 10, C.Ink, C.Paper, 4) }
         }
 
         // Gremlin: hold and drag left for Claude, right for ChatGPT
-        Gremlin(196, 542, 188, 218)
+        Gremlin(6, 528, 262, 232)
+
+        // All apps
+        Tile(272, 528, 112, 232, C.Orange, onClick = { go(Screen.Drawer) }) {
+            Abs(l = 6, t = 6) { VTxt("ALL APPS", FAnton, 54, C.Ink, 0f, 0.95f) }
+            Abs(r = 8, t = 8) { VTxt("全部 · $hidden MORE · A→Z", FMono, 7, C.Ink, 0.12f) }
+            Abs(r = 8, b = 4) { Txt("▲", FArchivo, 26, C.Ink) }
+        }
 
         Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
             Abs(l = 14, t = 14) { Txt("▶  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }

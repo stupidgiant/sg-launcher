@@ -21,6 +21,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -360,8 +363,8 @@ fun SearchScreen(go: (Screen) -> Unit) {
 
         // how much of the layout the keyboard covers, in layout units
         val density = androidx.compose.ui.platform.LocalDensity.current
-        val imePx = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(density)
-        val navPx = androidx.compose.foundation.layout.WindowInsets.navigationBars.getBottom(density)
+        val imePx = WindowInsets.ime.getBottom(density)
+        val navPx = WindowInsets.navigationBars.getBottom(density)
         val u = LocalU.current
         val kbUnits = with(density) { (imePx - navPx).coerceAtLeast(0).toDp().value } / u
         val keyboardUp = kbUnits > 40f
