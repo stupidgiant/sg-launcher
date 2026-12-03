@@ -65,6 +65,8 @@ object Spotify {
      * so this is your own mark (hold a CD → MARK OFFLINE); they get the NO SIGNAL sticker.
      */
     val offline = MutableStateFlow<Set<String>>(emptySet())
+    /** IN THE BAG: the albums in the rotation playlist, in its order. */
+    val bag = MutableStateFlow<List<Album>>(emptyList())
 
     private var loaded = false
     var syncedThisLaunch = false
@@ -73,10 +75,13 @@ object Spotify {
 
     fun clientId(c: Context): String = prefs(c).getString("client_id", null)?.takeIf { it.isNotBlank() } ?: Config.SPOTIFY_CLIENT_ID
     fun playlist(c: Context): String = prefs(c).getString("playlist", null)?.takeIf { it.isNotBlank() } ?: Config.ALBUMS_PLAYLIST
+    /** The small rotation playlist (a handful of albums picked from the collection): IN THE BAG. */
+    fun bagPlaylist(c: Context): String = prefs(c).getString("bag", null) ?: Config.BAG_PLAYLIST
     fun configured(c: Context) = clientId(c).isNotBlank() && playlist(c).isNotBlank()
 
-    fun saveSetup(c: Context, clientId: String, playlist: String) {
-        prefs(c).edit().putString("client_id", clientId.trim()).putString("playlist", playlist.trim()).apply()
+    fun saveSetup(c: Context, clientId: String, playlist: String, bag: String) {
+        prefs(c).edit().putString("client_id", clientId.trim()).putString("playlist", playlist.trim())
+            .putString("bag", bag.trim()).apply()
     }
 
     /** Reads the cache from disk once. Call off the main thread. */
@@ -86,6 +91,7 @@ object Spotify {
             loaded = true
             offline.value = prefs(c).getStringSet("offline", emptySet())?.toSet() ?: emptySet()
             if (albums.value.isEmpty()) albums.value = loadCache(c)
+            if (bag.value.isEmpty()) bag.value = loadCache(c, "bag.json")
         }
     }
 
@@ -235,45 +241,59 @@ object Spotify {
         return t.substringBefore('?')
     }
 
-    /** Reads the whole playlist, keeps one entry per album in playlist order, caches covers. */
+    /** Every album in a playlist, one entry each, in playlist order. */
+    private fun readAlbums(c: Context, playlist: String): List<Album> {
+        val out = LinkedHashMap<String, Album>()
+        var path: String? = "/playlists/${playlistId(playlist)}/items?limit=50"
+        while (path != null) {
+            val r = api(c, "GET", path)
+            if (r.code !in 200..299) throw IOException("PLAYLIST ${r.code}")
+            val j = JSONObject(r.body)
+            val items = j.optJSONArray("items") ?: JSONArray()
+            for (i in 0 until items.length()) {
+                val entry = items.optJSONObject(i) ?: continue
+                // the Feb 2026 API calls it "item"; older responses said "track"
+                val t = entry.optJSONObject("item") ?: entry.optJSONObject("track") ?: continue
+                val al = t.optJSONObject("album") ?: continue
+                val id = al.optString("id")
+                if (id.isEmpty() || out.containsKey(id)) continue
+                val ar = al.optJSONArray("artists")?.optJSONObject(0)
+                out[id] = Album(
+                    id = id,
+                    name = al.optString("name"),
+                    artist = ar?.optString("name") ?: "",
+                    artistId = ar?.optString("id") ?: "",
+                    year = al.optString("release_date").take(4),
+                    cover = pickImage(al.optJSONArray("images")),
+                )
+            }
+            val next = j.optString("next", "")
+            path = if (next.isEmpty() || next == "null") null else next.removePrefix(API)
+        }
+        return out.values.toList()
+    }
+
+    /** Reads the collection and the bag, caches both, then fetches any covers not on disk yet. */
     suspend fun sync(c: Context) = withContext(Dispatchers.IO) {
         if (!configured(c) || !signedIn.value) return@withContext
         syncedThisLaunch = true
         status.value = "SYNCING"
         try {
-            val out = LinkedHashMap<String, Album>()
-            var path: String? = "/playlists/${playlistId(playlist(c))}/items?limit=50"
-            while (path != null) {
-                val r = api(c, "GET", path)
-                if (r.code !in 200..299) throw IOException("PLAYLIST ${r.code}")
-                val j = JSONObject(r.body)
-                val items = j.optJSONArray("items") ?: JSONArray()
-                for (i in 0 until items.length()) {
-                    val entry = items.optJSONObject(i) ?: continue
-                    // the Feb 2026 API calls it "item"; older responses said "track"
-                    val t = entry.optJSONObject("item") ?: entry.optJSONObject("track") ?: continue
-                    val al = t.optJSONObject("album") ?: continue
-                    val id = al.optString("id")
-                    if (id.isEmpty() || out.containsKey(id)) continue
-                    val ar = al.optJSONArray("artists")?.optJSONObject(0)
-                    out[id] = Album(
-                        id = id,
-                        name = al.optString("name"),
-                        artist = ar?.optString("name") ?: "",
-                        artistId = ar?.optString("id") ?: "",
-                        year = al.optString("release_date").take(4),
-                        cover = pickImage(al.optJSONArray("images")),
-                    )
-                }
-                val next = j.optString("next", "")
-                path = if (next.isEmpty() || next == "null") null else next.removePrefix(API)
-            }
-            val list = out.values.toList()
+            val list = readAlbums(c, playlist(c))
             saveCache(c, list)
             albums.value = list
-            status.value = ""
+            val bagLink = bagPlaylist(c)
+            val inBag = if (bagLink.isBlank()) emptyList() else try {
+                readAlbums(c, bagLink)
+            } catch (e: IOException) {
+                status.value = "BAG PLAYLIST: ${e.message}".uppercase().take(60)
+                bag.value
+            }
+            saveCache(c, inBag, "bag.json")
+            bag.value = inBag
+            if (status.value == "SYNCING") status.value = ""
             var n = 0
-            for (a in list) {
+            for (a in inBag + list) {
                 if (Covers.download(c, a)) {
                     n++
                     if (n % 12 == 0) coverTick.value++
@@ -303,9 +323,9 @@ object Spotify {
         return best ?: imgs.optJSONObject(0)?.optString("url")
     }
 
-    private fun cacheFile(c: Context) = File(c.filesDir, "albums.json")
+    private fun cacheFile(c: Context, name: String = "albums.json") = File(c.filesDir, name)
 
-    private fun saveCache(c: Context, list: List<Album>) {
+    private fun saveCache(c: Context, list: List<Album>, name: String = "albums.json") {
         val arr = JSONArray()
         for (a in list) {
             arr.put(
@@ -313,11 +333,11 @@ object Spotify {
                     .put("artistId", a.artistId).put("year", a.year).put("cover", a.cover ?: ""),
             )
         }
-        cacheFile(c).writeText(arr.toString())
+        cacheFile(c, name).writeText(arr.toString())
     }
 
-    private fun loadCache(c: Context): List<Album> = try {
-        val arr = JSONArray(cacheFile(c).readText())
+    private fun loadCache(c: Context, name: String = "albums.json"): List<Album> = try {
+        val arr = JSONArray(cacheFile(c, name).readText())
         (0 until arr.length()).map {
             val o = arr.getJSONObject(it)
             Album(
