@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -144,11 +144,13 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Obsidian
-        Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { swap(Config.OBSIDIAN) }) {
-            Abs(l = 8, t = 2) { Txt("03", FAnton, 46, C.Ink, 0f, 1.1f) }
-            Abs(l = 10, t = 58) { Txt("THE VAULT", FMono, 8, C.Ink, 0.12f) }
+        // Today: tap = the day's list, double-tap = Obsidian, hold = swap
+        val todo by rememberTodoCount()
+        Tile(262, 398, 122, 150, C.Orange, onClick = { go(Screen.Today) }, onDoubleClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { swap(Config.OBSIDIAN) }) {
+            Abs(l = 8, t = 2) { Txt(if (todo >= 0) "%02d".format(todo) else "03", FAnton, 46, C.Ink, 0f, 1.1f) }
+            Abs(l = 10, t = 58) { Txt(if (todo >= 0) "OPEN TODAY" else "THE VAULT", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, t = 76) { Stripes(60, 10, C.Orange, C.Ink, 4) }
-            Abs(l = 8, b = 8) { Txt("OBSIDIAN", FArchivo, 15, C.Ink, 0.02f) }
+            Abs(l = 8, b = 8) { Txt("TODAY", FArchivo, 15, C.Ink, 0.02f) }
         }
 
         // Index

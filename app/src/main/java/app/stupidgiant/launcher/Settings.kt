@@ -74,7 +74,10 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
             Row("ACCESSIBILITY HELPER", "DOUBLE-TAP LOCK · DOOMSCROLL GUARD", Perms.helper(ctx)) { open(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
             Row("DO NOT DISTURB", "FOCUS MODE", Focus.granted(ctx)) { open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
             Row("PHOTOS", "LATEST EVERYDAY TILE", photosGranted(ctx)) { requestPhotos() },
-            Row("ALL FILES ACCESS", "FILE SEARCH (NAMES ONLY)", FileIndex.granted()) { open("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", pkg = true) },
+            Row("ALL FILES ACCESS", "FILE SEARCH · THE VAULT FOR TODAY", FileIndex.granted()) { open("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", pkg = true) },
+            Row("NOTIFICATIONS", "TODAY · ${Config.BUZZ_AT} BUZZ TO THE BAND", Buzz.enabled(ctx)) {
+                ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
             Row("ALARMS & REMINDERS", "FOCUS ENDS ON THE MINUTE", Perms.exactAlarms(ctx)) { open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg = true) },
             Row("GREYED OUT?", "APP INFO > ⋮ > ALLOW RESTRICTED SETTINGS", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
         )),

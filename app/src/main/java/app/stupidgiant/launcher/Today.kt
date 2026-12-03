@@ -1,0 +1,404 @@
+package app.stupidgiant.launcher
+
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+
+/** One colour per block, the same everywhere (mockup: SG daily hub). */
+object B {
+    val Personal = Color(0xFFFF8FC0)
+    val Content = Color(0xFFC2FE0B)
+    val Scan = Color(0xFF7DB4FF)
+    val Habits = Color(0xFF6FE8D8)
+    val Travel = Color(0xFFFFD95C)
+    val Sleep = Color(0xFFC0AEFF)
+    val Exercise = Color(0xFFFF9A66)
+    val Panel = Color(0xFF272B2C)
+    fun of(b: Block) = when (b) { Block.PERSONAL -> Personal; Block.CONTENT -> Content; Block.SCAN -> Scan }
+}
+
+private class Board(
+    val root: File?,
+    val today: List<Task> = emptyList(),
+    val old: List<Task> = emptyList(),
+    val ideas: List<Ideas.Idea> = emptyList(),
+    val habits: Map<String, String> = emptyMap(),
+    val accepted: Set<String> = emptySet(),
+    val snoozed: Set<String> = emptySet(),
+)
+
+@Composable
+fun TodayScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val now by rememberNow()
+    val day = now.toLocalDate()
+    val tick = Vault.tick.intValue
+    val board by produceState(Board(null), tick, day) {
+        value = withContext(Dispatchers.IO) {
+            val root = Vault.root(ctx) ?: return@withContext Board(null)
+            val (t, o) = Tasks.load(root, day)
+            Board(
+                root, t, o, Ideas.load(root),
+                Habits.read(Vault.daily(root, day, create = false)),
+                Triage.accepted(ctx, day), Ideas.snoozed(ctx, day),
+            )
+        }
+    }
+    var shrinking by remember { mutableStateOf<Task?>(null) }
+    var adding by remember { mutableStateOf("") }
+
+    fun io(block: () -> Unit) { Thread { try { block() } catch (_: Exception) {} }.start() }
+    val root = board.root
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
+        verticalArrangement = Arrangement.spacedBy(3.u()),
+    ) {
+        val open = board.today.filter { !it.done }
+        val toSort = open.filter { it.text !in board.accepted } + board.old
+        item { Header(day, toSort.size, open.size, go) }
+
+        if (root == null) {
+            item {
+                Card("VAULT", C.Paper, "NOT FOUND") {
+                    Para(
+                        if (!FileIndex.granted()) "Turn on ALL FILES ACCESS so the launcher can read THE VAULT that Resilio syncs."
+                        else "No folder called \"${Config.VAULT_NAME}\" with an .obsidian inside it was found in the phone's storage. Check that Resilio syncs it to the phone.",
+                    )
+                    Btns {
+                        Btn("ALLOW", C.Paper, solid = true) {
+                            ctx.startActivity(Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                        Btn("LOOK AGAIN", C.Paper) { Vault.forget(ctx); Vault.bump() }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+
+        // the nudge: the one you keep moving
+        val stuck = (open + board.old).filter { it.moved >= Config.NUDGE_AFTER }.maxByOrNull { it.moved }
+        if (stuck != null) item {
+            Card("PERSONAL", B.Personal, "MOVED ${stuck.moved} DAYS", tongue = 0.1f) {
+                Big("BRO, PLEASE.")
+                Para(Tasks.clean(stuck.text))
+                Btns {
+                    Btn("DO IT", B.Personal, solid = true) { io { Tasks.pull(root, stuck, day); Triage.accept(ctx, day, if (stuck.date == day) stuck.text else stuck.text.withMovedPlusOne()) } }
+                    Btn("SHRINK", B.Personal) { shrinking = stuck }
+                    Btn("DROP", B.Personal) { io { Tasks.drop(stuck) } }
+                }
+                shrinking?.takeIf { it == stuck }?.let { t ->
+                    Field("smaller first step", Tasks.clean(t.text)) { s -> io { Tasks.shrink(t, s) }; shrinking = null }
+                }
+            }
+        }
+
+        Block.entries.forEachIndexed { bi, b ->
+            val col = B.of(b)
+            val mine = board.today.filter { it.block == b && it != stuck }
+            val carried = board.old.filter { it.block == b && it != stuck }
+            val ideas = if (b == Block.CONTENT) board.ideas.filter { it.name !in board.snoozed } else emptyList()
+            val sort = mine.filter { !it.done && it.text !in board.accepted } + carried
+            val doing = mine.filter { !it.done && it.text in board.accepted }
+            val done = mine.filter { it.done }
+            item {
+                val count = when {
+                    sort.isNotEmpty() -> "${sort.size} TO SORT"
+                    doing.isNotEmpty() -> "${doing.size} OPEN"
+                    else -> "CLEAR"
+                }
+                Card(b.label, col, count, tongue = listOf(0.62f, 0.12f, 0.5f)[bi]) {
+                    if (sort.isEmpty() && doing.isEmpty() && done.isEmpty() && ideas.isEmpty()) Para("Nothing here today.")
+                    sort.forEach { t ->
+                        Item(Tasks.clean(t.text), if (t.date != day) "FROM ${t.date.format(DAY_FMT).uppercase()}" else if (t.moved > 0) "MOVED ${t.moved}" else null)
+                        Btns {
+                            Btn("TODAY", col, solid = true) {
+                                io { if (t.date == day) Triage.accept(ctx, day, t.text) else { Tasks.pull(root, t, day); Triage.accept(ctx, day, t.text.withMovedPlusOne()) } }
+                            }
+                            Btn("LATER", col) { io { Tasks.later(root, t, day) } }
+                            Btn("SAVE", col) { io { Tasks.park(root, t, day) } }
+                        }
+                    }
+                    doing.forEach { t -> Check(Tasks.clean(t.text), false, col, onTap = { io { Tasks.toggle(t, day) } }, onHold = { io { Tasks.later(root, t, day) } }) }
+                    done.forEach { t -> Check(Tasks.clean(t.text), true, col, onTap = { io { Tasks.toggle(t, day) } }, onHold = null) }
+                    if (ideas.isNotEmpty()) {
+                        Rule("IDEAS · 07 - CONTENT")
+                        ideas.take(4).forEach { i ->
+                            Item(i.name, i.status)
+                            Btns {
+                                Btn("TODAY", col, solid = true) { io { Tasks.add(root, day, "[[${i.name}]] #content"); Ideas.snooze(ctx, day, i.name); Triage.accept(ctx, day, "[[${i.name}]] #content") } }
+                                Btn("LATER", col) { Ideas.snooze(ctx, day, i.name) }
+                                Btn("SAVE", col) { io { Ideas.park(i) } }
+                            }
+                        }
+                        if (ideas.size > 4) Para("+${ideas.size - 4} more ideas")
+                    }
+                }
+            }
+        }
+
+        item {
+            Card("HABITS", B.Habits, "${Habits.LIST.count { Habits.done(it, board.habits[it.key]) }}/${Habits.LIST.size} DONE") {
+                val f = Vault.dailyFile(root, day)
+                Habits.LIST.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.u())) {
+                        pair.forEach { h ->
+                            val v = board.habits[h.key]
+                            val n = v?.toIntOrNull() ?: 0
+                            val on = Habits.done(h, v)
+                            HabitTile(h.label, if (h.count) "$n/${h.goal}" else if (on) "DONE" else "--", on || n > 0,
+                                onTap = { io { Vault.daily(root, day, create = true); Habits.set(f, h.key, if (h.count) "${n + 1}" else if (on) "" else "true") } },
+                                onHold = { io { if (h.count && n > 0) Habits.set(f, h.key, "${n - 1}") } },
+                            )
+                        }
+                        if (pair.size == 1) Box(Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        item {
+            Card("ADD", C.Paper, "TO TODAY'S NOTE") {
+                Field("new task · #scan #content #personal", adding) { s ->
+                    if (s.isNotBlank()) io { Tasks.add(root, day, s); Triage.accept(ctx, day, s.trim()) }
+                    adding = ""
+                }
+                Btns {
+                    Btn("OPEN NOTE IN OBSIDIAN", C.Paper, solid = true) {
+                        val path = "${Vault.DAILY}/${day.year}/%02d/%s".format(day.monthValue, day)
+                        val uri = Uri.parse("obsidian://open?vault=" + Uri.encode(root.name) + "&file=" + Uri.encode(path))
+                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                        catch (_: Exception) { Apps.launch(ctx, Config.OBSIDIAN) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** A task moved into today gets one more on its counter; triage remembers it by its new text. */
+private fun String.withMovedPlusOne(): String {
+    val m = Regex("""\[moved:: (\d+)]""").find(this)
+    val n = (m?.groupValues?.get(1)?.toInt() ?: 0) + 1
+    return replace(Regex("""\s*\[moved:: \d+]"""), "").trimEnd() + " [moved:: $n]"
+}
+
+// ---- pieces --------------------------------------------------------------
+
+@Composable
+private fun Header(day: LocalDate, toSort: Int, open: Int, go: (Screen) -> Unit) {
+    Row(Modifier.fillMaxWidth().height(96.u()), horizontalArrangement = Arrangement.spacedBy(3.u())) {
+        Box(Modifier.weight(1f).height(96.u()).background(C.Paper).pointerInput(Unit) { detectTapGestures(onTap = { go(Screen.Home) }) }) {
+            Abs(l = 8, t = 6) { Txt("${day.format(DAY_FMT).uppercase()} · ${Config.BUZZ_AT}", FMono, 9, C.Ink, 0.1f) }
+            Abs(l = 6, t = 14) { Txt("TODAY", FAnton, 58, C.Ink, -0.01f, 1.05f) }
+            Abs(l = 8, b = 6) { Txt("SG // 23-S · ◀ HOME", FMono, 8, C.Ink, 0.1f) }
+        }
+        Column(Modifier.width(96.u()).height(96.u()), verticalArrangement = Arrangement.spacedBy(3.u())) {
+            Box(Modifier.fillMaxWidth().weight(1f).background(B.Content), contentAlignment = Alignment.Center) {
+                Txt("%02d".format(toSort), FPixel, 34, C.Ink)
+            }
+            Box(Modifier.fillMaxWidth().height(22.u()).background(B.Panel), contentAlignment = Alignment.Center) {
+                Txt(if (toSort > 0) "TO SORT · $open OPEN" else "$open OPEN", FMono, 8, C.Paper, 0.08f)
+            }
+        }
+        Box(Modifier.width(30.u()).height(96.u()).background(B.Scan)) {
+            Abs(l = 6, t = 8) { VTxt("今日 · TRIAGE", FPixel, 12, C.Ink) }
+        }
+    }
+}
+
+/** A block: coloured header strip, then its contents, with a stepped tab biting into the next block. */
+@Composable
+private fun Card(name: String, color: Color, count: String, tongue: Float? = null, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().background(color).padding(start = 8.u(), end = 8.u(), top = 6.u(), bottom = 8.u()), verticalArrangement = Arrangement.spacedBy(5.u())) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Txt(name, FArchivo, 16, C.Ink, 0.02f)
+                Box(Modifier.weight(1f).padding(horizontal = 8.u()).height(8.u())) { Dashes(C.Ink) }
+                Box(Modifier.border(2.u(), C.Ink).padding(horizontal = 6.u(), vertical = 1.u())) { Txt(count, FMono, 9, C.Ink, 0.08f) }
+            }
+            content()
+        }
+        if (tongue != null) Tongue(color, tongue)
+    }
+}
+
+@Composable
+private fun Tongue(color: Color, at: Float) {
+    val wd = 132.u()
+    Canvas(Modifier.fillMaxWidth().height(12.u())) {
+        val w = wd.toPx(); val h = size.height
+        val x = (size.width - w) * at
+        val p = Path().apply {
+            moveTo(x, 0f); lineTo(x + w, 0f); lineTo(x + w - h, h); lineTo(x + h, h); close()
+        }
+        drawPath(p, color)
+        val s = h * 0.45f
+        for (k in 0 until 3) drawRect(C.Ink, Offset(x + w / 2 - s * 2.5f + k * s * 1.8f, h * 0.2f), androidx.compose.ui.geometry.Size(s, s))
+    }
+}
+
+@Composable
+private fun Dashes(c: Color) {
+    val dd = 6.u(); val sw = 2.u()
+    Canvas(Modifier.fillMaxSize()) {
+        val y = size.height / 2
+        var x = 0f
+        val d = dd.toPx()
+        while (x < size.width) { drawLine(c, Offset(x, y), Offset((x + d * 0.6f).coerceAtMost(size.width), y), sw.toPx()); x += d }
+    }
+}
+
+@Composable
+private fun Big(t: String) = Txt(t, FArchivo, 26, C.Ink, 0.01f)
+
+@Composable
+private fun Para(t: String) = BasicText(t, style = TextStyle(fontFamily = FMono, fontSize = 11.us(), color = C.Ink))
+
+@Composable
+private fun Rule(t: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.u())) {
+        Box(Modifier.background(C.Ink).padding(horizontal = 6.u(), vertical = 2.u())) { Txt(t, FMono, 8, C.Paper, 0.1f) }
+        Box(Modifier.weight(1f).padding(start = 6.u()).height(6.u())) { Dashes(C.Ink) }
+    }
+}
+
+@Composable
+private fun Item(text: String, tag: String?) {
+    Row(Modifier.fillMaxWidth().background(C.Ink.copy(alpha = 0.08f)).padding(horizontal = 6.u(), vertical = 6.u()), verticalAlignment = Alignment.CenterVertically) {
+        BasicText(
+            text, Modifier.weight(1f),
+            style = TextStyle(fontFamily = FArchivo, fontSize = 15.us(), color = C.Ink),
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        if (tag != null) Box(Modifier.padding(start = 6.u()).background(C.Ink).padding(horizontal = 5.u(), vertical = 2.u())) { Txt(tag, FMono, 8, C.Paper, 0.06f) }
+    }
+}
+
+@Composable
+private fun Btns(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.u()), content = content)
+
+@Composable
+private fun RowScope.Btn(t: String, color: Color, solid: Boolean = false, onClick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        Modifier.weight(1f).heightIn(min = 44.u())
+            .background(if (solid) C.Ink else Color.Transparent)
+            .border(2.u(), C.Ink)
+            .pointerInput(t) { detectTapGestures(onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }) },
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.u()), verticalAlignment = Alignment.CenterVertically) {
+            Txt(t, FArchivo, 12, if (solid) color else C.Ink, 0.03f)
+            Box(Modifier.weight(1f))
+            Txt("+", FArchivo, 12, if (solid) color else C.Ink)
+        }
+    }
+}
+
+@Composable
+private fun Check(text: String, done: Boolean, color: Color, onTap: () -> Unit, onHold: (() -> Unit)?) {
+    val haptic = LocalHapticFeedback.current
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 44.u()).background(C.Ink).padding(horizontal = 8.u(), vertical = 6.u())
+            .pointerInput(text, done) {
+                detectTapGestures(
+                    onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() },
+                    onLongPress = if (onHold == null) null else { _ -> haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold() },
+                )
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(20.u()).border(2.u(), color).background(if (done) color else Color.Transparent))
+        BasicText(
+            text, Modifier.weight(1f).padding(start = 10.u()),
+            style = TextStyle(
+                fontFamily = FArchivo, fontSize = 14.us(), color = if (done) C.Grey else C.Paper,
+                textDecoration = if (done) TextDecoration.LineThrough else null,
+            ),
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+        )
+        if (!done && onHold != null) Txt("HOLD = LATER", FMono, 7, C.Grey, 0.06f)
+    }
+}
+
+@Composable
+private fun RowScope.HabitTile(label: String, value: String, on: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    Column(
+        Modifier.weight(1f).height(58.u()).background(if (on) C.Ink else Color.Transparent).border(2.u(), C.Ink)
+            .pointerInput(label, value) {
+                detectTapGestures(
+                    onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() },
+                    onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold() },
+                )
+            }
+            .padding(horizontal = 8.u(), vertical = 4.u()),
+    ) {
+        Txt(label, FMono, 9, if (on) B.Habits else C.Ink, 0.08f)
+        Txt(value, FPixel, 26, if (on) B.Habits else C.Ink)
+    }
+}
+
+@Composable
+private fun Field(hint: String, start: String, onDone: (String) -> Unit) {
+    var v by remember(start) { mutableStateOf(start) }
+    Box(Modifier.fillMaxWidth().background(C.Ink).padding(horizontal = 8.u(), vertical = 10.u())) {
+        if (v.isEmpty()) Txt(hint, FMono, 11, C.Grey)
+        BasicTextField(
+            value = v, onValueChange = { v = it }, singleLine = true,
+            textStyle = TextStyle(fontFamily = FMono, fontSize = 13.us(), color = C.Paper),
+            cursorBrush = SolidColor(B.Content),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onDone(v); v = "" }),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+

@@ -63,6 +63,8 @@ class MainActivity : ComponentActivity() {
         Ui.photosTick.intValue++
     }
 
+    private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -72,7 +74,12 @@ class MainActivity : ComponentActivity() {
         setContent {
             Root(requestPhotos = { photoPermission.launch(Manifest.permission.READ_MEDIA_IMAGES) })
         }
-        handleSpotify(intent)
+        if (!handleSpotify(intent) && intent?.action == Buzz.OPEN_TODAY) Ui.todayTick.intValue++
+        Buzz.schedule(this)
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
         Widgets.onPick = { pickWidget(it) }
         Ui.root = java.lang.ref.WeakReference(window.decorView)
         Apps.warm(this)
@@ -157,7 +164,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (!handleSpotify(intent)) Ui.homeTick.intValue++
+        when {
+            handleSpotify(intent) -> Unit
+            intent.action == Buzz.OPEN_TODAY -> Ui.todayTick.intValue++
+            else -> Ui.homeTick.intValue++
+        }
     }
 }
 
@@ -170,6 +181,7 @@ fun Root(requestPhotos: () -> Unit) {
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
     LaunchedEffect(Ui.goSettings.intValue) { if (Ui.goSettings.intValue > 0) screen = Screen.Setup }
     LaunchedEffect(Widgets.addedTick.intValue) { if (Widgets.addedTick.intValue > 0) screen = Screen.Widgets }
+    LaunchedEffect(Ui.todayTick.intValue) { if (Ui.todayTick.intValue > 0) screen = Screen.Today }
     LaunchedEffect(Ui.albumsTick.intValue) { if (Ui.albumsTick.intValue > 0) screen = Screen.Albums }
     LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
 
@@ -283,6 +295,7 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.Mode -> ModeScreen { screen = it }
                         Screen.Doom -> DoomScreen { screen = it }
                         Screen.Inspire -> InspireScreen { screen = it }
+                        Screen.Today -> TodayScreen { screen = it }
                         else -> Unit
                     }
                 }

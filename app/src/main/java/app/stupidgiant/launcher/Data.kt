@@ -60,6 +60,11 @@ enum class NightMode {
 
 /** Everything you might want to tweak lives here. */
 object Config {
+    /** Today: the vault folder's name (found anywhere in storage), the morning buzz, and when the nudge starts. */
+    const val VAULT_NAME = "THE VAULT"
+    val BUZZ_AT: LocalTime = LocalTime.of(9, 0)
+    const val NUDGE_AFTER = 3
+
     val NIGHT = NightMode.TIME
     val NIGHT_START: LocalTime = LocalTime.of(20, 0)
     val NIGHT_END: LocalTime = LocalTime.of(7, 0)
@@ -132,6 +137,8 @@ object Ui {
     val slotTarget = androidx.compose.runtime.mutableStateOf<AppRef?>(null)
     /** Goes up to jump to the launcher's settings from anywhere (search). */
     val goSettings = mutableIntStateOf(0)
+    /** Goes up to open Today (the 9:00 notification, the vault tile). */
+    val todayTick = mutableIntStateOf(0)
 
     // ---- the app you open grows out of the tile you tapped
     var root: java.lang.ref.WeakReference<android.view.View>? = null
