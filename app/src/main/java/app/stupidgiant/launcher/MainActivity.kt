@@ -280,7 +280,7 @@ fun Root(requestPhotos: () -> Unit) {
                             val progress = { 1f - kotlin.math.abs((pager.currentPage - p) + pager.currentPageOffsetFraction).coerceIn(0f, 1f) }
                             CompositionLocalProvider(LocalPage provides progress) {
                                 when (p) {
-                                    0 -> Box(Modifier.fillMaxSize()) { WidgetsScreen { screen = it } }
+                                    0 -> Box(Modifier.fillMaxSize()) { TodayScreen { screen = it } }
                                     1 -> Box(gestures) { HomeScreen { screen = it } }
                                     else -> Box(gestures) { Home2Screen { screen = it } }
                                 }
@@ -297,7 +297,7 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.Mode -> ModeScreen { screen = it }
                         Screen.Doom -> DoomScreen { screen = it }
                         Screen.Inspire -> InspireScreen { screen = it }
-                        Screen.Today -> TodayScreen { screen = it }
+                        Screen.Widgets -> WidgetsScreen { screen = it }
                         else -> Unit
                     }
                 }
@@ -306,7 +306,7 @@ fun Root(requestPhotos: () -> Unit) {
     }
 }
 
-private val PAGES = listOf(Screen.Widgets, Screen.Home, Screen.Home2)
+private val PAGES = listOf(Screen.Today, Screen.Home, Screen.Home2)
 
 /** Two fingers down at once, anywhere on Home: opens search. Watches without consuming, so taps and swipes are unaffected. */
 private fun Modifier.twoFingers(key: Any, onTwo: () -> Unit): Modifier =

@@ -84,7 +84,7 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
         Section("LOOK", "外観", listOf(
             Row("MODE · ${Modes.label()}", "AUTO / NIGHT / SLEEP / DAY · HOURS", null) { go(Screen.Mode) },
             Row("LOCK SCREEN", "BLACK AMOLED · LIVE WALLPAPER", LockWallpaper.isActive(ctx)) { LockWallpaper.pick(ctx) },
-            Row("WIDGETS", "THE PAGE LEFT OF HOME", null) { go(Screen.Widgets) },
+            Row("WIDGETS", "ANDROID WIDGETS PAGE", null) { go(Screen.Widgets) },
         )),
         Section("APPS", "アプリ", listOf(
             Row("DOOMSCROLL", "LIMITS · PC KEY (HOLD THE TITLE)", null) { go(Screen.Doom) },

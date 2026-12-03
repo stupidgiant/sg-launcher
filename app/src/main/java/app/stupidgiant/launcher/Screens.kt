@@ -144,13 +144,13 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Obsidian
-        // Today: tap = the day's list, double-tap = Obsidian, hold = swap
+        // Obsidian (Today lives on the page left of Home; the tile shows its open count)
         val todo by rememberTodoCount()
-        Tile(262, 398, 122, 150, C.Orange, onClick = { go(Screen.Today) }, onDoubleClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { swap(Config.OBSIDIAN) }) {
-            Abs(l = 8, t = 2) { Txt(if (todo >= 0) "%02d".format(todo) else "03", FAnton, 46, C.Ink, 0f, 1.1f) }
-            Abs(l = 10, t = 58) { Txt(if (todo >= 0) "OPEN TODAY" else "THE VAULT", FMono, 8, C.Ink, 0.12f) }
+        Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { swap(Config.OBSIDIAN) }) {
+            Abs(l = 8, t = 2) { Txt("03", FAnton, 46, C.Ink, 0f, 1.1f) }
+            Abs(l = 10, t = 58) { Txt(if (todo >= 0) "◀ $todo OPEN" else "THE VAULT", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, t = 76) { Stripes(60, 10, C.Orange, C.Ink, 4) }
-            Abs(l = 8, b = 8) { Txt("TODAY", FArchivo, 15, C.Ink, 0.02f) }
+            Abs(l = 8, b = 8) { Txt("OBSIDIAN", FArchivo, 15, C.Ink, 0.02f) }
         }
 
         // Index

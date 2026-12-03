@@ -299,6 +299,23 @@ object Ideas {
 
     fun park(i: Idea) = Habits.set(i.file, "Status", "Parked")
 
+    /** Posted: Status Published plus the day it went out. */
+    fun posted(i: Idea, d: LocalDate) { Habits.set(i.file, "Status", "Published"); Habits.set(i.file, "Posted", d.toString()) }
+
+    /** The content note a task links to ([[Name]]), if it is in 07 - Content. */
+    fun linked(root: File, text: String): Idea? {
+        val name = Regex("""\[\[([^]|]+)""").find(text)?.groupValues?.get(1) ?: return null
+        val f = File(File(root, Vault.CONTENT), "$name.md")
+        return if (f.exists()) Idea(f, name, Habits.read(f)["Status"] ?: "") else null
+    }
+
+    /** How many went out this week (Posted dates), for the block header. */
+    fun postedSince(root: File, from: LocalDate): Int =
+        (File(root, Vault.CONTENT).listFiles() ?: emptyArray()).count { f ->
+            f.isFile && f.name.endsWith(".md") &&
+                (Habits.read(f)["Posted"]?.let { runCatching { !LocalDate.parse(it).isBefore(from) }.getOrDefault(false) } ?: false)
+        }
+
     private fun prefs(c: Context) = c.getSharedPreferences("ideas", Context.MODE_PRIVATE)
     fun snoozed(c: Context, d: LocalDate): Set<String> = prefs(c).getStringSet(d.toString(), emptySet()) ?: emptySet()
     fun snooze(c: Context, d: LocalDate, name: String) {

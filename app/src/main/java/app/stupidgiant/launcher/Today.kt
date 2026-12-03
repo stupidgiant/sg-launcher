@@ -70,6 +70,7 @@ private class Board(
     val habits: Map<String, String> = emptyMap(),
     val accepted: Set<String> = emptySet(),
     val snoozed: Set<String> = emptySet(),
+    val postedWeek: Int = 0,
 )
 
 @Composable
@@ -86,6 +87,7 @@ fun TodayScreen(go: (Screen) -> Unit) {
                 root, t, o, Ideas.load(root),
                 Habits.read(Vault.daily(root, day, create = false)),
                 Triage.accepted(ctx, day), Ideas.snoozed(ctx, day),
+                Ideas.postedSince(root, day.minusDays(6)),
             )
         }
     }
@@ -151,7 +153,7 @@ fun TodayScreen(go: (Screen) -> Unit) {
                     sort.isNotEmpty() -> "${sort.size} TO SORT"
                     doing.isNotEmpty() -> "${doing.size} OPEN"
                     else -> "CLEAR"
-                }
+                } + if (b == Block.CONTENT && board.postedWeek > 0) " · ${board.postedWeek} POSTED/WK" else ""
                 Card(b.label, col, count, tongue = listOf(0.62f, 0.12f, 0.5f)[bi]) {
                     if (sort.isEmpty() && doing.isEmpty() && done.isEmpty() && ideas.isEmpty()) Para("Nothing here today.")
                     sort.forEach { t ->
@@ -164,7 +166,14 @@ fun TodayScreen(go: (Screen) -> Unit) {
                             Btn("SAVE", col) { io { Tasks.park(root, t, day) } }
                         }
                     }
-                    doing.forEach { t -> Check(Tasks.clean(t.text), false, col, onTap = { io { Tasks.toggle(t, day) } }, onHold = { io { Tasks.later(root, t, day) } }) }
+                    doing.forEach { t ->
+                        Check(Tasks.clean(t.text), false, col, onTap = { io { Tasks.toggle(t, day) } }, onHold = { io { Tasks.later(root, t, day) } })
+                        if (b == Block.CONTENT) Btns {
+                            Btn("POSTED", col, solid = true) {
+                                io { Ideas.linked(root, t.text)?.let { Ideas.posted(it, day) }; Tasks.toggle(t, day) }
+                            }
+                        }
+                    }
                     done.forEach { t -> Check(Tasks.clean(t.text), true, col, onTap = { io { Tasks.toggle(t, day) } }, onHold = null) }
                     if (ideas.isNotEmpty()) {
                         Rule("IDEAS · 07 - CONTENT")
@@ -174,6 +183,7 @@ fun TodayScreen(go: (Screen) -> Unit) {
                                 Btn("TODAY", col, solid = true) { io { Tasks.add(root, day, "[[${i.name}]] #content"); Ideas.snooze(ctx, day, i.name); Triage.accept(ctx, day, "[[${i.name}]] #content") } }
                                 Btn("LATER", col) { Ideas.snooze(ctx, day, i.name) }
                                 Btn("SAVE", col) { io { Ideas.park(i) } }
+                                Btn("POSTED", col) { io { Ideas.posted(i, day) } }
                             }
                         }
                         if (ideas.size > 4) Para("+${ideas.size - 4} more ideas")

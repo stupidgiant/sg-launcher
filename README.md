@@ -83,7 +83,7 @@ It opens that app once and locks again as soon as you're back on the launcher.
 
 ## Today (THE VAULT)
 
-Tap the orange vault tile on Home (double-tap opens Obsidian). It reads THE VAULT that Resilio syncs to the phone;
+Swipe right from Home (the page on the left) — it replaced the widgets page, which is still in Settings > WIDGETS. The orange tile opens Obsidian and shows the open count. It reads THE VAULT that Resilio syncs to the phone;
 the launcher finds the folder by name, so it needs **All files access**.
 
 - Tasks are the `- [ ]` lines in today's daily note (`01 - Daily Log/YYYY/MM/YYYY-MM-DD.md`), plus open ones from the last 7 days.
@@ -91,6 +91,7 @@ the launcher finds the folder by name, so it needs **All files access**.
 - Morning sort: **Today** keeps it, **Later** moves it to tomorrow's note with `[moved:: n]`, **Save** parks it in `Parked.md`.
   At 3 moves the pink BRO, PLEASE card shows up: Do it, Shrink (rewrite as a smaller step) or Drop (`- [-]`).
 - Tap a task to tick it (adds the Tasks plugin's `✅ date`); hold it to send it to tomorrow.
-- Content also lists notes in `07 - Content` with `Status: Idea` or `Draft`. Save sets `Status: Parked`.
+- Content also lists notes in `07 - Content` with `Status: Idea` or `Draft`. Save sets `Status: Parked`, **Posted** sets `Status: Published` and `Posted: <date>`.
+  A content task that links a note (`[[Name]]`) has a POSTED button too: it ticks the task and marks the note.
 - Habits write the daily note's frontmatter (WaterIntake, brushAM/PM, skinAM/PM). Tap water +1, hold −1.
 - 09:00 every day: a notification with how many tasks wait (Gadgetbridge sends it to the band). Time in `Config.BUZZ_AT`.
