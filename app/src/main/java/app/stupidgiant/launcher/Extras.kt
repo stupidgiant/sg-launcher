@@ -43,6 +43,8 @@ import kotlinx.coroutines.withContext
 object Slots {
     private fun p(c: Context) = c.getSharedPreferences("slots", Context.MODE_PRIVATE)
     fun get(c: Context, ref: AppRef): String? = p(c).getString(ref.label, null)
+    fun clearAll(c: Context) { p(c).edit().clear().apply(); Apps.forget() }
+
     fun set(c: Context, ref: AppRef, pkg: String?) {
         p(c).edit().apply { if (pkg == null) remove(ref.label) else putString(ref.label, pkg) }.apply()
         Apps.forget()

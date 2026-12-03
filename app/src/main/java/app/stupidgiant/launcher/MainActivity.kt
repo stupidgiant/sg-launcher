@@ -168,6 +168,7 @@ fun Root(requestPhotos: () -> Unit) {
 
     BackHandler(enabled = screen != Screen.Home) { screen = if (screen == Screen.WidgetPick) Screen.Widgets else Screen.Home }
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
+    LaunchedEffect(Ui.goSettings.intValue) { if (Ui.goSettings.intValue > 0) screen = Screen.Setup }
     LaunchedEffect(Widgets.addedTick.intValue) { if (Widgets.addedTick.intValue > 0) screen = Screen.Widgets }
     LaunchedEffect(Ui.albumsTick.intValue) { if (Ui.albumsTick.intValue > 0) screen = Screen.Albums }
     LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
@@ -275,7 +276,7 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.Search -> SearchScreen { screen = it }
                         Screen.Index -> IndexScreen { screen = it }
                         Screen.Focus -> FocusScreen { screen = it }
-                        Screen.Setup -> SetupScreen({ screen = it }, requestPhotos)
+                        Screen.Setup -> SettingsScreen({ screen = it }, requestPhotos)
                         Screen.Albums -> AlbumsScreen { screen = it }
                         Screen.WidgetPick -> WidgetPickScreen { screen = it }
                         Screen.SlotPick -> SlotPickScreen { screen = it }

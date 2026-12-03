@@ -104,8 +104,8 @@ fun ModeScreen(go: (Screen) -> Unit) {
             Abs(l = 12, t = 116) { Txt("          HOLD BATTERY = THIS SCREEN", FMono, 8, C.Grey, 0.08f) }
         }
         Tile(6, 700, 378, 60, C.Orange, onClick = { go(Screen.Setup) }) {
-            Abs(l = 12, t = 4) { Txt("SETUP", FAnton, 36, C.Ink, 0f, 1.1f) }
-            Abs(r = 12, t = 12) { Txt("PERMISSIONS · LOCK SCREEN ▶", FMono, 8, C.Ink, 0.1f) }
+            Abs(l = 12, t = 4) { Txt("SETTINGS", FAnton, 36, C.Ink, 0f, 1.1f) }
+            Abs(r = 12, t = 12) { Txt("PERMISSIONS · EVERYTHING ▶", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 12, b = 10) { Txt("[ 設定 ]", FPixel, 11, C.Ink) }
         }
 

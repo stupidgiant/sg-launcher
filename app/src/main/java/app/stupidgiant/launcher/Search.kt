@@ -267,6 +267,9 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
     }.sortedBy { it.first }.take(6)
     appHits.forEach { (_, a) -> out.add(Hit("APP", a.label.uppercase(), a.pkg) { c -> Apps.launchPkg(c, a.pkg) }) }
 
+    if (listOf("set", "sg", "launcher", "perm", "config", "pref").any { low.startsWith(it) || it.startsWith(low) && low.length >= 2 }) {
+        out.add(0, Hit("SG", "SG LAUNCHER SETTINGS", "permissions · modes · doomscroll · update") { _ -> Ui.goSettings.intValue++ })
+    }
     out.add(Hit("PLAY", "FIND '${query.take(20).uppercase()}' ON PLAY STORE", "install it as an app") { c -> openPlay(c, query) })
 
     // Settings pages

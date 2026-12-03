@@ -128,6 +128,8 @@ object Ui {
     val albumsTick = mutableIntStateOf(0)
     /** Which tile is being swapped to another app. */
     val slotTarget = androidx.compose.runtime.mutableStateOf<AppRef?>(null)
+    /** Goes up to jump to the launcher's settings from anywhere (search). */
+    val goSettings = mutableIntStateOf(0)
 
     // ---- the app you open grows out of the tile you tapped
     var root: java.lang.ref.WeakReference<android.view.View>? = null

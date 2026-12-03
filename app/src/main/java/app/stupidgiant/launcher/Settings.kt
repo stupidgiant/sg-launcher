@@ -1,0 +1,145 @@
+package app.stupidgiant.launcher
+
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+
+/** One line in settings. [on]: null = an action, true/false = a permission and whether it's given. */
+private class Row(val title: String, val why: String, val on: Boolean?, val act: () -> Unit)
+private class Section(val name: String, val kanji: String, val rows: List<Row>)
+
+object Perms {
+    fun isHome(c: Context): Boolean {
+        val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return c.packageManager.resolveActivity(i, 0)?.activityInfo?.packageName == c.packageName
+    }
+
+    fun helper(c: Context): Boolean {
+        if (LockService.instance != null) return true
+        val on = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES) ?: return false
+        return on.contains(c.packageName + "/")
+    }
+
+    fun exactAlarms(c: Context) = c.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+
+    /** How many of the permissions are still missing (for the little count on the Mode screen). */
+    fun missing(c: Context): Int = listOf(
+        isHome(c), Usage.granted(c), SignalListener.enabled(c), Focus.granted(c), photosGranted(c),
+        helper(c), FileIndex.granted(), exactAlarms(c),
+    ).count { !it }
+}
+
+private fun version(c: Context) = try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?" } catch (_: Exception) { "?" }
+
+@Composable
+fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
+    val ctx = LocalContext.current
+    // re-checks whenever you come back from a system settings page
+    val tick by rememberNow()
+    if (tick.year < 0) return
+    fun open(action: String, pkg: Boolean = false) {
+        val i = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (pkg) i.data = Uri.parse("package:" + ctx.packageName)
+        try { ctx.startActivity(i) } catch (_: Exception) {
+            ctx.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+    Hidden.init(ctx)
+    Modes.load(ctx)
+
+    val sections = listOf(
+        Section("PERMISSIONS", "権限", listOf(
+            Row("HOME APP", "MAKE SG YOUR LAUNCHER", Perms.isHome(ctx)) { open(Settings.ACTION_HOME_SETTINGS) },
+            Row("USAGE ACCESS", "SCREEN TIME · DOOMSCROLL LIMITS", Usage.granted(ctx)) { open(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
+            Row("NOTIFICATION ACCESS", "WHATSAPP PEOPLE COUNT", SignalListener.enabled(ctx)) { open(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) },
+            Row("ACCESSIBILITY HELPER", "DOUBLE-TAP LOCK · DOOMSCROLL GUARD", Perms.helper(ctx)) { open(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+            Row("DO NOT DISTURB", "FOCUS MODE", Focus.granted(ctx)) { open(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) },
+            Row("PHOTOS", "LATEST EVERYDAY TILE", photosGranted(ctx)) { requestPhotos() },
+            Row("ALL FILES ACCESS", "FILE SEARCH (NAMES ONLY)", FileIndex.granted()) { open("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", pkg = true) },
+            Row("ALARMS & REMINDERS", "FOCUS ENDS ON THE MINUTE", Perms.exactAlarms(ctx)) { open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg = true) },
+            Row("GREYED OUT?", "APP INFO > ⋮ > ALLOW RESTRICTED SETTINGS", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
+        )),
+        Section("LOOK", "外観", listOf(
+            Row("MODE · ${Modes.label()}", "AUTO / NIGHT / SLEEP / DAY · HOURS", null) { go(Screen.Mode) },
+            Row("LOCK SCREEN", "BLACK AMOLED · LIVE WALLPAPER", LockWallpaper.isActive(ctx)) { LockWallpaper.pick(ctx) },
+            Row("WIDGETS", "THE PAGE LEFT OF HOME", null) { go(Screen.Widgets) },
+        )),
+        Section("APPS", "アプリ", listOf(
+            Row("DOOMSCROLL", "LIMITS · PC KEY (HOLD THE TITLE)", null) { go(Screen.Doom) },
+            Row("HIDDEN APPS · ${Hidden.set.size}", "DRAWER > TAP THE HEADER TO SEE THEM", null) { go(Screen.Drawer) },
+            Row("RESET TILE SWAPS", "EVERY TILE BACK TO ITS OWN APP", null) {
+                Slots.clearAll(ctx)
+                Toast.makeText(ctx, "Tiles reset", Toast.LENGTH_SHORT).show()
+            },
+        )),
+        Section("ABOUT", "情報", listOf(
+            Row("UPDATE", "LATEST BUILD ON GITHUB", null) {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/stupidgiant/sg-launcher/releases/latest")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            },
+            Row("SG LAUNCHER ${version(ctx)}", "APP INFO · STORAGE · PERMISSIONS", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
+        )),
+    )
+    val missing = sections.first().rows.count { it.on == false }
+
+    Box(Modifier.fillMaxSize()) {
+        Tile(6, 40, 378, 100, C.Orange) {
+            Abs(l = 8, t = 2) { Txt("SETTINGS", FAnton, 80, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 10, t = 10) { Txt("[ 設定 ]", FPixel, 14, C.Ink) }
+            Abs(l = 10, b = 8) {
+                Txt(if (missing == 0) "ALL PERMISSIONS ON" else "$missing PERMISSION${if (missing == 1) "" else "S"} OFF", FMono, 9, C.Ink, 0.1f)
+            }
+        }
+
+        Tile(6, 144, 378, 616, C.Paper) {
+            LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 6.u())) {
+                sections.forEach { sec ->
+                    item(key = "h_" + sec.name) {
+                        Box(Modifier.fillMaxWidth().height(40.u())) {
+                            Abs(l = 0, t = 6) { Txt(sec.name, FAnton, 24, C.Ink, 0f, 1.0f) }
+                            Abs(r = 0, t = 12) { Txt(sec.kanji, FPixel, 12, C.Ink) }
+                            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.u()).background(ink()))
+                        }
+                    }
+                    items(sec.rows, key = { sec.name + it.title }) { r ->
+                        Box(Modifier.fillMaxWidth().height(56.u()).pointerInput(r) { detectTapGestures { r.act() } }) {
+                            Abs(l = 0, t = 8) { Txt(r.title, FArchivo, 17, C.Ink, 0.02f) }
+                            Abs(l = 0, t = 32) { Txt(r.why, FMono, 8, C.Dim, 0.08f) }
+                            Abs(r = 0, t = 10) {
+                                when (r.on) {
+                                    true -> Txt("ON", FAnton, 26, C.Ink, 0f, 1.1f)
+                                    false -> Txt("OFF", FAnton, 26, C.Red, 0f, 1.1f)
+                                    null -> Txt("▸", FArchivo, 18, C.Ink)
+                                }
+                            }
+                            Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
+                        }
+                    }
+                }
+            }
+        }
+
+        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 14, t = 14) { Txt("▼  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
+            Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
+        }
+    }
+}
