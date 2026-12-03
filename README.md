@@ -68,3 +68,14 @@ Playback goes through Spotify's Web API to this phone. If Spotify isn't running 
 ## Builds
 
 CI builds on every push to `main` and on pull requests. Builds are signed with `app/debug.keystore` (in the repo on purpose: a debug key, not a secret), so each new APK installs over the last one.
+
+## Doomscroll
+
+The black-and-white tile on the pinned page. Instagram (30 min), Reddit (45), Pinterest (45), ArtStation (60) and
+Google Arts & Culture (no limit). Each fills up as you use it today; when full it greys out and won't open.
+Hold a row to change its limit (only before it's full). Limits reset at midnight. Needs Usage access; with the
+accessibility helper on, it also sends you Home if you open a capped app some other way or run out inside it.
+
+**Emergency unlock:** tap a full row; the phone shows 6 letters. On your PC open `tools/unlock.html`
+(paste the PC key once: Doomscroll > hold the title), type the letters, enter the 6 digits on the phone.
+It opens that app once and locks again as soon as you're back on the launcher.

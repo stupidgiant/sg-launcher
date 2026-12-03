@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SG · EMERGENCY UNLOCK</title>
+<style>
+  :root { --ink:#0A0A0A; --paper:#F2F1EC; --dim:#55554F; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:var(--ink); color:var(--paper); font-family: "Anton", Impact, sans-serif;
+         display:grid; place-items:center; }
+  .wrap { width:min(560px, 94vw); display:grid; gap:6px; }
+  .t { border:2px solid var(--paper); padding:14px 16px; position:relative; }
+  h1 { margin:0; font-size:64px; line-height:1; letter-spacing:-.01em; font-weight:400; }
+  .mono { font-family: "JetBrains Mono", ui-monospace, monospace; font-size:11px; letter-spacing:.12em; text-transform:uppercase; color:#BDBDB6; }
+  .stripes { height:10px; background:repeating-linear-gradient(135deg,var(--paper) 0 3px,transparent 3px 9px); margin-top:10px; }
+  input { width:100%; background:transparent; border:0; border-bottom:2px solid var(--paper); color:var(--paper);
+          font: 40px "Anton", Impact, sans-serif; letter-spacing:.15em; text-transform:uppercase; padding:6px 0; outline:none; }
+  .code { font-size:96px; line-height:1; letter-spacing:.12em; }
+  .paper { background:var(--paper); color:var(--ink); }
+  .paper .mono { color:var(--dim); }
+  button { all:unset; cursor:pointer; text-decoration:underline; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="t">
+    <h1>EMERGENCY</h1>
+    <div class="mono">SG LAUNCHER · DOOMSCROLL UNLOCK · ONE VISIT ONLY</div>
+    <div class="stripes"></div>
+  </div>
+
+  <div class="t" id="keyBox">
+    <div class="mono">1 · PC KEY (FROM THE PHONE: DOOMSCROLL &gt; HOLD THE TITLE) · SAVED IN THIS BROWSER</div>
+    <input id="key" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false">
+  </div>
+
+  <div class="t">
+    <div class="mono">2 · THE 6 LETTERS ON THE PHONE</div>
+    <input id="ch" maxlength="6" placeholder="K7Q2MX" autocomplete="off" spellcheck="false" autofocus>
+  </div>
+
+  <div class="t paper">
+    <div class="mono">3 · TYPE THIS ON THE PHONE</div>
+    <div class="code" id="out">— — —</div>
+    <div class="mono" id="msg">&nbsp;</div>
+  </div>
+  <div class="mono" style="text-align:right"><button id="forget">FORGET KEY ON THIS PC</button></div>
+</div>
+<script>
+  const keyEl = document.getElementById('key'), chEl = document.getElementById('ch'),
+        out = document.getElementById('out'), msg = document.getElementById('msg');
+  const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
+  try { const k = localStorage.getItem('sg-doom-key'); if (k) keyEl.value = k.match(/.{1,4}/g).join('-'); } catch (e) {}
+
+  // Same maths as the launcher: HMAC-SHA256(key, challenge) -> first 31 bits -> last 6 digits.
+  async function code(key, ch) {
+    const enc = new TextEncoder();
+    const k = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+    const h = new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(ch)));
+    const n = ((h[0] & 0x7f) << 24) | (h[1] << 16) | (h[2] << 8) | h[3];
+    return String(n % 1000000).padStart(6, '0');
+  }
+
+  async function update() {
+    const key = clean(keyEl.value), ch = clean(chEl.value);
+    if (key.length === 16) { try { localStorage.setItem('sg-doom-key', key); } catch (e) {} }
+    if (key.length !== 16) { out.textContent = '— — —'; msg.textContent = 'KEY IS 16 CHARACTERS'; return; }
+    if (ch.length !== 6) { out.textContent = '— — —'; msg.innerHTML = '&nbsp;'; return; }
+    out.textContent = await code(key, ch);
+    msg.textContent = 'WORTH IT?';
+  }
+  keyEl.addEventListener('input', update);
+  chEl.addEventListener('input', update);
+  document.getElementById('forget').onclick = () => { try { localStorage.removeItem('sg-doom-key'); } catch (e) {} keyEl.value = ''; update(); };
+  update();
+</script>
+</body>
+</html>

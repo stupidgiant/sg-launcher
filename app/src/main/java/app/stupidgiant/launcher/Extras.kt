@@ -129,8 +129,36 @@ object Shade {
 // 3. Double-tap to lock: a tiny accessibility service that only presses "lock screen"
 // ---------------------------------------------------------------------------------------------
 class LockService : AccessibilityService() {
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var front: String? = null
+    private val recheck = object : Runnable {
+        override fun run() {
+            val p = front ?: return
+            if (Doom.appFor(this@LockService, p) == null) return
+            if (!Doom.allowed(this@LockService, p)) kick(p) else handler.postDelayed(this, 60_000L)
+        }
+    }
+
     override fun onServiceConnected() { instance = this }
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val p = event.packageName?.toString() ?: return
+        // ignore the system bars, keyboards and our own windows
+        if (p == packageName) { front = null; handler.removeCallbacks(recheck); return }
+        if (p == "com.android.systemui" || p.contains("inputmethod") || p.contains("honeyboard")) return
+        if (p == front) return
+        front = p
+        handler.removeCallbacks(recheck)
+        if (Doom.appFor(this, p) == null) return
+        if (!Doom.allowed(this, p)) kick(p) else handler.postDelayed(recheck, 60_000L)
+    }
+
+    private fun kick(p: String) {
+        front = null
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        Toast.makeText(this, "Daily limit hit. Doomscroll tile > PC unlock.", Toast.LENGTH_LONG).show()
+    }
     override fun onInterrupt() {}
     override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }

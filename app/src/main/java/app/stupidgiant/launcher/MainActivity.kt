@@ -132,6 +132,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // an emergency unlock lasts one visit: back on the launcher, it locks again
+        Doom.unlocked = null
+        Doom.tick.intValue++
+    }
+
     override fun onStart() {
         super.onStart()
         Widgets.init(this)
@@ -273,6 +280,7 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.WidgetPick -> WidgetPickScreen { screen = it }
                         Screen.SlotPick -> SlotPickScreen { screen = it }
                         Screen.Mode -> ModeScreen { screen = it }
+                        Screen.Doom -> DoomScreen { screen = it }
                         else -> Unit
                     }
                 }

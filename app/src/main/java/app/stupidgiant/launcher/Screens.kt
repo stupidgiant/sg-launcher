@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Widgets, WidgetPick, SlotPick, Mode, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Widgets, WidgetPick, SlotPick, Mode, Doom, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -328,11 +328,8 @@ fun Home2Screen(go: (Screen) -> Unit) {
         Gremlin(6, 528, 262, 232)
 
         // All apps
-        Tile(272, 528, 112, 232, C.Orange, onClick = { go(Screen.Drawer) }) {
-            Abs(l = 6, t = 6) { VTxt("ALL APPS", FAnton, 54, C.Ink, 0f, 0.95f) }
-            Abs(r = 8, t = 8) { VTxt("全部 · $hidden MORE · A→Z", FMono, 7, C.Ink, 0.12f) }
-            Abs(r = 8, b = 4) { Txt("▲", FArchivo, 26, C.Ink) }
-        }
+        // Doomscroll: black and white, bars fill toward today's limits (all apps: swipe up)
+        DoomTile(272, 528, 112, 232, go)
 
         Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
             Abs(l = 14, t = 14) { Txt("▶  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
@@ -602,7 +599,7 @@ fun IndexScreen(go: (Screen) -> Unit) {
                             code = "A%02d".format(i + 1),
                             name = a.label.uppercase(),
                             minutes = usage[a.pkg] ?: 0,
-                            limit = Config.LIMITS_MIN[a.pkg],
+                            limit = Doom.appFor(ctx, a.pkg)?.let { d -> Doom.limit(ctx, d).takeIf { it > 0 } } ?: Config.LIMITS_MIN[a.pkg],
                             onClick = { Apps.launchPkg(ctx, a.pkg) },
                         )
                     }

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="lock_desc">Lets SG Launcher turn the screen off when you double-tap the clock or an empty edge of Home. It reads nothing on screen.</string>
+    <string name="lock_desc">Lets SG Launcher turn the screen off when you double-tap the clock or an empty edge of Home. It also sends you Home when a doomscroll app is past its daily limit. It reads nothing on screen, only which app is open.</string>
     <string name="lock_wall_desc">Black AMOLED lock screen: outlined clock, people waiting, Everyday counter.</string>
 </resources>
