@@ -67,6 +67,8 @@ object Spotify {
     val offline = MutableStateFlow<Set<String>>(emptySet())
     /** IN THE BAG: the albums in the rotation playlist, in its order. */
     val bag = MutableStateFlow<List<Album>>(emptyList())
+    /** Why the bag is empty, said on the wallet itself: "" when it loaded fine. */
+    val bagStatus = MutableStateFlow("NOT SYNCED YET · TAP SG—CD · ↻")
 
     private var loaded = false
     var syncedThisLaunch = false
@@ -283,10 +285,19 @@ object Spotify {
             saveCache(c, list)
             albums.value = list
             val bagLink = bagPlaylist(c)
-            val inBag = if (bagLink.isBlank()) emptyList() else try {
-                readAlbums(c, bagLink)
+            bagStatus.value = "SYNCING"
+            val inBag = if (bagLink.isBlank()) {
+                bagStatus.value = "NO BAG PLAYLIST SET · HOLD SG—CD · ↻ TO ADD ONE"
+                emptyList()
+            } else try {
+                readAlbums(c, bagLink).also { bagStatus.value = if (it.isEmpty()) "THE BAG PLAYLIST IS EMPTY" else "" }
             } catch (e: IOException) {
-                status.value = "BAG PLAYLIST: ${e.message}".uppercase().take(60)
+                val m = e.message ?: ""
+                bagStatus.value = when {
+                    "403" in m -> "SPOTIFY WON'T SHARE IT (403) · APPS CAN ONLY READ PLAYLISTS YOU CREATED"
+                    "404" in m -> "PLAYLIST NOT FOUND (404) · CHECK THE LINK IN SETUP"
+                    else -> "COULDN'T LOAD IT · ${m.uppercase()}"
+                }
                 bag.value
             }
             saveCache(c, inBag, "bag.json")
@@ -302,6 +313,7 @@ object Spotify {
             coverTick.value++
         } catch (e: java.net.UnknownHostException) {
             status.value = "OFFLINE · SHOWING CACHE"
+            if (bag.value.isEmpty()) bagStatus.value = "OFFLINE · SYNC ONCE WITH A CONNECTION"
         } catch (e: Exception) {
             status.value = (e.message ?: "SYNC FAILED").uppercase().take(60)
         }

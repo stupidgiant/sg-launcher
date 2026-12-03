@@ -239,6 +239,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     val favTick by Spotify.favTick.collectAsState()
     val marked by Spotify.offline.collectAsState()
     val bag by Spotify.bag.collectAsState()
+    val bagStatus by Spotify.bagStatus.collectAsState()
     // offline = what you marked by hand + everything in the bag (that playlist is downloaded in Spotify)
     val bagIds = remember(bag) { bag.map { it.id }.toSet() }
     val offline = remember(marked, bagIds) { marked + bagIds }
@@ -319,9 +320,10 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
                 }
             }
 
-            if (bag.isNotEmpty()) {
+            // the wallet is always there once Spotify is set up; when empty it says why
+            if (configured && signedIn) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Bag(bag, now?.albumId, offline, onPlay = { play(it) }, onHold = { menu = it })
+                    Bag(bag, bagStatus, now?.albumId, offline, onPlay = { play(it) }, onHold = { menu = it })
                 }
             }
 
@@ -716,7 +718,7 @@ private fun MenuRow(label: String, color: Color, onTap: () -> Unit) {
  */
 @Composable
 private fun Bag(
-    albums: List<Album>, playingId: String?, offline: Set<String>,
+    albums: List<Album>, why: String, playingId: String?, offline: Set<String>,
     onPlay: (Album) -> Unit, onHold: (Album) -> Unit,
 ) {
     Column(
@@ -757,6 +759,12 @@ private fun Bag(
                     T("${albums.size} CDs · ROTATION", FMono, 10, C.Grey, 0.06f)
                 }
                 Box(Modifier.height(12.u()))
+                if (albums.isEmpty()) {
+                    T(
+                        why.ifEmpty { "EMPTY" }, FMono, 11, if (why == "SYNCING") C.Lime else C.Orange, 0.04f, lines = 3,
+                        modifier = Modifier.padding(horizontal = 16.u()),
+                    )
+                }
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = 16.u()),
                     horizontalArrangement = Arrangement.spacedBy(14.u()),
