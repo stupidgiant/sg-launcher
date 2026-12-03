@@ -48,11 +48,13 @@ object Pause {
     /** The one app you chose to open anyway. Cleared when you're back on the launcher. */
     @Volatile var passed: String? = null
 
-    /** Inside the pause hours from the Mode screen (21:00 to 10:00 to start: evenings and early mornings). */
+    /** Anytime outside the feed hour (21:00 to 22:00 to start, set on the Mode screen). */
     fun late(c: Context): Boolean {
         Modes.load(c)
-        return inWindow(LocalTime.now(), Modes.pauseStart.value, Modes.pauseEnd.value)
+        return !inWindow(LocalTime.now(), Modes.feedStart.value, Modes.feedEnd.value)
     }
+
+    fun night() = LocalTime.now().hour >= 22 || LocalTime.now().hour < 4
 
     fun morning() = LocalTime.now().hour in 4..11
 
@@ -93,6 +95,39 @@ private val PROMPTS = listOf(
 
 class Memory(val image: ImageBitmap?, val title: String, val sub: String)
 
+/** A prompt, where it came from, and the note to open (if any). */
+class Prompt(val text: String, val source: String, val file: java.io.File? = null)
+
+/** Prompts from your own vault: content ideas waiting, open content and scan tasks, and what you wrote a year ago. */
+private fun vaultPrompts(ctx: Context): List<Prompt> {
+    val root = try { Vault.root(ctx) } catch (_: Exception) { null } ?: return emptyList()
+    val out = ArrayList<Prompt>()
+    val today = LocalDate.now()
+    try {
+        Ideas.load(root).take(12).forEach { out.add(Prompt("${it.name}. It's still waiting as ${it.status.lowercase()}: push it one step today.", "CONTENT IDEA · 07 - CONTENT", it.file)) }
+    } catch (_: Exception) {}
+    try {
+        val (now, old) = Tasks.load(root, today)
+        (now + old).filter { !it.done && (it.block == Block.CONTENT || it.block == Block.SCAN) }.distinctBy { it.text }.take(12).forEach {
+            val what = Tasks.clean(it.text)
+            out.add(Prompt(if (it.block == Block.SCAN) "You planned to scan: $what. Make it the start of today's piece." else "From your list: $what.", if (it.block == Block.SCAN) "SCAN TASK · DAILY LOG" else "CONTENT TASK · DAILY LOG", it.file))
+        }
+    } catch (_: Exception) {}
+    try {
+        for (back in listOf(365L, 730L, 182L, 30L)) {
+            val d = today.minusDays(back)
+            val f = Vault.dailyFile(root, d)
+            if (!f.exists()) continue
+            val lines = f.readLines()
+            val body = if (lines.firstOrNull()?.trim() == "---") lines.drop(1).dropWhile { it.trim() != "---" }.drop(1) else lines
+            val line = body.map { it.trim().removePrefix("- [ ] ").removePrefix("- [x] ").removePrefix("- ").trim() }
+                .firstOrNull { it.length in 12..140 && !it.startsWith("#") && !it.startsWith("!") && !it.startsWith("|") && !it.startsWith("```") }
+            if (line != null) out.add(Prompt("“$line” Make something from it today.", (if (back >= 365) "${back / 365} YEAR${if (back >= 730) "S" else ""} AGO" else "$back DAYS AGO") + " · YOUR DAILY NOTE", f))
+        }
+    } catch (_: Exception) {}
+    return out
+}
+
 /** One of your own Everydays from this day in an earlier year; else any old one; else the painting of the day. */
 private fun onThisDay(ctx: Context): Memory? {
     if (!photosGranted(ctx)) return null
@@ -132,7 +167,12 @@ fun PauseScreen(go: (Screen) -> Unit) {
         }
     }
     val used = remember { app?.let { Doom.minutes(ctx, it) } ?: 0 }
-    val prompt = remember { PROMPTS[Math.floorMod(LocalDate.now().toEpochDay().toInt() * 7 + LocalTime.now().minute / 10, PROMPTS.size)] }
+    val seed = remember { LocalDate.now().toEpochDay().toInt() * 7 + LocalTime.now().hour * 3 + LocalTime.now().minute / 20 }
+    val fallback = remember { Prompt(PROMPTS[Math.floorMod(seed, PROMPTS.size)], "PROMPT") }
+    val fromVault by produceState<List<Prompt>>(emptyList()) { value = withContext(Dispatchers.IO) { vaultPrompts(ctx) } }
+    val p = if (fromVault.isEmpty()) fallback else fromVault[Math.floorMod(seed, fromVault.size)]
+    val prompt = p.text
+    val night = Pause.night()
     val clock = remember { "%02d:%02d".format(LocalTime.now().hour, LocalTime.now().minute) }
     var wait by remember { mutableIntStateOf(5) }
     LaunchedEffect(pkg) { wait = 5; while (wait > 0) { delay(1000); wait-- } }
@@ -153,6 +193,7 @@ fun PauseScreen(go: (Screen) -> Unit) {
         Tile(6, 474, 186, 96, C.Ink, border = 2, borderColor = C.Dim) {
             Abs(l = 10, t = 6) { Txt("IT'S", FMono, 8, C.Grey, 0.12f) }
             Abs(l = 8, t = 16) { Txt(clock, FAnton, 50, C.Paper, 0f, 1.1f) }
+            Abs(r = 10, t = 6) { Txt("FEED ${"%02d:%02d".format(Modes.feedStart.value.hour, Modes.feedStart.value.minute)}", FMono, 8, C.Lime, 0.12f) }
         }
         Tile(196, 474, 188, 96, C.Ink, border = 2, borderColor = C.Dim) {
             Abs(l = 10, t = 6) { Txt("$name TODAY", FMono, 8, C.Grey, 0.12f) }
@@ -160,26 +201,35 @@ fun PauseScreen(go: (Screen) -> Unit) {
         }
 
         // a prompt instead of a feed
-        Tile(6, 574, 378, 120, C.Lime) {
-            Abs(l = 10, t = 8) { Txt(if (Pause.morning()) "BEFORE THE FEED · TODAY'S PROMPT · 今日" else "TONIGHT'S PROMPT · 今夜", FMono, 8, C.Ink, 0.12f) }
-            Abs(l = 10, t = 26) { Box(Modifier.width(356.u())) { Txt(prompt, FArchivo, 20, C.Ink, 0.01f, 1.15f) } }
+        Tile(6, 574, 378, 120, C.Lime, onClick = {
+            val f = p.file ?: return@Tile
+            Thread {
+                val root = try { Vault.root(ctx) } catch (_: Exception) { null } ?: return@Thread
+                val rel = f.absolutePath.removePrefix(root.absolutePath + "/").removeSuffix(".md")
+                try {
+                    ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("obsidian://open?vault=" + android.net.Uri.encode(root.name) + "&file=" + android.net.Uri.encode(rel))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) {}
+            }.start()
+        }) {
+            Abs(l = 10, t = 8) { Txt((if (night) "TONIGHT · " else "TODAY · ") + p.source + if (p.file != null) " · TAP TO OPEN" else "", FMono, 8, C.Ink, 0.1f) }
+            Abs(l = 10, t = 26) { Box(Modifier.width(356.u())) { Txt(if (prompt.length > 120) prompt.take(118) + "…" else prompt, FArchivo, 20, C.Ink, 0.01f, 1.15f) } }
         }
 
         // what to do
         Tile(6, 698, 124, 62, C.Paper, onClick = {
             Thread {
-                try { Vault.root(ctx)?.let { Tasks.add(it, if (Pause.morning()) LocalDate.now() else LocalDate.now().plusDays(1), "$prompt #content") } } catch (_: Exception) {}
+                try { Vault.root(ctx)?.let { Tasks.add(it, if (night) LocalDate.now().plusDays(1) else LocalDate.now(), "$prompt #content") } } catch (_: Exception) {}
             }.start()
-            Toast.makeText(ctx, if (Pause.morning()) "Saved to today's note" else "Saved to tomorrow's note", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, if (night) "Saved to tomorrow's note" else "Saved to today's note", Toast.LENGTH_SHORT).show()
         }) {
             Abs(l = 8, t = 4) { Txt("SAVE", FAnton, 30, C.Ink, 0f, 1.1f) }
-            Abs(l = 8, b = 4) { Txt(if (Pause.morning()) "TO TODAY" else "TO TOMORROW", FMono, 7, C.Ink, 0.1f) }
+            Abs(l = 8, b = 4) { Txt(if (night) "TO TOMORROW" else "TO TODAY", FMono, 7, C.Ink, 0.1f) }
         }
         Tile(134, 698, 124, 62, C.Orange, onClick = { go(Screen.Inspire) }) {
             Abs(l = 8, t = 4) { Txt("INSPIRE", FAnton, 30, C.Ink, 0f, 1.1f) }
             Abs(l = 8, b = 4) { Txt("THE GOOD FEED", FMono, 7, C.Ink, 0.1f) }
         }
-        val am = Pause.morning()
+        val am = !night
         Tile(262, 698, 122, 62, C.Purple, onClick = { Pause.pkg.value = null; if (am) go(Screen.Today) else LockService.lock(ctx) }) {
             Abs(l = 8, t = 4) { Txt(if (am) "MY DAY" else "SLEEP", FAnton, 30, C.Paper, 0f, 1.1f) }
             Abs(l = 8, b = 4) { Txt(if (am) "TODAY'S TASKS" else "LOCK THE PHONE", FMono, 7, C.Paper, 0.1f) }
