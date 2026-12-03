@@ -192,13 +192,13 @@ fun Root(requestPhotos: () -> Unit) {
         NightMode.SYSTEM -> system
         NightMode.TIME -> {
             val t = now.toLocalTime()
-            val s = Config.NIGHT_START
-            val e = Config.NIGHT_END
+            val s = Modes.nightStart.value
+            val e = Modes.nightEnd.value
             if (s.isAfter(e)) !t.isBefore(s) || t.isBefore(e) else !t.isBefore(s) && t.isBefore(e)
         }
     }
-    val sleepAuto = inWindow(now.toLocalTime(), Config.SLEEP_START, Config.SLEEP_END)
-    val sleep = when (Ui.nightOverride.intValue) { 3 -> true; 0 -> sleepAuto; else -> false }
+    Modes.load(ctx)
+    val sleep = Modes.sleepNow(now.toLocalTime())
     val night = sleep || when (Ui.nightOverride.intValue) { 1 -> true; 2 -> false; else -> auto }
 
     // sleep: our own window goes very dim (no permission needed, the rest of the phone is untouched)
@@ -272,6 +272,7 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.Albums -> AlbumsScreen { screen = it }
                         Screen.WidgetPick -> WidgetPickScreen { screen = it }
                         Screen.SlotPick -> SlotPickScreen { screen = it }
+                        Screen.Mode -> ModeScreen { screen = it }
                         else -> Unit
                     }
                 }

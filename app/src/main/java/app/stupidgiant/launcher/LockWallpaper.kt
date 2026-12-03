@@ -177,8 +177,8 @@ class LockWallpaper : WallpaperService() {
             s = minOf(w / 390f, h / 844f)
             // centre the 390 x 844 layout; then drift a few px per minute against burn-in
             val now = LocalDateTime.now()
-            val o = Ui.nightOverride.intValue
-            val sleep = o == 3 || (o == 0 && inWindow(now.toLocalTime(), Config.SLEEP_START, Config.SLEEP_END))
+            Modes.load(this@LockWallpaper)
+            val sleep = Modes.sleepNow(now.toLocalTime())
             fx = if (sleep) sleepFilter else null
             val m = now.minute
             ox = (w - 390f * s) / 2f + ((m % 7) - 3) * s

@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Widgets, WidgetPick, SlotPick, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Widgets, WidgetPick, SlotPick, Mode, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -189,8 +189,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
         // Battery
         // tap to cycle night mode: AUTO / NIGHT / DAY
         // AUTO -> NIGHT -> SLEEP -> DAY -> AUTO
-        val modeLabel = when (Ui.nightOverride.intValue) { 1 -> "NIGHT"; 2 -> "DAY"; 3 -> "SLEEP"; else -> "AUTO" }
-        Tile(196, 666, 188, 100, C.Magenta, onClick = { Ui.nightOverride.intValue = when (Ui.nightOverride.intValue) { 0 -> 1; 1 -> 3; 3 -> 2; else -> 0 } }) {
+        val modeLabel = Modes.label()
+        Tile(196, 666, 188, 100, C.Magenta, onClick = { Modes.next(ctx) }, onLongClick = { go(Screen.Mode) }) {
             Abs(l = 10, t = 8) { Txt("BATTERY", FMono, 9, C.Ink, 0.12f) }
             Abs(l = 8, t = 14) { Txt("$battery", FAnton, 64, C.Ink, 0f, 1.1f) }
             Abs(r = 8, t = 8) { Txt("$modeLabel · 電池", FPixel, 12, C.Ink) }
