@@ -98,3 +98,12 @@ the launcher finds the folder by name, so it needs **All files access**.
   A content task that links a note (`[[Name]]`) has a POSTED button too: it ticks the task and marks the note.
 - Habits write the daily note's frontmatter (WaterIntake, brushAM/PM, skinAM/PM). Tap water +1, hold −1.
 - 09:00 every day: a notification with how many tasks wait (Gadgetbridge sends it to the band). Time in `Config.BUZZ_AT`.
+
+## REF capture
+
+On Today, **PHOTO** opens the camera and **NOTE** is words only. From any app, Share → **SG REF** saves text, links or images.
+Photos and shares are saved straight away; typing a line or #tags afterwards is optional.
+
+- Each capture is its own note in `REF/YYYY/MM/` in the vault, linked from today's daily note.
+- The vault gets a 2048 px copy of each image. Camera originals stay in `Pictures/REF`.
+- Camera and note captures store the phone's location (asks once). Shared photos only use what the file itself says.
