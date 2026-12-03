@@ -57,6 +57,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -235,6 +238,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     val now by Spotify.now.collectAsState()
     val favTick by Spotify.favTick.collectAsState()
     val offline by Spotify.offline.collectAsState()
+    val bag by Spotify.bag.collectAsState()
     var configured by remember { mutableStateOf(Spotify.configured(app)) }
     var filter by remember { mutableStateOf<String?>(null) }
     var shelf by remember { mutableStateOf<String?>(null) }
@@ -297,10 +301,10 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
                     Connect(
                         needsSetup = !configured || editing,
                         canCancel = editing && configured,
-                        onSaved = { id, pl ->
+                        onSaved = { id, pl, bg ->
                             // a new Client ID means the old login belongs to another app: sign in again
                             if (id.trim() != Spotify.clientId(app)) Spotify.signOut(app)
-                            Spotify.saveSetup(app, id, pl)
+                            Spotify.saveSetup(app, id, pl, bg)
                             configured = Spotify.configured(app)
                             editing = false
                             if (Spotify.signedIn.value) scope.launch { Spotify.sync(app) }
@@ -309,6 +313,12 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
                         onCancel = { editing = false },
                         onConnect = { Spotify.login(ctx) },
                     )
+                }
+            }
+
+            if (bag.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Bag(bag, now?.albumId, offline, onPlay = { play(it) }, onHold = { menu = it })
                 }
             }
 
@@ -577,11 +587,12 @@ private fun NowBar(now: NowPlaying?, modifier: Modifier, onToggle: () -> Unit, o
 @Composable
 private fun Connect(
     needsSetup: Boolean, canCancel: Boolean,
-    onSaved: (String, String) -> Unit, onEdit: () -> Unit, onCancel: () -> Unit, onConnect: () -> Unit,
+    onSaved: (String, String, String) -> Unit, onEdit: () -> Unit, onCancel: () -> Unit, onConnect: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var id by remember { mutableStateOf(Spotify.clientId(ctx)) }
     var pl by remember { mutableStateOf(Spotify.playlist(ctx)) }
+    var bg by remember { mutableStateOf(Spotify.bagPlaylist(ctx)) }
     Column(Modifier.fillMaxWidth().background(C.Panel).padding(14.u())) {
         if (needsSetup) {
             T("SPOTIFY SETUP", FAnton, 30, C.Lime)
@@ -591,10 +602,12 @@ private fun Connect(
             Field("CLIENT ID", id) { id = it }
             Box(Modifier.height(10.u()))
             Field("PLAYLIST LINK", pl) { pl = it }
+            Box(Modifier.height(10.u()))
+            Field("IN THE BAG PLAYLIST (OPTIONAL)", bg) { bg = it }
             Box(Modifier.height(12.u()))
             Box(
                 Modifier.fillMaxWidth().height(48.u()).background(C.Lime)
-                    .pointerInput(id, pl) { detectTapGestures(onTap = { onSaved(id, pl) }) },
+                    .pointerInput(id, pl, bg) { detectTapGestures(onTap = { onSaved(id, pl, bg) }) },
                 contentAlignment = Alignment.Center,
             ) { T("SAVE", FArchivo, 18, C.Ink, 0.04f) }
             if (canCancel) {
@@ -685,5 +698,73 @@ private fun MenuRow(label: String, color: Color, onTap: () -> Unit) {
             Modifier.fillMaxWidth().height(52.u()).pointerInput(label) { detectTapGestures(onTap = { onTap() }) },
             contentAlignment = Alignment.CenterStart,
         ) { T(label, FMono, 13, color, 0.04f) }
+    }
+}
+
+/**
+ * IN THE BAG: the rotation playlist as a zip-up CD wallet on top of the wall: nylon body,
+ * stitched edge, a zipper along the top, the discs riding in a row.
+ */
+@Composable
+private fun Bag(
+    albums: List<Album>, playingId: String?, offline: Set<String>,
+    onPlay: (Album) -> Unit, onHold: (Album) -> Unit,
+) {
+    Column(
+        Modifier.fillMaxWidth()
+            .background(Color(0xFF17171A), RoundedCornerShape(18.u())),
+    ) {
+        // zipper: teeth along the top edge, pull tab on the right
+        Canvas(Modifier.fillMaxWidth().height(14.u())) {
+            val tooth = 3.dp.toPx()
+            val y = size.height * 0.5f
+            drawRect(Color(0xFF0B0B0C), Offset(18.dp.toPx(), y - 3.dp.toPx()), Size(size.width - 36.dp.toPx(), 6.dp.toPx()))
+            var x = 20.dp.toPx()
+            var up = true
+            while (x < size.width - 20.dp.toPx()) {
+                drawRect(
+                    Color(0xFF8C8C92),
+                    Offset(x, if (up) y - 3.dp.toPx() else y),
+                    Size(tooth * 0.7f, 3.dp.toPx()),
+                )
+                x += tooth
+                up = !up
+            }
+            val pull = size.width - 46.dp.toPx()
+            drawRoundRect(C.Lime, Offset(pull, y - 5.dp.toPx()), Size(22.dp.toPx(), 10.dp.toPx()), CornerRadius(3.dp.toPx()))
+        }
+        Box {
+            // stitched edge
+            Canvas(Modifier.matchParentSize().padding(6.u())) {
+                drawRoundRect(
+                    Color(0x66C6FF3D),
+                    cornerRadius = CornerRadius(12.dp.toPx()),
+                    style = Stroke(1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx()))),
+                )
+            }
+            Column(Modifier.padding(top = 10.u(), bottom = 16.u())) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.u()), verticalAlignment = Alignment.Bottom) {
+                    T("IN THE BAG", FAnton, 30, C.Lime, lh = 1f, modifier = Modifier.weight(1f))
+                    T("${albums.size} CDs · ROTATION", FMono, 10, C.Grey, 0.06f)
+                }
+                Box(Modifier.height(12.u()))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.u()),
+                    horizontalArrangement = Arrangement.spacedBy(14.u()),
+                ) {
+                    items(albums, key = { "b" + it.id }) { a ->
+                        Column(
+                            Modifier.width(118.u())
+                                .pointerInput(a.id) { detectTapGestures(onTap = { onPlay(a) }, onLongPress = { onHold(a) }) },
+                        ) {
+                            CdCase(a, Modifier.fillMaxWidth(), selected = a.id == playingId, titleSize = 15, offline = a.id in offline)
+                            Box(Modifier.height(8.u()))
+                            T(a.name, FArchivo, 11, C.Paper, lines = 2)
+                            T(a.artist, FMono, 9, C.Grey)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

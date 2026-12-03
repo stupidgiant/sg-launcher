@@ -119,6 +119,8 @@ object Config {
     const val SPOTIFY_CLIENT_ID = ""
     /** The playlist holding all your albums: a share link, a spotify:playlist: URI or the bare ID. */
     const val ALBUMS_PLAYLIST = ""
+    /** IN THE BAG: the few albums in rotation right now, shown as a CD wallet on top of the wall. */
+    const val BAG_PLAYLIST = "https://open.spotify.com/playlist/1qhEbm32yrOFBJi2QC0Rve"
 
     /** Daily limits in minutes, by package name. Over the limit turns the row red in Index. */
     val LIMITS_MIN: Map<String, Int> = mapOf(

@@ -50,6 +50,7 @@ Hold the tile to open Spotify itself.
 - **Artist stacks**: any artist with two or more albums gets a stack, one CD case per album, with the favourite in front. Tap it to play the favourite; swipe or hold it to fan out all their albums.
 - **Hold any CD** for a menu: play, open in Spotify, make favourite, mark offline. Until you pick one, the favourite is the artist's first album in the playlist.
 - **Offline**: Spotify's API can't see what's downloaded on the phone, so you mark albums yourself (hold → MARK OFFLINE). They get the NO SIGNAL REQUIRED sticker and show under the ⬇ OFFLINE chip.
+- **In the bag**: a second, small playlist (the few albums in rotation right now) sits on top as a zip-up CD wallet. It defaults to your rotation playlist; change or clear it in setup (hold `SG—CD · ↻`).
 - **All albums**: every album A–Z; the chips filter to one artist, in release order. Tap = play.
 - **Bottom bar**: what's playing on your account, with play/pause. Tap it to open Spotify.
 - Tap `SG—CD · ↻` in the header to sync again. Covers are saved on the phone, so the wall works offline (playing still needs Spotify to reach the internet, or the album downloaded in Spotify).
