@@ -17,12 +17,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
@@ -98,24 +98,20 @@ private fun CalPage(modifier: Modifier) {
     val now by rememberNow()
     val day = now.toLocalDate()
     val all = load(emptyList<Trip>()) { _, root, _ -> root?.let { trips(it) } ?: emptyList() }
+    var picked by remember { mutableStateOf<LocalDate?>(null) }
+    var shift by remember { mutableIntStateOf(0) }
+    val work = load(emptyMap<LocalDate, Work>()) { _, root, _ -> root?.let { workStats(it) } ?: emptyMap() }
+    val renders = load(emptyMap<LocalDate, Long>()) { c, _, _ -> renderDays(c) }
     Page(modifier, "CAL") {
         item {
-            val month = YearMonth.from(day)
-            val blank = month.atDay(1).dayOfWeek.value - 1
-            val marked = all.filter { YearMonth.from(it.date) == month }.map { it.date.dayOfMonth }.toSet()
-            Card("CALENDAR", C.Paper, month.month.name) {
-                (List(blank) { 0 } + (1..month.lengthOfMonth())).chunked(7).forEach { week ->
-                    Row(Modifier.fillMaxWidth()) {
-                        (week + List(7 - week.size) { 0 }).forEach { n ->
-                            val bg = when { n == day.dayOfMonth -> C.Ink; n in marked -> B.Travel; else -> Color.Transparent }
-                            Box(Modifier.weight(1f).height(26.u()).background(bg), contentAlignment = Alignment.Center) {
-                                if (n > 0) Txt("$n", FMono, 11, if (n == day.dayOfMonth) C.Paper else C.Ink)
-                            }
-                        }
-                    }
-                }
-            }
+            ZCalendar(
+                day, YearMonth.from(day).plusMonths(shift.toLong()), picked ?: day,
+                work, renders, all.map { it.date }.toSet(),
+                onShift = { shift = if (it == 0) 0 else shift + it },
+                onPick = { picked = it },
+            )
         }
+        item { DayPeek(picked ?: day, day, work[picked ?: day], renders[picked ?: day]) }
         val next = all.filter { !it.date.isBefore(day) }.take(4)
         if (next.isEmpty()) item {
             Card("TRAVEL", B.Travel, "NOTHING SAVED") { Para("Add a note in the vault folder \"$TRAVEL\" with date: YYYY-MM-DD at the top. from, to, flight, seat, ref and bags show here too. Gmail is not connected yet.") }
