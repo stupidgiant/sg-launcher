@@ -86,6 +86,8 @@ object Config {
     val MAIL = AppRef("Gmail", "com.google.android.gm", listOf("Email", "Outlook", "Proton Mail", "Mail"))
     /** The reader. Install it from the page (browser menu > Add to Home screen) and the tile opens the app. */
     val STILLWORD = AppRef("Stillword", null, listOf("Fast Reader"))
+    /** What "NOW MAKE" opens after the inspiration feeds. Hold it to pick another. */
+    val MAKE = AppRef("Nomad Sculpt", "com.stephaneginier.nomad", listOf("Nomad", "Procreate", "Infinite Painter", "Sketchbook", "ibis Paint"))
     const val STILLWORD_URL = "https://stupidgiant.github.io/fast-reader-2000/"
     val CHATGPT = AppRef("ChatGPT", "com.openai.chatgpt")
     val OBSIDIAN = AppRef("Obsidian", "md.obsidian")

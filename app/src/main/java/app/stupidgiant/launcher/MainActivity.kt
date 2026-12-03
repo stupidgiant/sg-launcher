@@ -282,6 +282,7 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.SlotPick -> SlotPickScreen { screen = it }
                         Screen.Mode -> ModeScreen { screen = it }
                         Screen.Doom -> DoomScreen { screen = it }
+                        Screen.Inspire -> InspireScreen { screen = it }
                         else -> Unit
                     }
                 }

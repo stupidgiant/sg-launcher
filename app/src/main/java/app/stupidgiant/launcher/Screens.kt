@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Widgets, WidgetPick, SlotPick, Mode, Doom, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -325,11 +325,14 @@ fun Home2Screen(go: (Screen) -> Unit) {
         }
 
         // Gremlin: hold and drag left for Claude, right for ChatGPT
-        Gremlin(6, 528, 262, 232)
+        // swipe-up thinking: doom up top (small, grey), inspiration below (big, loud)
+        DoomStrip(6, 528, 262, 72, go)
+        InspireTile(6, 604, 262, 156, go)
+        Gremlin(272, 528, 112, 232)
 
         // All apps
         // Doomscroll: black and white, bars fill toward today's limits (all apps: swipe up)
-        DoomTile(272, 528, 112, 232, go)
+
 
         Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
             Abs(l = 14, t = 14) { Txt("▶  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }

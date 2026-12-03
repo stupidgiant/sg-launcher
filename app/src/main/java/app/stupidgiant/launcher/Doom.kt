@@ -44,7 +44,7 @@ import javax.crypto.spec.SecretKeySpec
 
 /** One doomscroll app. [defLimit] in minutes a day; -1 = no limit (art only). */
 /** [web] is the site to open; [hosts] are the addresses that count as this app in a browser. */
-class DoomApp(val key: String, val ref: AppRef, val name: String, val kanji: String, val defLimit: Int, val web: String, val hosts: List<String>)
+class DoomApp(val key: String, val ref: AppRef, val name: String, val kanji: String, val defLimit: Int, val web: String, val hosts: List<String>, val inspire: Boolean = false)
 
 /**
  * The doomscroll apps, their daily limits, and the emergency unlock.
@@ -56,9 +56,9 @@ object Doom {
     val apps = listOf(
         DoomApp("ig", AppRef("Instagram", "com.instagram.android"), "INSTAGRAM", "写真", 30, "https://www.instagram.com/", listOf("instagram.com")),
         DoomApp("rd", AppRef("Reddit", "com.reddit.frontpage"), "REDDIT", "掲示板", 45, "https://www.reddit.com/", listOf("reddit.com", "redd.it")),
-        DoomApp("pin", AppRef("Pinterest", "com.pinterest"), "PINTEREST", "収集", 45, "https://www.pinterest.com/", listOf("pinterest.", "pin.it")),
-        DoomApp("as", AppRef("ArtStation", "com.artstation.mobile", listOf("Art Station")), "ARTSTATION", "画廊", 60, "https://www.artstation.com/", listOf("artstation.com")),
-        DoomApp("gac", AppRef("Arts & Culture", "com.google.android.apps.cultural", listOf("Arts and Culture")), "ARTS & CULTURE", "名画", -1, "https://artsandculture.google.com/", listOf("artsandculture.google.com")),
+        DoomApp("pin", AppRef("Pinterest", "com.pinterest"), "PINTEREST", "収集", 45, "https://www.pinterest.com/", listOf("pinterest.", "pin.it"), inspire = true),
+        DoomApp("as", AppRef("ArtStation", "com.artstation.mobile", listOf("Art Station")), "ARTSTATION", "画廊", 60, "https://www.artstation.com/", listOf("artstation.com"), inspire = true),
+        DoomApp("gac", AppRef("Arts & Culture", "com.google.android.apps.cultural", listOf("Arts and Culture")), "ARTS & CULTURE", "名画", -1, "https://artsandculture.google.com/", listOf("artsandculture.google.com"), inspire = true),
     )
     private val STEPS = listOf(15, 30, 45, 60, 90)
 
@@ -160,7 +160,7 @@ object Doom {
 private fun pretty(key: String) = key.chunked(4).joinToString("-")
 
 @Composable
-private fun rememberDoomUsage(): Map<String, Int> {
+internal fun rememberDoomUsage(): Map<String, Int> {
     val ctx = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val t = Doom.tick.intValue
@@ -228,7 +228,7 @@ fun DoomScreen(go: (Screen) -> Unit) {
             }
         }
 
-        Doom.apps.forEachIndexed { i, a ->
+        Doom.apps.filter { !it.inspire }.forEachIndexed { i, a ->
             val y = 144 + i * 116
             val pk = Doom.pkg(ctx, a)
             val lim = Doom.limit(ctx, a)
@@ -266,6 +266,12 @@ fun DoomScreen(go: (Screen) -> Unit) {
             }
         }
 
+        Tile(6, 380, 378, 140, C.Lime, onClick = { go(Screen.Inspire) }) {
+            Abs(l = 10, t = 0) { Txt("OR INSPIRE ▶", FAnton, 60, C.Ink, 0f, 1.1f) }
+            Abs(l = 12, b = 26) { Txt("PINTEREST · ARTSTATION · ARTS & CULTURE", FMono, 8, C.Ink, 0.1f) }
+            Abs(l = 12, b = 10) { Txt("PAINTING OF THE DAY · THEN GO MAKE SOMETHING", FMono, 8, C.Ink, 0.1f) }
+        }
+
         Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home2) }) {
             Abs(l = 14, t = 14) { Txt("◀  BACK", FArchivo, 20, C.Ink, 0.04f) }
             Abs(r = 14, t = 20) { Txt("LIMITS ARE FOR ME, BY ME", FMono, 8, C.Ink, 0.1f) }
@@ -276,7 +282,7 @@ fun DoomScreen(go: (Screen) -> Unit) {
 }
 
 @Composable
-private fun UnlockPanel(a: DoomApp, close: () -> Unit) {
+internal fun UnlockPanel(a: DoomApp, close: () -> Unit) {
     val ctx = LocalContext.current
     val ch = remember(a) { Doom.challenge() }
     var code by remember { mutableStateOf("") }
