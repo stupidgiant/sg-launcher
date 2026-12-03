@@ -280,7 +280,7 @@ fun Root(requestPhotos: () -> Unit) {
                             val progress = { 1f - kotlin.math.abs((pager.currentPage - p) + pager.currentPageOffsetFraction).coerceIn(0f, 1f) }
                             CompositionLocalProvider(LocalPage provides progress) {
                                 when (p) {
-                                    0 -> Box(Modifier.fillMaxSize()) { TodayScreen { screen = it } }
+                                    0 -> Box(Modifier.fillMaxSize()) { HubScreen { screen = it } }
                                     1 -> Box(gestures) { HomeScreen { screen = it } }
                                     else -> Box(gestures) { Home2Screen { screen = it } }
                                 }
