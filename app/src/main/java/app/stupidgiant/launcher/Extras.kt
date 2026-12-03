@@ -263,3 +263,46 @@ object FocusAlarm {
 
     fun cancel(c: Context) { c.getSystemService(AlarmManager::class.java).cancel(pi(c)) }
 }
+
+// ---------------------------------------------------------------------------------------------
+// Crash log: the last crash's cause, kept so it can be copied and sent
+// ---------------------------------------------------------------------------------------------
+object CrashLog {
+    private fun file(c: Context) = java.io.File(c.filesDir, "last_crash.txt")
+
+    fun install(c: Context) {
+        val app = c.applicationContext
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        if (prev is Saver) return
+        Thread.setDefaultUncaughtExceptionHandler(Saver(app, prev))
+    }
+
+    private class Saver(val app: Context, val prev: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
+        override fun uncaughtException(t: Thread, e: Throwable) {
+            try {
+                val sw = java.io.StringWriter()
+                e.printStackTrace(java.io.PrintWriter(sw))
+                file(app).writeText(java.time.LocalDateTime.now().toString() + "\n" + sw.toString().take(6000))
+                app.getSharedPreferences("crash", Context.MODE_PRIVATE).edit().putBoolean("unseen", true).commit()
+            } catch (_: Exception) {}
+            prev?.uncaughtException(t, e)
+        }
+    }
+
+    fun read(c: Context): String? = file(c).takeIf { it.exists() }?.readText()
+
+    /** True once after a crash (for the toast on the next start). */
+    fun fresh(c: Context): Boolean {
+        val p = c.getSharedPreferences("crash", Context.MODE_PRIVATE)
+        val u = p.getBoolean("unseen", false)
+        if (u) p.edit().putBoolean("unseen", false).apply()
+        return u
+    }
+
+    fun copy(c: Context) {
+        val t = read(c) ?: return
+        val cm = c.getSystemService(android.content.ClipboardManager::class.java)
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("SG crash", t))
+        Toast.makeText(c, "Crash details copied. Paste them to Claude.", Toast.LENGTH_SHORT).show()
+    }
+}

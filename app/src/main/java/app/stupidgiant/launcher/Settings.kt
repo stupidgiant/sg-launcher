@@ -99,6 +99,7 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/stupidgiant/sg-launcher/releases/latest")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
             Row("SG LAUNCHER ${version(ctx)}", "APP INFO · STORAGE · PERMISSIONS", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
+            Row("LAST CRASH", CrashLog.read(ctx)?.lineSequence()?.drop(1)?.firstOrNull()?.take(40)?.uppercase() ?: "NONE · NICE", null) { CrashLog.copy(ctx) },
         )),
     )
     val missing = sections.first().rows.count { it.on == false }

@@ -189,10 +189,12 @@ fun BoxScope.Abs(l: Int? = null, t: Int? = null, r: Int? = null, b: Int? = null,
         b != null -> Alignment.BottomStart
         else -> Alignment.TopStart
     }
+    // padding can't be negative (Compose throws), so a negative nudge becomes an offset instead
+    val L = l ?: 0; val T = t ?: 0; val R = r ?: 0; val B = b ?: 0
     Box(
-        Modifier.align(align).padding(
-            start = (l ?: 0).u(), top = (t ?: 0).u(), end = (r ?: 0).u(), bottom = (b ?: 0).u(),
-        ),
+        Modifier.align(align)
+            .padding(start = maxOf(L, 0).u(), top = maxOf(T, 0).u(), end = maxOf(R, 0).u(), bottom = maxOf(B, 0).u())
+            .offset(x = (minOf(L, 0) - minOf(R, 0)).u(), y = (minOf(T, 0) - minOf(B, 0)).u()),
     ) { content() }
 }
 

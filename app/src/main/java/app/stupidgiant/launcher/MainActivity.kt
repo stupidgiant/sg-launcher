@@ -82,6 +82,8 @@ class MainActivity : ComponentActivity() {
         }
         Widgets.onPick = { pickWidget(it) }
         Ui.root = java.lang.ref.WeakReference(window.decorView)
+        CrashLog.install(this)
+        CrashLog.read(this)?.let { if (CrashLog.fresh(this)) android.widget.Toast.makeText(this, "SG crashed last time. Details in Settings > About.", android.widget.Toast.LENGTH_LONG).show() }
         Apps.warm(this)
         FileIndex.refresh()
     }

@@ -209,7 +209,7 @@ fun InspireScreen(go: (Screen) -> Unit) {
 
         // input -> output
         Tile(6, 632, 378, 128, C.Orange, onClick = { openOrStore(ctx, Config.MAKE) }, onLongClick = { Ui.slotTarget.value = Config.MAKE; go(Screen.SlotPick) }) {
-            Abs(l = 8, t = -2) { Txt("NOW MAKE", FAnton, 76, C.Ink, -0.01f, 1.05f) }
+            Abs(l = 8, t = 0) { Txt("NOW MAKE", FAnton, 76, C.Ink, -0.01f, 1.05f) }
             Abs(r = 10, t = 8) { Txt("創作", FPixel, 14, C.Ink) }
             Abs(l = 12, b = 26) { Txt("EVERYDAY $day · $input MIN OF INPUT TODAY", FMono, 9, C.Ink, 0.1f) }
             Abs(l = 12, b = 10) { Txt("TAP = ${Config.MAKE.label.uppercase()} · HOLD = PICK THE APP", FMono, 8, C.Ink, 0.1f) }
