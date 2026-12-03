@@ -11,7 +11,7 @@ A launcher for the Galaxy S23+ built from the Marathon-style mosaic mockup: loud
 
 1. Push to GitHub. The `build-apk` workflow builds a debug APK and attaches it to the `latest` release.
 2. On the phone, download `app-debug.apk` from the release and install it (allow "install unknown apps" for your browser).
-3. Open the app once, long-press the clock tile, and go through Setup: Home app, Usage access, Notification access, Do Not Disturb, Photos.
+3. Open the app once, hold the battery tile, tap SETUP, and go through it: Home app, Usage access, Notification access, Do Not Disturb, Photos.
 4. Settings → Apps → Choose default apps → Home app → SG.
 
 ## Night mode (AMOLED)

@@ -95,14 +95,18 @@ fun ModeScreen(go: (Screen) -> Unit) {
         TimeRow(466, "SLEEP", "眠", C.Orange, hm(Modes.sleepStart.value), hm(Modes.sleepEnd.value),
             { pick("sleep_start", Modes.sleepStart) }, { pick("sleep_end", Modes.sleepEnd) })
 
-        Tile(6, 560, 378, 200, C.Ink, border = 2, borderColor = C.Dim) {
+        Tile(6, 560, 378, 136, C.Ink, border = 2, borderColor = C.Dim) {
             Abs(l = 12, t = 12) { Txt("HOW IT WORKS", FArchivo, 18, C.Paper, 0.04f) }
             Abs(l = 12, t = 44) { Txt("AUTO: NIGHT HOURS = BLACK, SLEEP HOURS = WARM", FMono, 8, C.Grey, 0.08f) }
             Abs(l = 12, t = 62) { Txt("SLEEP WINS WHEN THE TWO OVERLAP", FMono, 8, C.Grey, 0.08f) }
             Abs(l = 12, t = 80) { Txt("TAP AN HOUR TO CHANGE IT", FMono, 8, C.Grey, 0.08f) }
             Abs(l = 12, t = 98) { Txt("ON HOME: TAP BATTERY = NEXT MODE", FMono, 8, C.Grey, 0.08f) }
             Abs(l = 12, t = 116) { Txt("          HOLD BATTERY = THIS SCREEN", FMono, 8, C.Grey, 0.08f) }
-            Abs(l = 12, b = 10) { Txt("THE LOCK SCREEN FOLLOWS TOO", FMono, 8, C.Lime, 0.1f) }
+        }
+        Tile(6, 700, 378, 60, C.Orange, onClick = { go(Screen.Setup) }) {
+            Abs(l = 12, t = 4) { Txt("SETUP", FAnton, 36, C.Ink, 0f, 1.1f) }
+            Abs(r = 12, t = 12) { Txt("PERMISSIONS · LOCK SCREEN ▶", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 12, b = 10) { Txt("[ 設定 ]", FPixel, 11, C.Ink) }
         }
 
         Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {

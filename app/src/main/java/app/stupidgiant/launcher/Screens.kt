@@ -80,15 +80,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
     val focusLeftMin = if (focusEnd > System.currentTimeMillis()) ((focusEnd - System.currentTimeMillis()) / 60000L).toInt() else -1
 
     Box(Modifier.fillMaxSize()) {
-        // clock (long-press opens setup)
-        Tile(6, 40, 378, 150, C.Lime, onLongClick = { go(Screen.Setup) }, onDoubleClick = { LockService.lock(ctx) }) {
-            Abs(l = 8, t = 0) { ClockFace(time) }
-            Abs(r = 8, t = 6) { Txt("[ ホーム ]", FPixel, 15, C.Ink) }
-            Abs(r = 30, t = 30) { VTxt("SYS.UI/02 · GRID 6×N", FMono, 7, C.Ink, 0.12f) }
-            Abs(r = 19, t = 30) { VTxt("S23+ · 1080×2340", FMono, 7, C.Ink, 0.12f) }
-            Abs(r = 6, t = 30) { Stripes(8, 110, C.Lime, C.Ink, 6) }
-            Abs(l = 10, b = 7) { Txt(date, FMono, 10, C.Ink, 0.1f) }
-        }
+        // clock: tap = 12h, hold = the other home, double-tap = lock (setup moved to the mode screen)
+        ClockModule(now, date)
 
         // Signal
         Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }, onLongClick = { swap(Config.CHAT) }) {
@@ -251,28 +244,6 @@ private fun androidx.compose.foundation.layout.BoxScope.ShutterOverlay(k: Float,
         if (flash > 0f) drawRect(Color.White.copy(alpha = flash))
     }
     if (k > 0.85f) Abs(l = 8, t = 58) { Txt("● SNAP", FPixel, 12, C.Orange) }
-}
-
-/** HH:MM with a colon that breathes once a second, only while Home is on screen. */
-@Composable
-private fun ClockFace(time: String) {
-    val owner = LocalLifecycleOwner.current
-    var on by remember { mutableStateOf(true) }
-    val sleep = LocalSleep.current
-    LaunchedEffect(owner, sleep) {
-        on = true
-        if (!sleep) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) { delay(1000 - System.currentTimeMillis() % 1000); on = !on }
-        }
-    }
-    val colon by androidx.compose.animation.core.animateFloatAsState(
-        if (on) 1f else 0.2f, androidx.compose.animation.core.tween(260), label = "colon",
-    )
-    Row {
-        Txt(time.take(2), FAnton, 124, C.Ink, -0.016f, 1.1f)
-        Txt(":", FAnton, 124, C.Ink, -0.016f, 1.1f, modifier = Modifier.graphicsLayer { alpha = colon })
-        Txt(time.drop(3), FAnton, 124, C.Ink, -0.016f, 1.1f)
-    }
 }
 
 /** Opens the installed Stillword web app, or its page in the browser. */
