@@ -19,6 +19,9 @@ object Modes {
     val nightEnd = mutableStateOf(Config.NIGHT_END)
     val sleepStart = mutableStateOf(Config.SLEEP_START)
     val sleepEnd = mutableStateOf(Config.SLEEP_END)
+    /** The feeds pause in this window: evenings and the first part of the morning. */
+    val pauseStart = mutableStateOf(LocalTime.of(21, 0))
+    val pauseEnd = mutableStateOf(LocalTime.of(10, 0))
     private var loaded = false
 
     private fun p(c: Context) = c.getSharedPreferences("modes", Context.MODE_PRIVATE)
@@ -32,6 +35,8 @@ object Modes {
         nightEnd.value = t("night_end", Config.NIGHT_END)
         sleepStart.value = t("sleep_start", Config.SLEEP_START)
         sleepEnd.value = t("sleep_end", Config.SLEEP_END)
+        pauseStart.value = t("pause_start", LocalTime.of(21, 0))
+        pauseEnd.value = t("pause_end", LocalTime.of(10, 0))
         Ui.nightOverride.intValue = pr.getInt("mode", AUTO)
     }
 
@@ -95,7 +100,13 @@ fun ModeScreen(go: (Screen) -> Unit) {
         TimeRow(466, "SLEEP", "眠", C.Orange, hm(Modes.sleepStart.value), hm(Modes.sleepEnd.value),
             { pick("sleep_start", Modes.sleepStart) }, { pick("sleep_end", Modes.sleepEnd) })
 
-        Tile(6, 560, 378, 136, C.Ink, border = 2, borderColor = C.Dim) {
+        TimeRow(560, "PAUSE", "待", C.Lime, hm(Modes.pauseStart.value), hm(Modes.pauseEnd.value),
+            { pick("pause_start", Modes.pauseStart) }, { pick("pause_end", Modes.pauseEnd) })
+
+        Tile(6, 654, 378, 42, C.Ink, border = 2, borderColor = C.Dim) {
+            Abs(l = 12, t = 14) { Txt("PAUSE = INSTAGRAM & REDDIT SHOW A PROMPT FIRST · TAP AN HOUR", FMono, 7, C.Grey, 0.06f) }
+        }
+        if (false) Tile(6, 560, 378, 136, C.Ink, border = 2, borderColor = C.Dim) {
             Abs(l = 12, t = 12) { Txt("HOW IT WORKS", FArchivo, 18, C.Paper, 0.04f) }
             Abs(l = 12, t = 44) { Txt("AUTO: NIGHT HOURS = BLACK, SLEEP HOURS = WARM", FMono, 8, C.Grey, 0.08f) }
             Abs(l = 12, t = 62) { Txt("SLEEP WINS WHEN THE TWO OVERLAP", FMono, 8, C.Grey, 0.08f) }

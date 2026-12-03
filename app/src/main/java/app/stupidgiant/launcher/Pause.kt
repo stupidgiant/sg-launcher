@@ -48,11 +48,13 @@ object Pause {
     /** The one app you chose to open anyway. Cleared when you're back on the launcher. */
     @Volatile var passed: String? = null
 
-    /** Is it late? Uses the sleep hours from the Mode screen. */
+    /** Inside the pause hours from the Mode screen (21:00 to 10:00 to start: evenings and early mornings). */
     fun late(c: Context): Boolean {
         Modes.load(c)
-        return inWindow(LocalTime.now(), Modes.sleepStart.value, Modes.sleepEnd.value)
+        return inWindow(LocalTime.now(), Modes.pauseStart.value, Modes.pauseEnd.value)
     }
+
+    fun morning() = LocalTime.now().hour in 4..11
 
     /** Should opening this package go through the pause page first? */
     fun applies(c: Context, pkg: String): Boolean {
@@ -159,27 +161,28 @@ fun PauseScreen(go: (Screen) -> Unit) {
 
         // a prompt instead of a feed
         Tile(6, 574, 378, 120, C.Lime) {
-            Abs(l = 10, t = 8) { Txt("TONIGHT'S PROMPT · 今夜", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, t = 8) { Txt(if (Pause.morning()) "BEFORE THE FEED · TODAY'S PROMPT · 今日" else "TONIGHT'S PROMPT · 今夜", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, t = 26) { Box(Modifier.width(356.u())) { Txt(prompt, FArchivo, 20, C.Ink, 0.01f, 1.15f) } }
         }
 
         // what to do
         Tile(6, 698, 124, 62, C.Paper, onClick = {
             Thread {
-                try { Vault.root(ctx)?.let { Tasks.add(it, LocalDate.now().plusDays(1), "$prompt #content") } } catch (_: Exception) {}
+                try { Vault.root(ctx)?.let { Tasks.add(it, if (Pause.morning()) LocalDate.now() else LocalDate.now().plusDays(1), "$prompt #content") } } catch (_: Exception) {}
             }.start()
-            Toast.makeText(ctx, "Saved to tomorrow's note", Toast.LENGTH_SHORT).show()
+            Toast.makeText(ctx, if (Pause.morning()) "Saved to today's note" else "Saved to tomorrow's note", Toast.LENGTH_SHORT).show()
         }) {
             Abs(l = 8, t = 4) { Txt("SAVE", FAnton, 30, C.Ink, 0f, 1.1f) }
-            Abs(l = 8, b = 4) { Txt("TO TOMORROW", FMono, 7, C.Ink, 0.1f) }
+            Abs(l = 8, b = 4) { Txt(if (Pause.morning()) "TO TODAY" else "TO TOMORROW", FMono, 7, C.Ink, 0.1f) }
         }
         Tile(134, 698, 124, 62, C.Orange, onClick = { go(Screen.Inspire) }) {
             Abs(l = 8, t = 4) { Txt("INSPIRE", FAnton, 30, C.Ink, 0f, 1.1f) }
             Abs(l = 8, b = 4) { Txt("THE GOOD FEED", FMono, 7, C.Ink, 0.1f) }
         }
-        Tile(262, 698, 122, 62, C.Purple, onClick = { Pause.pkg.value = null; LockService.lock(ctx) }) {
-            Abs(l = 8, t = 4) { Txt("SLEEP", FAnton, 30, C.Paper, 0f, 1.1f) }
-            Abs(l = 8, b = 4) { Txt("LOCK THE PHONE", FMono, 7, C.Paper, 0.1f) }
+        val am = Pause.morning()
+        Tile(262, 698, 122, 62, C.Purple, onClick = { Pause.pkg.value = null; if (am) go(Screen.Today) else LockService.lock(ctx) }) {
+            Abs(l = 8, t = 4) { Txt(if (am) "MY DAY" else "SLEEP", FAnton, 30, C.Paper, 0f, 1.1f) }
+            Abs(l = 8, b = 4) { Txt(if (am) "TODAY'S TASKS" else "LOCK THE PHONE", FMono, 7, C.Paper, 0.1f) }
         }
 
         // the way through: same limits as always, just a breath first
