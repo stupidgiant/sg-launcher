@@ -270,6 +270,20 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
     if (listOf("set", "sg", "launcher", "perm", "config", "pref").any { low.startsWith(it) || it.startsWith(low) && low.length >= 2 }) {
         out.add(0, Hit("SG", "SG LAUNCHER SETTINGS", "permissions · modes · doomscroll · update") { _ -> Ui.goSettings.intValue++ })
     }
+    // inspiration searches: open straight into results (the app if it's installed, else the site); limits still apply
+    fun inspire(key: String, kind: String, title: String, url: String) {
+        val app = Doom.apps.firstOrNull { it.key == key } ?: return
+        out.add(Hit(kind, title, query) { c ->
+            if (!Doom.allowedApp(c, app)) {
+                Toast.makeText(c, "${app.name.lowercase().replaceFirstChar { it.uppercase() }}: daily limit hit. Doomscroll > PC unlock.", Toast.LENGTH_SHORT).show()
+            } else {
+                c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        })
+    }
+    inspire("pin", "PIN", "SEARCH PINTEREST", "https://www.pinterest.com/search/pins/?q=")
+    inspire("as", "ART", "SEARCH ARTSTATION", "https://www.artstation.com/search?sort_by=relevance&query=")
+    inspire("gac", "MET", "SEARCH ARTS & CULTURE", "https://artsandculture.google.com/search?q=")
     out.add(Hit("PLAY", "FIND '${query.take(20).uppercase()}' ON PLAY STORE", "install it as an app") { c -> openPlay(c, query) })
 
     // Settings pages
