@@ -224,6 +224,7 @@ object Apps {
             android.widget.Toast.makeText(ctx, "Daily limit hit. Doomscroll tile > PC unlock.", android.widget.Toast.LENGTH_SHORT).show()
             return true
         }
+        if (Pause.applies(ctx, pkg)) { Pause.show(pkg); return true }
         val intent = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
         ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), Ui.launchOptions())
         return true

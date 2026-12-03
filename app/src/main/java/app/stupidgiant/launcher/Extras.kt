@@ -197,7 +197,9 @@ class LockService : AccessibilityService() {
         webApp = null
         if (p in browsers) { webSince = System.currentTimeMillis(); handler.postDelayed(webPoll, 1_500L); return }
         if (Doom.appFor(this, p) == null) return
-        if (!Doom.allowed(this, p)) kick(p) else handler.postDelayed(recheck, 60_000L)
+        if (!Doom.allowed(this, p)) { kick(p); return }
+        if (Pause.applies(this, p)) { front = null; Pause.bring(this, p); return }
+        handler.postDelayed(recheck, 60_000L)
     }
 
     private fun kick(p: String) {

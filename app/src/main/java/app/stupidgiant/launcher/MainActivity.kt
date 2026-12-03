@@ -145,6 +145,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         // an emergency unlock lasts one visit: back on the launcher, it locks again
         Doom.unlocked = null
+        if (Pause.pkg.value == null) Pause.passed = null
         Doom.tick.intValue++
     }
 
@@ -169,6 +170,7 @@ class MainActivity : ComponentActivity() {
         when {
             handleSpotify(intent) -> Unit
             intent.action == Buzz.OPEN_TODAY -> Ui.todayTick.intValue++
+            intent.action == Pause.ACTION -> intent.getStringExtra("pkg")?.let { Pause.show(it) }
             else -> Ui.homeTick.intValue++
         }
     }
@@ -181,6 +183,7 @@ fun Root(requestPhotos: () -> Unit) {
 
     BackHandler(enabled = screen != Screen.Home) { screen = if (screen == Screen.WidgetPick) Screen.Widgets else Screen.Home }
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
+    LaunchedEffect(Pause.tick.intValue) { if (Pause.tick.intValue > 0 && Pause.pkg.value != null) screen = Screen.Pause }
     LaunchedEffect(Ui.goSettings.intValue) { if (Ui.goSettings.intValue > 0) screen = Screen.Setup }
     LaunchedEffect(Widgets.addedTick.intValue) { if (Widgets.addedTick.intValue > 0) screen = Screen.Widgets }
     LaunchedEffect(Ui.todayTick.intValue) { if (Ui.todayTick.intValue > 0) screen = Screen.Today }
@@ -297,6 +300,7 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.Mode -> ModeScreen { screen = it }
                         Screen.Doom -> DoomScreen { screen = it }
                         Screen.Inspire -> InspireScreen { screen = it }
+                        Screen.Pause -> PauseScreen { screen = it }
                         Screen.Widgets -> WidgetsScreen { screen = it }
                         else -> Unit
                     }

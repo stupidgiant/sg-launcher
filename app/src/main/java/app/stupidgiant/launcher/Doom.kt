@@ -106,6 +106,8 @@ object Doom {
         return apps.firstOrNull { a -> a.hosts.any { t.contains(it) } }
     }
     fun openWeb(c: Context, a: DoomApp) {
+        val pk = pkg(c, a)
+        if (!a.inspire && a.defLimit > 0 && Pause.passed != pk && Pause.passed != a.key && Pause.late(c)) { Pause.show(pk ?: a.key); return }
         c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.web)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
