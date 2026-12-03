@@ -19,6 +19,9 @@ object Vault {
     const val TEMPLATE = "99 - System/Templates/daily-template V2.md"
     const val CONTENT = "07 - Content"
     const val PARKED = "Parked.md"
+    /** The day's to-do list lives under this heading, with an empty box under it ready to type in. */
+    const val TODO = "#### To-do"
+    const val BLANK = "- [ ] "
 
     /** Goes up after every write, so the screens re-read. */
     val tick = mutableIntStateOf(0)
@@ -65,7 +68,7 @@ object Vault {
         if (f.exists() || !create) return if (f.exists()) f else null
         f.parentFile?.mkdirs()
         val tpl = File(root, TEMPLATE).takeIf { it.exists() }?.readText()
-            ?: "---\ntags:\n  - daily/log\n---\n\n\n# Journal\n---\n{{date:dddd, MMMM Do, YYYY}}\n"
+            ?: "---\nlocation:\nplace:\ntags:\n  - daily/log\n---\n\n\n# Journal\n---\n{{date:dddd, MMMM Do, YYYY}}\n$TODO\n$BLANK\n"
         val dow = d.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.ENGLISH)
         val long = "$dow, ${d.month.getDisplayName(TextStyle.FULL, Locale.ENGLISH)} ${ordinal(d.dayOfMonth)}, ${d.year}"
         val text = tpl
@@ -74,7 +77,48 @@ object Vault {
             .replace("{{date}}", d.toString())
             .lines().filterNot { it.trim() == "- template" }.joinToString("\n")
         f.writeText(text)
+        ensureTodo(f)
         return f
+    }
+
+    private fun isTask(l: String) = Regex("""^\s*- \[.] ?.*$""").matches(l)
+
+    /**
+     * Makes sure the note has the To-do heading. Notes made before it existed get it right under
+     * the Journal date line (so tasks already sitting there end up under it), with an empty box
+     * after the tasks so there's always somewhere to type. Returns the heading's line.
+     */
+    fun ensureTodo(f: File): Int {
+        val lines = f.readText().removeSuffix("\n").split("\n").toMutableList()
+        val have = lines.indexOfFirst { it.trim().equals(TODO, true) }
+        if (have >= 0) return have
+        val j = lines.indexOfFirst { it.trim() == "# Journal" }
+        var at = lines.size
+        if (j >= 0) {
+            at = j + 1
+            if (at < lines.size && lines[at].trim() == "---") at++
+            // the long date line ("Friday, December 4th, 2026")
+            if (at < lines.size && lines[at].isNotBlank() && !lines[at].startsWith("#") && !isTask(lines[at])) at++
+        }
+        lines.add(at, TODO)
+        var end = at + 1
+        while (end < lines.size && isTask(lines[end])) end++
+        if ((at + 1 until end).none { lines[it].trim() == BLANK.trim() }) lines.add(end, BLANK)
+        f.writeText(lines.joinToString("\n") + "\n")
+        bump()
+        return at
+    }
+
+    /** Adds a task at the end of the To-do list, above the empty box. */
+    fun addTask(f: File, line: String) {
+        val h = ensureTodo(f)
+        val lines = f.readText().removeSuffix("\n").split("\n").toMutableList()
+        var end = h + 1
+        while (end < lines.size && isTask(lines[end])) end++
+        val blank = (h + 1 until end).lastOrNull { lines[it].trim() == BLANK.trim() }
+        lines.add(blank ?: end, line)
+        f.writeText(lines.joinToString("\n") + "\n")
+        bump()
     }
 
     private fun ordinal(n: Int) = n.toString() + when {
@@ -134,6 +178,7 @@ object Tasks {
         return f.readLines().mapIndexedNotNull { i, l ->
             val m = TASK.matchEntire(l) ?: return@mapIndexedNotNull null
             val body = m.groupValues[3]
+            if (body.isBlank()) return@mapIndexedNotNull null // the empty box under To-do
             Task(
                 file = f, date = d, line = i, raw = l,
                 text = body,
@@ -192,7 +237,7 @@ object Tasks {
         val removed = edit(t.file) { l -> val i = locate(l, t); if (i < 0) false else { l.removeAt(i); true } }
         if (!removed) return false
         val tomorrow = Vault.daily(root, today.plusDays(1), create = true) ?: return false
-        append(tomorrow, "- [ ] " + withMoved(t.text, t.moved + 1))
+        Vault.addTask(tomorrow, "- [ ] " + withMoved(t.text, t.moved + 1))
         return true
     }
 
@@ -202,7 +247,7 @@ object Tasks {
         val removed = edit(t.file) { l -> val i = locate(l, t); if (i < 0) false else { l.removeAt(i); true } }
         if (!removed) return false
         val f = Vault.daily(root, today, create = true) ?: return false
-        append(f, "- [ ] " + withMoved(t.text, t.moved + 1))
+        Vault.addTask(f, "- [ ] " + withMoved(t.text, t.moved + 1))
         return true
     }
 
@@ -245,7 +290,7 @@ object Tasks {
 
     fun add(root: File, today: LocalDate, text: String) {
         val f = Vault.daily(root, today, create = true) ?: return
-        append(f, "- [ ] ${text.trim()}")
+        Vault.addTask(f, "- [ ] ${text.trim()}")
     }
 }
 

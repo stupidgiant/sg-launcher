@@ -330,7 +330,7 @@ private fun round(c: Context, root: File?, today: LocalDate): Round {
         f.readLines().map { it.trim() }.forEach { l ->
             if (l.startsWith("- [x]", true)) done++
             else if (l.startsWith("- [-]")) dropped++
-            else if (l.startsWith("- [ ]")) waiting++
+            else if (l.startsWith("- [ ]") && l.length > 5) waiting++
         }
     }
     return Round(apps, total, done, dropped, waiting)

@@ -65,6 +65,10 @@ class MainActivity : ComponentActivity() {
 
     private val notifPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
+    private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        Place.stamp(this)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -79,6 +83,12 @@ class MainActivity : ComponentActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
             notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        // asked once; after that it's in Settings > LOCATION
+        val asked = getSharedPreferences("place", MODE_PRIVATE)
+        if (!Place.granted(this) && !asked.getBoolean("asked", false)) {
+            asked.edit().putBoolean("asked", true).apply()
+            locationPermission.launch(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION))
         }
         Widgets.onPick = { pickWidget(it) }
         Ui.root = java.lang.ref.WeakReference(window.decorView)
@@ -147,6 +157,7 @@ class MainActivity : ComponentActivity() {
         Doom.unlocked = null
         if (Pause.pkg.value == null) Pause.passed = null
         Doom.tick.intValue++
+        Place.stamp(this)
     }
 
     override fun onStart() {
