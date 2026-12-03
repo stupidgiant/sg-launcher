@@ -372,11 +372,12 @@ fun Btns(content: @Composable RowScope.() -> Unit) =
 @Composable
 fun RowScope.Btn(t: String, color: Color, solid: Boolean = false, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val click by rememberUpdatedState(onClick)
     Box(
         Modifier.weight(1f).heightIn(min = 44.u())
             .background(if (solid) C.Ink else Color.Transparent)
             .border(2.u(), C.Ink)
-            .pointerInput(t) { detectTapGestures(onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onClick() }) },
+            .pointerInput(t) { detectTapGestures(onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); click() }) },
         contentAlignment = Alignment.Center,
     ) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.u()), verticalAlignment = Alignment.CenterVertically) {
@@ -390,11 +391,12 @@ fun RowScope.Btn(t: String, color: Color, solid: Boolean = false, onClick: () ->
 @Composable
 private fun Check(text: String, done: Boolean, color: Color, onTap: (() -> Unit)?) {
     val haptic = LocalHapticFeedback.current
+    val tapped by rememberUpdatedState(onTap)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.u()).background(C.Ink).padding(horizontal = 8.u(), vertical = 6.u())
             .then(
                 if (onTap == null) Modifier else Modifier.pointerInput(text, done) {
-                    detectTapGestures(onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() })
+                    detectTapGestures(onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tapped?.invoke() })
                 },
             ),
         verticalAlignment = Alignment.CenterVertically,
@@ -415,12 +417,14 @@ private fun Check(text: String, done: Boolean, color: Color, onTap: (() -> Unit)
 @Composable
 fun RowScope.HabitTile(label: String, value: String, on: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
     val haptic = LocalHapticFeedback.current
+    val tapped by rememberUpdatedState(onTap)
+    val held by rememberUpdatedState(onHold)
     Column(
         Modifier.weight(1f).height(58.u()).background(if (on) C.Ink else Color.Transparent).border(2.u(), C.Ink)
             .pointerInput(label, value) {
                 detectTapGestures(
-                    onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() },
-                    onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold() },
+                    onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tapped() },
+                    onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); held() },
                 )
             }
             .padding(horizontal = 8.u(), vertical = 4.u()),
