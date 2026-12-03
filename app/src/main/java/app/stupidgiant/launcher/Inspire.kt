@@ -107,7 +107,8 @@ private fun rememberPainting(): Painting? {
 fun InspireTile(x: Int, y: Int, w: Int, h: Int, go: (Screen) -> Unit) {
     val p = rememberPainting()
     val sleep = LocalSleep.current
-    Tile(x, y, w, h, C.Purple, onClick = { go(Screen.Inspire) }) {
+    val fx = rememberFx()
+    Tile(x, y, w, h, C.Purple, onClick = { go(Screen.Inspire) }, onLongClick = { fx.play(1100) { go(Screen.Inspire) } }) {
         if (p?.image != null) {
             Image(p.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (sleep) 0.35f else 1f)
         } else {
@@ -121,6 +122,7 @@ fun InspireTile(x: Int, y: Int, w: Int, h: Int, go: (Screen) -> Unit) {
         Box(Modifier.align(Alignment.TopStart).padding(8.u()).background(C.Ink)) {
             Box(Modifier.padding(horizontal = 6.u(), vertical = 2.u())) { Txt("今日の名画", FPixel, 11, C.Lime) }
         }
+        UncropFx(fx.v, p?.image)
     }
 }
 
@@ -130,7 +132,8 @@ fun DoomStrip(x: Int, y: Int, w: Int, h: Int, go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val used = rememberDoomUsage()
     val bad = Doom.apps.filter { !it.inspire && it.defLimit > 0 }
-    Tile(x, y, w, h, C.Ink, border = 2, borderColor = C.Paper, onClick = { go(Screen.Doom) }) {
+    val fx = rememberFx()
+    Tile(x, y, w, h, C.Ink, border = 2, borderColor = C.Paper, onClick = { go(Screen.Doom) }, onLongClick = { fx.play(700) { go(Screen.Doom) } }) {
         Abs(l = 8, t = 0) { Txt("DOOMSCROLL", FAnton, 34, C.Paper, 0f, 1.1f) }
         Abs(r = 8, t = 6) { Txt("無限", FPixel, 11, C.Paper) }
         bad.forEachIndexed { i, a ->
@@ -142,6 +145,7 @@ fun DoomStrip(x: Int, y: Int, w: Int, h: Int, go: (Screen) -> Unit) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(if (f >= 1f) C.Grey else C.Paper))
             }
         }
+        StaticFx(fx.v)
     }
 }
 

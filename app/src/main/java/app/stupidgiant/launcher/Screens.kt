@@ -83,17 +83,23 @@ fun HomeScreen(go: (Screen) -> Unit) {
         ClockModule(now, date)
 
         // Signal
-        Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }, onLongClick = { swap(Config.CHAT) }) {
+        val fxChat = rememberFx()
+        Tile(6, 194, 186, 200, C.Paper, onClick = { Apps.launch(ctx, Config.CHAT) }, onLongClick = { fxChat.play(900) { Apps.launch(ctx, Config.CHAT) } }) {
             Abs(l = 8, t = 6) { VTxt("WHATSAPP", FAnton, 40, C.Red, -0.014f, 0.95f) }
             Abs(l = 60, t = 10) { VTxt("NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 10, t = 8) { VTxt("チャット", FPixel, 13, C.Ink) }
             val counting = remember(now) { SignalListener.enabled(ctx) }
             Abs(r = 10, b = 28) { Txt(if (counting) "[%02d]".format(waiting) else "[--]", FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt(if (counting) "PEOPLE WAITING" else "COUNT OFF · SETUP", FArchivo, 12, if (counting) C.Ink else C.Red, 0.06f) }
+            BubblesFx(fxChat.v)
         }
 
         // Everyday render + counter
-        Tile(196, 194, 188, 200, Color(0xFF12123A), onClick = { Apps.launch(ctx, Config.GALLERY) }, onLongClick = { swap(Config.GALLERY) }) {
+        val fxFlip = rememberFx()
+        var flip by remember { mutableStateOf<Pair<List<androidx.compose.ui.graphics.ImageBitmap>, android.net.Uri?>>(emptyList<androidx.compose.ui.graphics.ImageBitmap>() to null) }
+        Tile(196, 194, 188, 200, Color(0xFF12123A), onClick = { Apps.launch(ctx, Config.GALLERY) }, onLongClick = {
+            fxFlip.play(1300, before = { flip = withContext(Dispatchers.IO) { recentRenders(ctx, 16) } }) { openImage(ctx, flip.second) }
+        }) {
             val img = render
             if (img != null) {
                 Image(
@@ -106,6 +112,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 8) { Txt("EVERYDAY · DAY", FMono, 8, C.Cyan, 0.12f) }
             Abs(r = 8, t = 6) { Txt("毎日", FPixel, 12, C.Paper) }
             Abs(l = 8, b = 0) { Txt(day.toString(), FAnton, 68, C.Paper, 0f, 1.05f) }
+            FlipFx(fxFlip.v, flip.first)
         }
 
         // Camera
@@ -135,37 +142,44 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // EZ GO
-        Tile(134, 398, 124, 150, C.Ink, border = 2, borderColor = C.Lime, onClick = { openOrStore(ctx, Config.EZGO) }, onLongClick = { swap(Config.EZGO) }) {
+        val fxScan = rememberFx()
+        Tile(134, 398, 124, 150, C.Ink, border = 2, borderColor = C.Lime, onClick = { openOrStore(ctx, Config.EZGO) }, onLongClick = { fxScan.play(1100) { openOrStore(ctx, Config.EZGO) } }) {
             Abs(l = 6, t = 0) { Txt("02", FAnton, 46, C.Lime, 0f, 1.1f) }
             Abs(l = 8, t = 56) { Txt("スキャン", FPixel, 12, C.Lime) }
             Abs(l = 8, t = 76) { Txt("PHOTOGRAMMETRY", FMono, 7, C.Grey, 0.1f) }
             Abs(l = 8, t = 86) { Txt("EINSTAR", FMono, 7, C.Grey, 0.1f) }
             Abs(l = 6, b = 6) { Txt("EXSTAR", FArchivo, 19, C.Paper, 0.02f) }
+            ScanFx(fxScan.v)
         }
 
         // Obsidian
         // Obsidian (Today lives on the page left of Home; the tile shows its open count)
         val todo by rememberTodoCount()
-        Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { swap(Config.OBSIDIAN) }) {
+        val fxGraph = rememberFx()
+        Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { fxGraph.play(1000) { openDailyNote(ctx) } }) {
             Abs(l = 8, t = 2) { Txt("03", FAnton, 46, C.Ink, 0f, 1.1f) }
             Abs(l = 10, t = 58) { Txt(if (todo >= 0) "◀ $todo OPEN" else "THE VAULT", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, t = 76) { Stripes(60, 10, C.Orange, C.Ink, 4) }
             Abs(l = 8, b = 8) { Txt("OBSIDIAN", FArchivo, 15, C.Ink, 0.02f) }
+            GraphFx(fxGraph.v)
         }
 
         // Index
-        Tile(6, 552, 186, 110, C.Paper, onClick = { go(Screen.Index) }) {
+        val fxEq = rememberFx()
+        Tile(6, 552, 186, 110, C.Paper, onClick = { go(Screen.Index) }, onLongClick = { fxEq.play(800) { go(Screen.Index) } }) {
             Abs(l = 6, t = 0) { Txt("INDEX", FAnton, 62, C.Ink, -0.01f, 1.0f) }
             Abs(l = 8, t = 62) { Txt("インデックス", FPixel, 12, C.Ink) }
             Abs(l = 8, b = 6) { Txt("TIME + LIMITS", FMono, 8, C.Ink, 0.1f) }
             Box(Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()).width(30.u()).height(94.u()).background(ink())) {
                 Txt("▲", FArchivo, 14, if (LocalNight.current) Color.Black else C.Lime, modifier = Modifier.align(Alignment.Center))
             }
+            EqFx(fxEq.v)
         }
 
         // Spotify
         // tap: the CD wall · hold: Spotify itself
-        Tile(196, 552, 188, 110, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { Apps.launch(ctx, Config.SPOTIFY) }) {
+        val fxCd = rememberFx()
+        Tile(196, 552, 188, 110, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { fxCd.play(900) { playPause(ctx) } }) {
             Abs(l = 6, t = 0) { Txt("SPOTIFY", FAnton, 52, C.Ink, -0.01f, 1.0f) }
             if (bagHasCovers()) {
                 // what's in the bag right now, straight off the CD wall
@@ -175,14 +189,19 @@ fun HomeScreen(go: (Screen) -> Unit) {
                 Abs(l = 10, b = 7) { Barcode(110, 12, C.Ink) }
                 Abs(r = 8, b = 2) { Txt("04", FAnton, 30, C.Ink, 0f, 1.1f) }
             }
+            CdFx(fxCd.v)
         }
 
         // Focus
-        Tile(6, 666, 186, 100, C.Cyan, onClick = { go(Screen.Focus) }) {
+        val fxTunnel = rememberFx()
+        Tile(6, 666, 186, 100, C.Cyan, onClick = { go(Screen.Focus) }, onLongClick = {
+            fxTunnel.play(900) { if (Focus.granted(ctx)) Focus.start(ctx, Config.FOCUS_MINUTES); go(Screen.Focus) }
+        }) {
             Abs(l = 8, t = 2) { Txt("FOCUS", FAnton, 60, C.Ink, 0f, 1.1f) }
             Abs(r = 8, t = 8) { Txt("集中", FPixel, 14, C.Ink) }
             val label = if (focusLeftMin >= 0) "ON · ${hm(focusLeftMin)} LEFT" else "HEADS DOWN · ${hm(Config.FOCUS_MINUTES)}"
             Abs(l = 10, b = 7) { Txt(label, FMono, 9, C.Ink, 0.1f) }
+            TunnelFx(fxTunnel.v)
         }
 
         // Battery
@@ -209,7 +228,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
 
         // ticker
         // Stillword, the reader: installed web app if it's there, otherwise its page
-        Tile(6, 770, 378, 56, C.Panel, onClick = { openStillword(ctx) }) {
+        val fxWords = rememberFx()
+        Tile(6, 770, 378, 56, C.Panel, onClick = { openStillword(ctx) }, onLongClick = { fxWords.play(1100) { openStillword(ctx) } }) {
             Abs(l = 10, t = 4) { Txt("STILLWORD", FAnton, 30, C.Paper, 0f, 1.1f) }
             // one word, red anchor letter, like the reader shows it
             Abs(l = 168, t = 8) {
@@ -221,6 +241,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             }
             Abs(r = 10, t = 8) { Txt("読む", FPixel, 13, C.Lime) }
             Abs(r = 10, b = 6) { Txt("◀▶ PAGES ▲ APPS ▼ ALERTS", FMono, 7, C.Grey, 0.1f) }
+            WordsFx(fxWords.v)
         }
     }
 }
@@ -276,45 +297,54 @@ fun Home2Screen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         // Spotify
-        Tile(6, 40, 262, 150, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { open(Config.SPOTIFY) }) {
+        val fxCd2 = rememberFx()
+        Tile(6, 40, 262, 150, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { fxCd2.play(900) { playPause(ctx) } }) {
             Abs(l = 6, t = 0) { Txt("SPOTIFY", FAnton, 74, C.Ink, -0.01f, 1.05f) }
             Abs(r = 8, t = 6) { Txt("音楽", FPixel, 14, C.Ink) }
-            Abs(l = 10, t = 84) { Txt("♪ CD WALL · HOLD = APP", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, t = 84) { Txt("♪ CD WALL · HOLD = PLAY/PAUSE", FMono, 8, C.Ink, 0.12f) }
             if (bagHasCovers()) {
                 Abs(l = 10, b = 8) { BagStrip(size = 34, gap = 5) }
             } else {
                 Abs(l = 10, b = 8) { Barcode(130, 14, C.Ink) }
             }
             Abs(r = 8, b = 0) { Txt("04", FAnton, 50, C.Ink, 0f, 1.1f, outline = true) }
+            CdFx(fxCd2.v)
         }
 
         // Mail
-        Tile(272, 40, 112, 150, C.Ink, border = 2, borderColor = C.Red, onClick = { open(Config.MAIL) }, onLongClick = { swap(Config.MAIL) }) {
+        val fxMail = rememberFx()
+        Tile(272, 40, 112, 150, C.Ink, border = 2, borderColor = C.Red, onClick = { open(Config.MAIL) }, onLongClick = { fxMail.play(1000) { composeMail(ctx) } }) {
             Abs(l = 6, t = 6) { VTxt("MAIL", FAnton, 60, C.Red, 0f, 0.95f) }
             Abs(r = 8, t = 8) { VTxt("郵便", FPixel, 13, C.Paper) }
             Abs(r = 8, b = 8) { Txt("07", FAnton, 26, C.Paper, 0f, 1.1f) }
             Abs(l = 8, b = 6) { Stripes(30, 10, C.Ink, C.Red, 4) }
+            EnvelopeFx(fxMail.v)
         }
 
         // Bank
-        Tile(6, 194, 112, 176, C.Red, onClick = { open(Config.BANK) }, onLongClick = { swap(Config.BANK) }) {
+        val fxDial = rememberFx()
+        Tile(6, 194, 112, 176, C.Red, onClick = { open(Config.BANK) }, onLongClick = { fxDial.play(1200) { open(Config.BANK) } }) {
             Abs(l = 6, t = 6) { VTxt("BANK", FAnton, 60, C.Ink, 0f, 0.95f) }
             Abs(r = 8, t = 8) { VTxt("銀行 · LOOK ONLY", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 8, b = 6) { Txt("05", FAnton, 26, C.Ink, 0f, 1.1f) }
+            DialFx(fxDial.v)
         }
 
         // Maps
-        Tile(122, 194, 262, 176, C.Cyan, onClick = { open(Config.MAPS) }, onLongClick = { swap(Config.MAPS) }) {
+        val fxRadar = rememberFx()
+        Tile(122, 194, 262, 176, C.Cyan, onClick = { open(Config.MAPS) }, onLongClick = { fxRadar.play(1300) { directionsHome(ctx) } }) {
             Abs(l = 8, t = 0) { Txt("MAPS", FAnton, 96, C.Ink, -0.01f, 1.05f) }
             Abs(r = 8, t = 4) { Txt("◎", FArchivo, 24, C.Ink) }
             Abs(r = 8, t = 40) { VTxt("地図", FPixel, 13, C.Ink) }
             Abs(l = 10, t = 118) { Txt("40.4168 N · 3.7038 W", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, b = 8) { Stripes(120, 10, C.Cyan, C.Ink, 5) }
             Abs(r = 8, b = 0) { Txt("06", FAnton, 40, C.Ink, 0f, 1.1f, outline = true) }
+            RadarFx(fxRadar.v)
         }
 
         // Balatro
-        Tile(6, 374, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }, onLongClick = { swap(Config.BALATRO) }) {
+        val fxFan = rememberFx()
+        Tile(6, 374, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }, onLongClick = { fxFan.play(1100) { open(Config.BALATRO) } }) {
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(bottom = 30.u())
                     .rotate(-28f).width(130.u()).height(14.u()).background(C.Orange),
@@ -324,15 +354,18 @@ fun Home2Screen(go: (Screen) -> Unit) {
             Abs(l = 10, t = 54) { Txt("ゲーム · 01", FPixel, 13, C.Orange) }
             Abs(l = 10, t = 76) { Txt("ONE MORE HAND", FMono, 8, C.Paper, 0.12f) }
             Abs(l = 8, b = 6) { Txt("PLAY", FArchivo, 18, C.Paper, 0.04f) }
+            FanFx(fxFan.v)
         }
 
         // Chess
-        Tile(196, 374, 188, 150, C.Ink, border = 2, borderColor = C.Paper, onClick = { open(Config.CHESS) }, onLongClick = { swap(Config.CHESS) }) {
+        val fxKnight = rememberFx()
+        Tile(196, 374, 188, 150, C.Ink, border = 2, borderColor = C.Paper, onClick = { open(Config.CHESS) }, onLongClick = { fxKnight.play(1000) { open(Config.CHESS) } }) {
             Abs(l = 8, t = 0) { Txt("CHESS", FAnton, 58, C.Paper, 0f, 1.1f) }
             Abs(r = 8, t = 6) { Txt("♞", FArchivo, 24, C.Lime) }
             Abs(l = 10, t = 70) { Txt("チェス · 02", FPixel, 13, C.Lime) }
             Abs(l = 10, t = 92) { Txt("64 SQUARES · NO CLOCK", FMono, 8, C.Grey, 0.12f) }
             Abs(l = 8, b = 8) { Stripes(110, 10, C.Ink, C.Paper, 4) }
+            KnightFx(fxKnight.v)
         }
 
         // Gremlin: hold and drag left for Claude, right for ChatGPT

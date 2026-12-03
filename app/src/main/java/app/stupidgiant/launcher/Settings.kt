@@ -86,6 +86,12 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
             Row("LOCK SCREEN", "BLACK AMOLED · LIVE WALLPAPER", LockWallpaper.isActive(ctx)) { LockWallpaper.pick(ctx) },
             Row("WIDGETS", "ANDROID WIDGETS PAGE", null) { go(Screen.Widgets) },
         )),
+        Section("TILES", "タイル", listOf(
+            Config.CHAT, Config.GALLERY, Config.EZGO, Config.OBSIDIAN, Config.MAIL, Config.BANK, Config.MAPS, Config.BALATRO, Config.CHESS, Config.MAKE,
+        ).map { ref ->
+            val now = Apps.resolve(ctx, ref)?.let { pk -> Apps.list(ctx).firstOrNull { it.pkg == pk }?.label } ?: "NOT FOUND"
+            Row("${ref.label.uppercase()} TILE", "OPENS: ${now.uppercase()} · TAP TO SWAP", null) { Ui.slotTarget.value = ref; go(Screen.SlotPick) }
+        }),
         Section("APPS", "アプリ", listOf(
             Row("DOOMSCROLL", "LIMITS · PC KEY (HOLD THE TITLE)", null) { go(Screen.Doom) },
             Row("HIDDEN APPS · ${Hidden.set.size}", "DRAWER > TAP THE HEADER TO SEE THEM", null) { go(Screen.Drawer) },
