@@ -90,7 +90,8 @@ the launcher finds the folder by name, so it needs **All files access**.
 - Blocks: **#scan** → Scanning, **#content** → Content, **#personal** → Personal. Without a tag it guesses from the words ("scan", "record", "post"…), Personal by default.
 - Morning sort: **Today** keeps it, **Later** moves it to tomorrow's note with `[moved:: n]`, **Save** parks it in `Parked.md`.
   At 3 moves the pink BRO, PLEASE card shows up: Do it, Shrink (rewrite as a smaller step) or Drop (`- [-]`).
-- Tap a task to tick it (adds the Tasks plugin's `✅ date`); hold it to send it to tomorrow.
+- Tap a task to tick it (adds the Tasks plugin's `✅ date`). Hold it for **doing now** (only that task stays on screen). Swipe it sideways until it buzzes and let go to send it to tomorrow.
+- Tabs at the bottom: **CAL** (month, plus notes in the `Travel` folder with `date:` frontmatter), **BODY** (`SleepHours:` frontmatter, `#exercise` tasks), **WEEK** (phone time, task counts).
 - Content also lists notes in `07 - Content` with `Status: Idea` or `Draft`. Save sets `Status: Parked`, **Posted** sets `Status: Published` and `Posted: <date>`.
   A content task that links a note (`[[Name]]`) has a POSTED button too: it ticks the task and marks the note.
 - Habits write the daily note's frontmatter (WaterIntake, brushAM/PM, skinAM/PM). Tap water +1, hold −1.

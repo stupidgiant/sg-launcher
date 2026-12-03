@@ -7,6 +7,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -74,7 +80,7 @@ private class Board(
 )
 
 @Composable
-fun TodayScreen(go: (Screen) -> Unit) {
+fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val now by rememberNow()
     val day = now.toLocalDate()
@@ -93,12 +99,14 @@ fun TodayScreen(go: (Screen) -> Unit) {
     }
     var shrinking by remember { mutableStateOf<Task?>(null) }
     var adding by remember { mutableStateOf("") }
+    var doingNow by remember { mutableStateOf(Doing.get(ctx)) }
+    fun focus(text: String?) { Doing.set(ctx, day, text); doingNow = text?.let { "$day|$it" } }
 
     fun io(block: () -> Unit) { Thread { try { block() } catch (_: Exception) {} }.start() }
     val root = board.root
 
     LazyColumn(
-        Modifier.fillMaxSize().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
+        modifier.fillMaxWidth().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
         verticalArrangement = Arrangement.spacedBy(3.u()),
     ) {
         val open = board.today.filter { !it.done }
@@ -117,6 +125,23 @@ fun TodayScreen(go: (Screen) -> Unit) {
                             ctx.startActivity(Intent("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", Uri.parse("package:" + ctx.packageName)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                         }
                         Btn("LOOK AGAIN", C.Paper) { Vault.forget(ctx); Vault.bump() }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
+
+        // doing it right now: everything else goes away
+        val current = board.today.firstOrNull { !it.done && "$day|${it.text}" == doingNow }
+        if (current != null) {
+            val col = B.of(current.block)
+            item {
+                Card("DOING NOW", col, current.block.label) {
+                    Big(Tasks.clean(current.text))
+                    Btns {
+                        Btn("DONE", col, solid = true) { io { Tasks.toggle(current, day) }; focus(null) }
+                        Btn("LATER", col) { io { Tasks.later(root, current, day) }; focus(null) }
+                        Btn("BACK", col) { focus(null) }
                     }
                 }
             }
@@ -157,7 +182,15 @@ fun TodayScreen(go: (Screen) -> Unit) {
                 Card(b.label, col, count, tongue = listOf(0.62f, 0.12f, 0.5f)[bi]) {
                     if (sort.isEmpty() && doing.isEmpty() && done.isEmpty() && ideas.isEmpty()) Para("Nothing here today.")
                     sort.forEach { t ->
-                        Item(Tasks.clean(t.text), if (t.date != day) "FROM ${t.date.format(DAY_FMT).uppercase()}" else if (t.moved > 0) "MOVED ${t.moved}" else null)
+                        SwipeLater(
+                            t.raw, col,
+                            onLater = { io { Tasks.later(root, t, day) } },
+                            onHold = {
+                                val text = if (t.date == day) t.text else t.text.withMovedPlusOne()
+                                io { if (t.date != day) Tasks.pull(root, t, day); Triage.accept(ctx, day, text) }
+                                focus(text)
+                            },
+                        ) { Item(Tasks.clean(t.text), if (t.date != day) "FROM ${t.date.format(DAY_FMT).uppercase()}" else if (t.moved > 0) "MOVED ${t.moved}" else null) }
                         Btns {
                             Btn("TODAY", col, solid = true) {
                                 io { if (t.date == day) Triage.accept(ctx, day, t.text) else { Tasks.pull(root, t, day); Triage.accept(ctx, day, t.text.withMovedPlusOne()) } }
@@ -167,14 +200,16 @@ fun TodayScreen(go: (Screen) -> Unit) {
                         }
                     }
                     doing.forEach { t ->
-                        Check(Tasks.clean(t.text), false, col, onTap = { io { Tasks.toggle(t, day) } }, onHold = { io { Tasks.later(root, t, day) } })
+                        SwipeLater(t.raw, col, onLater = { io { Tasks.later(root, t, day) } }, onHold = { focus(t.text) }, onTap = { io { Tasks.toggle(t, day) } }) {
+                            Check(Tasks.clean(t.text), false, col, onTap = null)
+                        }
                         if (b == Block.CONTENT) Btns {
                             Btn("POSTED", col, solid = true) {
                                 io { Ideas.linked(root, t.text)?.let { Ideas.posted(it, day) }; Tasks.toggle(t, day) }
                             }
                         }
                     }
-                    done.forEach { t -> Check(Tasks.clean(t.text), true, col, onTap = { io { Tasks.toggle(t, day) } }, onHold = null) }
+                    done.forEach { t -> Check(Tasks.clean(t.text), true, col, onTap = { io { Tasks.toggle(t, day) } }) }
                     if (ideas.isNotEmpty()) {
                         Rule("IDEAS · 07 - CONTENT")
                         ideas.take(4).forEach { i ->
@@ -264,7 +299,7 @@ private fun Header(day: LocalDate, toSort: Int, open: Int, go: (Screen) -> Unit)
 
 /** A block: coloured header strip, then its contents, with a stepped tab biting into the next block. */
 @Composable
-private fun Card(name: String, color: Color, count: String, tongue: Float? = null, content: @Composable () -> Unit) {
+fun Card(name: String, color: Color, count: String, tongue: Float? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().background(color).padding(start = 8.u(), end = 8.u(), top = 6.u(), bottom = 8.u()), verticalArrangement = Arrangement.spacedBy(5.u())) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -305,13 +340,13 @@ private fun Dashes(c: Color) {
 }
 
 @Composable
-private fun Big(t: String) = Txt(t, FArchivo, 26, C.Ink, 0.01f)
+fun Big(t: String) = Txt(t, FArchivo, 26, C.Ink, 0.01f)
 
 @Composable
-private fun Para(t: String) = BasicText(t, style = TextStyle(fontFamily = FMono, fontSize = 11.us(), color = C.Ink))
+fun Para(t: String) = BasicText(t, style = TextStyle(fontFamily = FMono, fontSize = 11.us(), color = C.Ink))
 
 @Composable
-private fun Rule(t: String) {
+fun Rule(t: String) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.u())) {
         Box(Modifier.background(C.Ink).padding(horizontal = 6.u(), vertical = 2.u())) { Txt(t, FMono, 8, C.Paper, 0.1f) }
         Box(Modifier.weight(1f).padding(start = 6.u()).height(6.u())) { Dashes(C.Ink) }
@@ -331,11 +366,11 @@ private fun Item(text: String, tag: String?) {
 }
 
 @Composable
-private fun Btns(content: @Composable RowScope.() -> Unit) =
+fun Btns(content: @Composable RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.u()), content = content)
 
 @Composable
-private fun RowScope.Btn(t: String, color: Color, solid: Boolean = false, onClick: () -> Unit) {
+fun RowScope.Btn(t: String, color: Color, solid: Boolean = false, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Box(
         Modifier.weight(1f).heightIn(min = 44.u())
@@ -353,16 +388,15 @@ private fun RowScope.Btn(t: String, color: Color, solid: Boolean = false, onClic
 }
 
 @Composable
-private fun Check(text: String, done: Boolean, color: Color, onTap: () -> Unit, onHold: (() -> Unit)?) {
+private fun Check(text: String, done: Boolean, color: Color, onTap: (() -> Unit)?) {
     val haptic = LocalHapticFeedback.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.u()).background(C.Ink).padding(horizontal = 8.u(), vertical = 6.u())
-            .pointerInput(text, done) {
-                detectTapGestures(
-                    onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() },
-                    onLongPress = if (onHold == null) null else { _ -> haptic.performHapticFeedback(HapticFeedbackType.LongPress); onHold() },
-                )
-            },
+            .then(
+                if (onTap == null) Modifier else Modifier.pointerInput(text, done) {
+                    detectTapGestures(onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); onTap() })
+                },
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(20.u()).border(2.u(), color).background(if (done) color else Color.Transparent))
@@ -374,12 +408,12 @@ private fun Check(text: String, done: Boolean, color: Color, onTap: () -> Unit, 
             ),
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
-        if (!done && onHold != null) Txt("HOLD = LATER", FMono, 7, C.Grey, 0.06f)
+        if (!done) Txt("HOLD = NOW · SWIPE = LATER", FMono, 7, C.Grey, 0.06f)
     }
 }
 
 @Composable
-private fun RowScope.HabitTile(label: String, value: String, on: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
+fun RowScope.HabitTile(label: String, value: String, on: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Column(
         Modifier.weight(1f).height(58.u()).background(if (on) C.Ink else Color.Transparent).border(2.u(), C.Ink)
@@ -412,3 +446,51 @@ private fun Field(hint: String, start: String, onDone: (String) -> Unit) {
     }
 }
 
+
+/** Hold: "I'm doing this now". Swipe sideways until it buzzes, then let go: later. */
+@Composable
+private fun SwipeLater(key: String, face: Color, onLater: () -> Unit, onHold: () -> Unit, onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val reach = 96.u()
+    var dx by remember(key) { mutableStateOf(0f) }
+    var armed by remember(key) { mutableStateOf(false) }
+    val later by rememberUpdatedState(onLater)
+    val hold by rememberUpdatedState(onHold)
+    val tap by rememberUpdatedState(onTap)
+    Box(Modifier.fillMaxWidth().background(if (dx != 0f) C.Ink else Color.Transparent)) {
+        if (dx != 0f) Box(Modifier.matchParentSize().padding(horizontal = 10.u()), contentAlignment = if (dx > 0) Alignment.CenterStart else Alignment.CenterEnd) {
+            Txt(if (armed) "LET GO" else "LATER", FArchivo, 12, if (armed) B.Content else C.Paper)
+        }
+        Box(
+            Modifier
+                .offset { IntOffset(dx.roundToInt(), 0) }
+                .background(if (dx != 0f) face else Color.Transparent)
+                .pointerInput(key) {
+                    detectHorizontalDragGestures(
+                        onDragEnd = { if (armed) later(); dx = 0f; armed = false },
+                        onDragCancel = { dx = 0f; armed = false },
+                    ) { change, d ->
+                        change.consume()
+                        dx += d
+                        val past = abs(dx) >= reach.toPx()
+                        if (past && !armed) haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        armed = past
+                    }
+                }
+                .pointerInput(key) {
+                    detectTapGestures(
+                        onTap = { tap?.let { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); it() } },
+                        onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); hold() },
+                    )
+                },
+        ) { content() }
+    }
+}
+
+/** The task you said you're on, remembered until it's done, moved or the day ends. */
+private object Doing {
+    private fun prefs(c: android.content.Context) = c.getSharedPreferences("doing", android.content.Context.MODE_PRIVATE)
+    fun get(c: android.content.Context): String? = prefs(c).getString("now", null)
+    fun set(c: android.content.Context, d: LocalDate, text: String?) =
+        prefs(c).edit().putString("now", text?.let { "$d|$it" }).apply()
+}
