@@ -2,6 +2,18 @@ package app.stupidgiant.launcher
 
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -59,13 +71,114 @@ fun HubScreen(go: (Screen) -> Unit) {
 }
 
 @Composable
-private fun Page(modifier: Modifier, title: String, content: LazyListScope.() -> Unit) {
+private fun Page(modifier: Modifier, header: @Composable () -> Unit, content: LazyListScope.() -> Unit) {
     LazyColumn(modifier.fillMaxWidth().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 6.u()), verticalArrangement = Arrangement.spacedBy(3.u())) {
-        item {
-            Box(Modifier.fillMaxWidth().background(C.Paper).padding(horizontal = 8.u(), vertical = 4.u())) { Txt(title, FAnton, 58, C.Ink, -0.01f, 1.05f) }
-        }
+        item { header() }
         content()
     }
+}
+
+private enum class Pat { RINGS, DOTS, TRIS, QUARTERS }
+
+/** The mockup's header: white label block, a pattern tile, and a big number in the screen's colour. */
+@Composable
+private fun HubHeader(title: String, code: String, foot: String, num: String, color: Color, pat: Pat) {
+    Row(Modifier.fillMaxWidth().height(96.u()), horizontalArrangement = Arrangement.spacedBy(3.u())) {
+        Box(Modifier.weight(1f).height(96.u()).background(C.Paper)) {
+            Abs(l = 8, t = 6) { Txt(code, FMono, 9, C.Ink, 0.1f) }
+            Abs(l = 6, t = 14) { Txt(title, FAnton, 58, C.Ink, -0.01f, 1.05f) }
+            Abs(l = 8, b = 6) { Txt(foot, FMono, 8, C.Ink, 0.1f) }
+        }
+        Box(Modifier.width(70.u()).height(96.u()).background(B.Panel)) { Pattern(pat) }
+        Box(Modifier.width(70.u()).height(96.u()).background(color), contentAlignment = Alignment.Center) { Txt(num, FPixel, 34, C.Ink) }
+    }
+}
+
+@Composable
+private fun Pattern(p: Pat, ink: Color = Color(0xFF6D777A)) {
+    Canvas(Modifier.fillMaxSize()) {
+        val w = size.width; val h = size.height
+        when (p) {
+            Pat.RINGS -> for (r in 1..7) drawCircle(ink, r * w / 9f, Offset(w / 2, h / 2), style = Stroke(w / 34f))
+            Pat.DOTS -> {
+                val r = w / 12f
+                for (y in 0..5) for (x in 0..3) if ((x + y) % 2 == 0) drawCircle(C.Paper, r, Offset(w * (x + 0.5f) / 4f, h * (y + 0.5f) / 6f))
+            }
+            Pat.TRIS -> {
+                val s = w / 5f
+                var y = 0f
+                while (y < h) { var x = 0f; while (x < w) { drawPath(Path().apply { moveTo(x, y + s); lineTo(x + s / 2, y + s * 0.1f); lineTo(x + s, y + s); close() }, ink); x += s }; y += s }
+            }
+            Pat.QUARTERS -> {
+                val s = w / 3f
+                var y = 0f
+                while (y < h) { var x = 0f; while (x < w) { drawArc(ink, 90f, 90f, true, Offset(x, y - s), Size(s * 2, s * 2)); x += s }; y += s }
+            }
+        }
+    }
+}
+
+/** A number in a box: solid black for the main one, outlined for the rest (the mockup's stat tiles). */
+@Composable
+private fun RowScope.Stat(label: String, value: String, accent: Color, solid: Boolean = false, size: Int = 26) {
+    Column(Modifier.weight(1f).background(if (solid) C.Ink else Color.Transparent).border(2.u(), C.Ink).padding(horizontal = 8.u(), vertical = 4.u())) {
+        Txt(label, FMono, 9, if (solid) accent else C.Ink, 0.08f)
+        Txt(value, FPixel, size, if (solid) accent else C.Ink)
+    }
+}
+
+@Composable
+private fun Stats(content: @Composable RowScope.() -> Unit) =
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.u()), content = content)
+
+/** Seven black bars, Monday-ish to today. */
+@Composable
+private fun Bars(days: List<LocalDate>, values: List<Float>) {
+    val max = (values.maxOrNull() ?: 0f).coerceAtLeast(0.01f)
+    Row(Modifier.fillMaxWidth().height(84.u()), horizontalArrangement = Arrangement.spacedBy(4.u()), verticalAlignment = Alignment.Bottom) {
+        days.zip(values).forEach { (d, v) ->
+            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.fillMaxWidth().height((4 + 60 * v / max).toInt().u()).background(C.Ink))
+                Txt(d.dayOfWeek.name.take(1), FMono, 9, C.Ink, 0f)
+            }
+        }
+    }
+}
+
+/** A labelled horizontal bar: where the time went. */
+@Composable
+private fun HBar(name: String, value: String, frac: Float) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.u())) {
+        Row(Modifier.fillMaxWidth()) { Txt(name.uppercase(), FMono, 10, C.Ink, 0.04f); Box(Modifier.weight(1f)); Txt(value, FMono, 10, C.Ink, 0.04f) }
+        Box(Modifier.fillMaxWidth(frac.coerceIn(0.03f, 1f)).height(9.u()).background(C.Ink))
+    }
+}
+
+/** The ticket tear: a dashed line with diamond notches at both ends. */
+@Composable
+private fun Tear() {
+    val d = 6.u(); val sw = 2.u(); val n = 7.u()
+    Canvas(Modifier.fillMaxWidth().height(14.u())) {
+        val y = size.height / 2
+        var x = n.toPx() * 2
+        while (x < size.width - n.toPx() * 2) { drawLine(C.Ink, Offset(x, y), Offset(x + d.toPx() * 0.6f, y), sw.toPx()); x += d.toPx() }
+        listOf(0f, size.width).forEach { cx ->
+            drawPath(Path().apply { moveTo(cx, y - n.toPx()); lineTo(cx + n.toPx(), y); lineTo(cx, y + n.toPx()); lineTo(cx - n.toPx(), y); close() }, C.Ink)
+        }
+    }
+}
+
+@Composable
+private fun Mini(value: String, label: String, modifier: Modifier) {
+    Row(modifier.background(C.Ink.copy(alpha = 0.08f)).padding(horizontal = 6.u(), vertical = 6.u()), verticalAlignment = Alignment.CenterVertically) {
+        Txt(value, FArchivo, 14, C.Ink, 0f); Box(Modifier.weight(1f)); Txt(label, FMono, 8, C.Ink, 0.08f)
+    }
+}
+
+private fun openInObsidian(c: Context, root: File, f: File) {
+    val rel = f.absolutePath.removePrefix(root.absolutePath).trimStart('/').removeSuffix(".md")
+    val uri = Uri.parse("obsidian://open?vault=" + Uri.encode(root.name) + "&file=" + Uri.encode(rel))
+    try { c.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) { Apps.launch(c, Config.OBSIDIAN) }
 }
 
 /** A value read off the main thread, re-read after every vault write and at midnight. */
@@ -95,33 +208,45 @@ private fun trips(root: File): List<Trip> =
 
 @Composable
 private fun CalPage(modifier: Modifier) {
+    val ctx = LocalContext.current
     val now by rememberNow()
     val day = now.toLocalDate()
-    val all = load(emptyList<Trip>()) { _, root, _ -> root?.let { trips(it) } ?: emptyList() }
+    val root = load<File?>(null) { _, r, _ -> r }
+    val all = load(emptyList<Trip>()) { _, r, _ -> r?.let { trips(it) } ?: emptyList() }
     var picked by remember { mutableStateOf<LocalDate?>(null) }
     var shift by remember { mutableIntStateOf(0) }
-    val work = load(emptyMap<LocalDate, Work>()) { _, root, _ -> root?.let { workStats(it) } ?: emptyMap() }
+    val work = load(emptyMap<LocalDate, Work>()) { _, r, _ -> r?.let { workStats(it) } ?: emptyMap() }
     val renders = load(emptyMap<LocalDate, Long>()) { c, _, _ -> renderDays(c) }
-    Page(modifier, "CAL") {
+    val month = YearMonth.from(day).plusMonths(shift.toLong())
+    Page(modifier, { HubHeader("CAL", "ZBAR SYNC // ${month.month.name.take(3)}", "SG // 23-S · ROUTE FILE", "%02d".format(month.monthValue), B.Travel, Pat.TRIS) }) {
         item {
-            ZCalendar(
-                day, YearMonth.from(day).plusMonths(shift.toLong()), picked ?: day,
-                work, renders, all.map { it.date }.toSet(),
-                onShift = { shift = if (it == 0) 0 else shift + it },
-                onPick = { picked = it },
-            )
+            Card("CALENDAR", C.Paper, month.month.name, tongue = 0.6f) {
+                ZCalendar(
+                    day, month, picked ?: day,
+                    work, renders, all.map { it.date }.toSet(),
+                    onShift = { shift = if (it == 0) 0 else shift + it },
+                    onPick = { picked = it },
+                )
+            }
         }
         item { DayPeek(picked ?: day, day, work[picked ?: day], renders[picked ?: day]) }
         val next = all.filter { !it.date.isBefore(day) }.take(4)
         if (next.isEmpty()) item {
-            Card("TRAVEL", B.Travel, "NOTHING SAVED") { Para("Add a note in the vault folder \"$TRAVEL\" with date: YYYY-MM-DD at the top. from, to, flight, seat, ref and bags show here too. Gmail is not connected yet.") }
+            Card("TRAVEL", B.Travel, "NOTHING SAVED") { Para("Add a note in the vault folder \"$TRAVEL\" with date: YYYY-MM-DD at the top. from, to, flight, seat, ref and bags show here.") }
         }
-        next.forEach { t ->
+        next.forEachIndexed { i, t ->
             item {
-                Card("TRAVEL", B.Travel, t.date.format(DAY_FMT).uppercase()) {
-                    Big(t.name)
-                    listOf("from", "to", "flight", "seat", "ref", "bags").forEach { k ->
-                        t.info[k]?.takeIf { it.isNotBlank() }?.let { Para("${k.uppercase()}  $it") }
+                Card("TRAVEL", B.Travel, t.date.format(DAY_FMT).uppercase() + (t.info["time"]?.let { " · $it" } ?: ""), tongue = if (i < next.size - 1) 0.15f else null) {
+                    val from = t.info["from"]; val to = t.info["to"]
+                    Big(if (!from.isNullOrBlank() && !to.isNullOrBlank()) "${from.uppercase()} > ${to.uppercase()}" else t.name.uppercase())
+                    Tear()
+                    listOf("flight" to "FLIGHT", "seat" to "SEAT", "ref" to "REF", "bags" to "BAGS").chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.u())) {
+                            pair.forEach { (k, l) -> Mini(t.info[k]?.takeIf { it.isNotBlank() } ?: "--", l, Modifier.weight(1f)) }
+                        }
+                    }
+                    Btns {
+                        Btn("BOARDING PASS", B.Travel, solid = true) { root?.let { r -> openInObsidian(ctx, r, File(File(r, TRAVEL), t.name + ".md")) } }
                     }
                 }
             }
@@ -135,31 +260,41 @@ private data class Day(val date: LocalDate, val sleep: Float?, val exercise: Lis
 
 @Composable
 private fun BodyPage(modifier: Modifier) {
-    val days = load(emptyList<Day>()) { _, root, today ->
+    val now by rememberNow()
+    val today = now.toLocalDate()
+    val days = load(emptyList<Day>()) { _, root, d0 ->
         if (root == null) emptyList() else (6 downTo 0).map { back ->
-            val d = today.minusDays(back.toLong())
+            val d = d0.minusDays(back.toLong())
             val f = Vault.dailyFile(root, d)
             Day(d, Habits.read(f)["SleepHours"]?.toFloatOrNull(), Tasks.read(f, d).filter { "#exercise" in it.text.lowercase() })
         }
     }
-    Page(modifier, "BODY") {
+    val nights = days.mapNotNull { it.sleep }
+    Page(modifier, { HubHeader("BODY", "VITALS FEED // BAND", "SG // 23-S · ${today.format(DAY_FMT).uppercase()}", "%02d".format(nights.size), B.Sleep, Pat.QUARTERS) }) {
         item {
-            val nights = days.mapNotNull { it.sleep }
-            Card("SLEEP", B.Sleep, if (nights.isEmpty()) "NOT CONNECTED" else "${nights.size} NIGHTS") {
-                if (nights.isEmpty()) Para("The band is not connected yet. A SleepHours: 6.5 line at the top of a daily note shows here.")
-                else {
-                    Big("%.1f H AVG".format(nights.average()))
-                    days.forEach { d -> Para("${d.date.format(DAY_FMT).uppercase()}  ${d.sleep?.let { "%.1f H".format(it) } ?: "--"}") }
+            Card("SLEEP", B.Sleep, if (nights.isEmpty()) "NOT CONNECTED" else "${nights.size} NIGHTS", tongue = 0.6f) {
+                Stats {
+                    Stat("LAST NIGHT", days.lastOrNull()?.sleep?.let { "%.1fH".format(it) } ?: "--", B.Sleep, solid = true)
+                    Stat("7 DAY AVG", if (nights.isEmpty()) "--" else "%.1fH".format(nights.average()), B.Sleep)
                 }
+                if (days.isNotEmpty()) Bars(days.map { it.date }, days.map { it.sleep ?: 0f })
+                if (nights.isEmpty()) Para("The band isn't sending sleep yet. A SleepHours: 6.5 line at the top of a daily note shows here.")
             }
         }
         item {
             val all = days.flatMap { it.exercise }
             Card("EXERCISE", B.Exercise, "${all.count { it.done }} DONE / 7 DAYS") {
-                if (all.isEmpty()) Para("Tasks tagged #exercise in your daily notes show here.")
-                all.reversed().take(10).forEach { t ->
-                    Para("${if (t.done) "[x]" else "[ ]"} ${t.date.format(DAY_FMT).uppercase()}  ${Tasks.clean(t.text).replace("#exercise", "").trim()}")
+                Stats {
+                    Stat("DONE", "${all.count { it.done }}", B.Exercise, solid = true)
+                    Stat("OPEN", "${all.count { !it.done }}", B.Exercise)
                 }
+                val todays = days.lastOrNull()?.exercise ?: emptyList()
+                if (todays.isNotEmpty()) {
+                    Tear()
+                    todays.forEach { t -> Mini(Tasks.clean(t.text).replace("#exercise", "").trim(), if (t.done) "DONE" else "TODAY", Modifier.fillMaxWidth()) }
+                }
+                if (days.isNotEmpty()) Bars(days.map { it.date }, days.map { d -> d.exercise.count { it.done }.toFloat() })
+                if (all.isEmpty()) Para("Tasks tagged #exercise in your daily notes show here.")
             }
         }
     }
@@ -205,25 +340,44 @@ private fun hm(m: Int) = "%dH%02d".format(m / 60, m % 60)
 
 @Composable
 private fun WeekPage(modifier: Modifier) {
+    val now by rememberNow()
+    val today = now.toLocalDate()
     val r = load(Round()) { c, root, day -> round(c, root, day) }
-    Page(modifier, "ROUND") {
+    val work = load(emptyMap<LocalDate, Work>()) { _, root, _ -> root?.let { workStats(it) } ?: emptyMap() }
+    val week = (0..6).mapNotNull { work[today.minusDays(it.toLong())] }
+    val blender = week.sumOf { it.blender } / 60
+    val photoshop = week.sumOf { it.photoshop } / 60
+    val pc = blender + photoshop
+    val wk = today.get(java.time.temporal.IsoFields.WEEK_OF_WEEK_BASED_YEAR)
+    Page(modifier, { HubHeader("ROUND", "DEBRIEF // WEEK $wk", "SG // 23-S · LAST 7 DAYS", "%02d".format(wk), C.Paper, Pat.DOTS) }) {
         item {
-            Card("PHONE", C.Paper, "ABOUT 7 DAYS") {
-                if (r.total == 0) Para("No data. Check that Usage access is on in Settings.") else {
-                    Big(hm(r.total))
-                    r.phone.forEach { (name, m) -> Para("${hm(m)}  $name") }
+            Card("SCREENS", C.Paper, "THIS WEEK", tongue = 0.12f) {
+                Stats {
+                    Stat("COMPUTER", if (week.isEmpty()) "--" else hm(pc), B.Content, solid = true, size = 24)
+                    Stat("PHONE", if (r.total == 0) "--" else hm(r.total), B.Content, size = 24)
                 }
             }
         }
         item {
-            Card("TASKS", B.Personal, "7 DAYS") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.u())) {
-                    HabitTile("DONE", "${r.done}", true, {}, {})
-                    HabitTile("DROPPED", "${r.dropped}", false, {}, {})
-                    HabitTile("WAITING", "${r.waiting}", false, {}, {})
+            val rows = buildList {
+                if (blender > 0) add("Blender" to blender)
+                if (photoshop > 0) add("Photoshop" to photoshop)
+                r.phone.forEach { add("${it.first} · phone" to it.second) }
+            }.sortedByDescending { it.second }
+            val top = rows.maxOfOrNull { it.second } ?: 1
+            Card("WHERE IT WENT", B.Content, "HOURS", tongue = 0.62f) {
+                if (rows.isEmpty()) Para("Nothing yet. Phone needs Usage access in Settings; PC time comes from zebar's work stats.")
+                rows.take(7).forEach { (n, m) -> HBar(n, hm(m), m.toFloat() / top) }
+            }
+        }
+        item {
+            Card("TASKS", B.Personal, "ALL BLOCKS · 7 DAYS") {
+                Stats {
+                    Stat("DONE", "${r.done}", B.Personal, solid = true)
+                    Stat("DROPPED", "${r.dropped}", B.Personal)
+                    Stat("WAITING", "${r.waiting}", B.Personal)
                 }
             }
         }
-        item { Card("COMPUTER", B.Content, "NOT CONNECTED") { Para("PC hours and where the time went come with the PC tracker.") } }
     }
 }
