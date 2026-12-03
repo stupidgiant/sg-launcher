@@ -251,7 +251,9 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
     }
 
     // Apps: name starts with the query first, then any word starts with it, then contains it.
-    val apps = Apps.list(ctx)
+    Hidden.init(ctx)
+    val hidden = Hidden.set.toSet()
+    val apps = Apps.list(ctx).filter { it.pkg !in hidden }
     val low = query.lowercase()
     val appHits = apps.mapNotNull { a ->
         val l = a.label.lowercase()

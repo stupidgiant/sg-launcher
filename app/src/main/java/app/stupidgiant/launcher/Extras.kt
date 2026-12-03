@@ -141,15 +141,59 @@ class LockService : AccessibilityService() {
 
     override fun onServiceConnected() { instance = this }
 
+    // ---- websites: while a browser is in front, look at its address bar every few seconds
+    private val browsers = setOf(
+        "com.android.chrome", "com.chrome.beta", "com.sec.android.app.sbrowser", "com.vivaldi.browser",
+        "org.mozilla.firefox", "org.mozilla.firefox_beta", "com.brave.browser", "com.microsoft.emmx",
+        "com.opera.browser", "com.opera.mini.native", "com.duckduckgo.mobile.android", "com.kiwibrowser.browser",
+        "org.chromium.chrome", "com.google.android.googlequicksearchbox",
+    )
+    private var webApp: DoomApp? = null
+    private var webSince = 0L
+    private val webPoll = object : Runnable {
+        override fun run() {
+            val p = front ?: return
+            if (p !in browsers) return
+            val now = System.currentTimeMillis()
+            val a = currentUrl()?.let { Doom.forHost(it) }
+            // add the time since the last look to whatever site was showing
+            webApp?.let { prev -> Doom.addWeb(this@LockService, prev, ((now - webSince) / 1000L).coerceIn(0L, 10L)) }
+            webApp = a; webSince = now
+            if (a != null && !Doom.allowedApp(this@LockService, a)) { kick(p); return }
+            handler.postDelayed(this, 4_000L)
+        }
+    }
+
+    private fun currentUrl(): String? {
+        val root = try { rootInActiveWindow } catch (_: Exception) { null } ?: return null
+        val q = ArrayDeque<android.view.accessibility.AccessibilityNodeInfo>()
+        q.add(root)
+        var seen = 0
+        var edit: String? = null
+        while (q.isNotEmpty() && seen < 300) {
+            val n = q.removeFirst(); seen++
+            val id = n.viewIdResourceName ?: ""
+            val t = n.text?.toString()
+            if (t != null && (id.contains("url") || id.contains("location_bar") || id.contains("address") || id.contains("omnibox"))) return t
+            if (t != null && edit == null && n.className?.toString()?.contains("EditText") == true) edit = t
+            for (i in 0 until n.childCount) n.getChild(i)?.let { q.add(it) }
+        }
+        return edit
+    }
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val p = event.packageName?.toString() ?: return
         // ignore the system bars, keyboards and our own windows
-        if (p == packageName) { front = null; handler.removeCallbacks(recheck); return }
+        if (p == packageName) { front = null; handler.removeCallbacks(recheck); handler.removeCallbacks(webPoll); webApp = null; return }
         if (p == "com.android.systemui" || p.contains("inputmethod") || p.contains("honeyboard")) return
         if (p == front) return
         front = p
         handler.removeCallbacks(recheck)
+        handler.removeCallbacks(webPoll)
+        webApp?.let { prev -> Doom.addWeb(this, prev, ((System.currentTimeMillis() - webSince) / 1000L).coerceIn(0L, 10L)) }
+        webApp = null
+        if (p in browsers) { webSince = System.currentTimeMillis(); handler.postDelayed(webPoll, 1_500L); return }
         if (Doom.appFor(this, p) == null) return
         if (!Doom.allowed(this, p)) kick(p) else handler.postDelayed(recheck, 60_000L)
     }

@@ -42,7 +42,8 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
 /** One doomscroll app. [defLimit] in minutes a day; -1 = no limit (art only). */
-class DoomApp(val key: String, val ref: AppRef, val name: String, val kanji: String, val defLimit: Int)
+/** [web] is the site to open; [hosts] are the addresses that count as this app in a browser. */
+class DoomApp(val key: String, val ref: AppRef, val name: String, val kanji: String, val defLimit: Int, val web: String, val hosts: List<String>)
 
 /**
  * The doomscroll apps, their daily limits, and the emergency unlock.
@@ -52,15 +53,15 @@ class DoomApp(val key: String, val ref: AppRef, val name: String, val kanji: Str
  */
 object Doom {
     val apps = listOf(
-        DoomApp("ig", AppRef("Instagram", "com.instagram.android"), "INSTAGRAM", "写真", 30),
-        DoomApp("rd", AppRef("Reddit", "com.reddit.frontpage"), "REDDIT", "掲示板", 45),
-        DoomApp("pin", AppRef("Pinterest", "com.pinterest"), "PINTEREST", "収集", 45),
-        DoomApp("as", AppRef("ArtStation", "com.artstation.mobile", listOf("Art Station")), "ARTSTATION", "画廊", 60),
-        DoomApp("gac", AppRef("Arts & Culture", "com.google.android.apps.cultural", listOf("Arts and Culture")), "ARTS & CULTURE", "名画", -1),
+        DoomApp("ig", AppRef("Instagram", "com.instagram.android"), "INSTAGRAM", "写真", 30, "https://www.instagram.com/", listOf("instagram.com")),
+        DoomApp("rd", AppRef("Reddit", "com.reddit.frontpage"), "REDDIT", "掲示板", 45, "https://www.reddit.com/", listOf("reddit.com", "redd.it")),
+        DoomApp("pin", AppRef("Pinterest", "com.pinterest"), "PINTEREST", "収集", 45, "https://www.pinterest.com/", listOf("pinterest.", "pin.it")),
+        DoomApp("as", AppRef("ArtStation", "com.artstation.mobile", listOf("Art Station")), "ARTSTATION", "画廊", 60, "https://www.artstation.com/", listOf("artstation.com")),
+        DoomApp("gac", AppRef("Arts & Culture", "com.google.android.apps.cultural", listOf("Arts and Culture")), "ARTS & CULTURE", "名画", -1, "https://artsandculture.google.com/", listOf("artsandculture.google.com")),
     )
     private val STEPS = listOf(15, 30, 45, 60, 90)
 
-    /** The one app you've unlocked with your PC. Cleared as soon as you're back on the launcher. */
+    /** Key of the one app you've unlocked with your PC (app and website). Cleared as soon as you're back on the launcher. */
     @Volatile var unlocked: String? = null
     val tick = mutableIntStateOf(0)
 
@@ -92,18 +93,41 @@ object Doom {
 
     fun forgetUsage() { cache = null }
 
+    // ---- time on the website version counts toward the same limit
+    private fun webKey(a: DoomApp) = "web_" + a.key + "_" + java.time.LocalDate.now()
+    fun webMinutes(c: Context, a: DoomApp) = p(c).getLong(webKey(a), 0L) / 60
+    fun addWeb(c: Context, a: DoomApp, seconds: Long) {
+        val k = webKey(a)
+        p(c).edit().putLong(k, p(c).getLong(k, 0L) + seconds).apply()
+    }
+    fun forHost(text: String): DoomApp? {
+        val t = text.lowercase()
+        return apps.firstOrNull { a -> a.hosts.any { t.contains(it) } }
+    }
+    fun openWeb(c: Context, a: DoomApp) {
+        c.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(a.web)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    /** Minutes today: the app plus its website. */
+    fun minutes(c: Context, a: DoomApp, used: Map<String, Int> = used(c)): Int =
+        (pkg(c, a)?.let { used[it] } ?: 0) + webMinutes(c, a).toInt()
+
     fun over(c: Context, a: DoomApp, used: Map<String, Int> = used(c)): Boolean {
         val l = limit(c, a)
-        val pk = pkg(c, a) ?: return false
-        return l > 0 && (used[pk] ?: 0) >= l
+        return l > 0 && minutes(c, a, used) >= l
+    }
+
+    /** May this app (or its website) be used right now? */
+    fun allowedApp(c: Context, a: DoomApp): Boolean {
+        if (unlocked == a.key) return true
+        forgetUsage()
+        return !over(c, a)
     }
 
     /** May this package be opened right now? */
     fun allowed(c: Context, pkg: String): Boolean {
         val a = appFor(c, pkg) ?: return true
-        if (unlocked == pkg) return true
-        forgetUsage()
-        return !over(c, a)
+        return allowedApp(c, a)
     }
 
     // ---------- emergency unlock: the phone shows a challenge, your PC turns it into a code ----------
@@ -165,7 +189,7 @@ fun DoomTile(x: Int, y: Int, w: Int, h: Int, go: (Screen) -> Unit) {
         limited.forEachIndexed { i, a ->
             val pk = Doom.pkg(ctx, a)
             val lim = Doom.limit(ctx, a)
-            val f = if (pk == null || lim <= 0) 0f else ((used[pk] ?: 0).toFloat() / lim).coerceIn(0f, 1f)
+            val f = if (lim <= 0) 0f else (Doom.minutes(ctx, a, used).toFloat() / lim).coerceIn(0f, 1f)
             val bx = w - 14 - (limited.size - 1 - i) * 12
             Box(Modifier.offset((bx - 1).u(), 10.u()).size(9.u(), barH.u()).background(C.Dim))
             Box(Modifier.offset((bx - 1).u(), (10 + barH * (1 - f)).u()).size(9.u(), (barH * f).u()).background(if (f >= 1f) C.Grey else C.Paper))
@@ -182,13 +206,13 @@ fun DoomScreen(go: (Screen) -> Unit) {
     var unlockFor by remember { mutableStateOf<DoomApp?>(null) }
     var showKey by remember { mutableStateOf(false) }
     val granted = remember(t) { Usage.granted(ctx) }
-    val total = Doom.apps.sumOf { a -> Doom.pkg(ctx, a)?.let { used[it] } ?: 0 }
+    val total = Doom.apps.sumOf { a -> Doom.minutes(ctx, a, used) }
 
-    fun open(a: DoomApp) {
+    // tap: the app (or the website if the app isn't installed); double-tap: always the website
+    fun open(a: DoomApp, web: Boolean = false) {
+        if (Doom.over(ctx, a, used) && Doom.unlocked != a.key) { unlockFor = a; return }
         val pk = Doom.pkg(ctx, a)
-        if (pk == null) { openOrStore(ctx, a.ref); return }
-        if (Doom.over(ctx, a, used) && Doom.unlocked != pk) { unlockFor = a; return }
-        Apps.launchPkg(ctx, pk)
+        if (pk == null || web) Doom.openWeb(ctx, a) else Apps.launchPkg(ctx, pk)
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -207,11 +231,11 @@ fun DoomScreen(go: (Screen) -> Unit) {
             val y = 144 + i * 116
             val pk = Doom.pkg(ctx, a)
             val lim = Doom.limit(ctx, a)
-            val min = pk?.let { used[it] } ?: 0
+            val min = Doom.minutes(ctx, a, used)
             val f = if (lim > 0) (min.toFloat() / lim).coerceIn(0f, 1f) else 0f
             val full = lim > 0 && f >= 1f
-            val unlocked = pk != null && Doom.unlocked == pk
-            Tile(6, y, 378, 112, C.Ink, border = 2, borderColor = if (full) C.Dim else C.Paper, onClick = { open(a) },
+            val unlocked = Doom.unlocked == a.key
+            Tile(6, y, 378, 112, C.Ink, border = 2, borderColor = if (full) C.Dim else C.Paper, onClick = { open(a) }, onDoubleClick = { open(a, web = true) },
                 onLongClick = { if (!full) Doom.nextLimit(ctx, a) else Toast.makeText(ctx, "Limit already hit. It resets at midnight.", Toast.LENGTH_SHORT).show() }) {
                 // the fill: grows left to right as today's minutes pile up
                 if (lim > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(if (full) C.Panel else Color.White.copy(alpha = 0.13f)))
@@ -222,11 +246,11 @@ fun DoomScreen(go: (Screen) -> Unit) {
                 Abs(l = 12, b = 26) {
                     Txt(
                         when {
-                            pk == null -> "NOT INSTALLED · TAP FOR PLAY STORE"
                             lim <= 0 -> "${min} MIN TODAY · NO LIMIT · ART ONLY"
                             unlocked -> "UNLOCKED UNTIL YOU COME BACK"
                             full -> "LIMIT HIT · TAP FOR PC UNLOCK"
-                            else -> "${lim - min} MIN LEFT · HOLD = CHANGE LIMIT"
+                            pk == null -> "${lim - min} MIN LEFT · OPENS THE WEBSITE"
+                            else -> "${lim - min} MIN LEFT · 2×TAP = WEB · HOLD = LIMIT"
                         },
                         FMono, 8, if (full) C.Grey else C.Paper, 0.1f,
                     )
@@ -259,9 +283,9 @@ private fun UnlockPanel(a: DoomApp, close: () -> Unit) {
         if (code.length == 6) {
             if (code == Doom.code(Doom.secret(ctx), ch)) {
                 val pk = Doom.pkg(ctx, a)
-                Doom.unlocked = pk
+                Doom.unlocked = a.key
                 close()
-                if (pk != null) Apps.launchPkg(ctx, pk)
+                if (pk != null) Apps.launchPkg(ctx, pk) else Doom.openWeb(ctx, a)
             } else {
                 Toast.makeText(ctx, "Wrong code", Toast.LENGTH_SHORT).show()
                 code = ""

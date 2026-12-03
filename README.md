@@ -73,7 +73,8 @@ CI builds on every push to `main` and on pull requests. Builds are signed with `
 
 The black-and-white tile on the pinned page. Instagram (30 min), Reddit (45), Pinterest (45), ArtStation (60) and
 Google Arts & Culture (no limit). Each fills up as you use it today; when full it greys out and won't open.
-Hold a row to change its limit (only before it's full). Limits reset at midnight. Needs Usage access; with the
+Hold a row to change its limit (only before it's full). Double-tap a row for the website instead of the app; time on the website counts toward the same limit.
+Limits reset at midnight. Needs Usage access; with the
 accessibility helper on, it also sends you Home if you open a capped app some other way or run out inside it.
 
 **Emergency unlock:** tap a full row; the phone shows 6 letters. On your PC open `tools/unlock.html`

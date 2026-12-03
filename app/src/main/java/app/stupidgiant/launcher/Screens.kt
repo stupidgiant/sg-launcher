@@ -491,7 +491,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             }
             Tile(6, 634, 378, 60, C.Orange, onClick = { Hidden.toggle(ctx, m.pkg); menu = null }) {
                 Abs(l = 10, t = 4) { Txt(if (m.pkg in hiddenNow) "UNHIDE" else "HIDE", FAnton, 40, C.Ink, 0f, 1.1f) }
-                Abs(r = 10, t = 14) { Txt(if (m.pkg in hiddenNow) "BACK IN THE DRAWER" else "OUT OF THE DRAWER · SEARCH STILL FINDS IT", FMono, 8, C.Ink, 0.08f) }
+                Abs(r = 10, t = 14) { Txt(if (m.pkg in hiddenNow) "BACK IN THE DRAWER" else "OUT OF THE DRAWER AND SEARCH", FMono, 8, C.Ink, 0.08f) }
             }
             Tile(6, 698, 186, 62, C.Red, onClick = {
                 menu = null
