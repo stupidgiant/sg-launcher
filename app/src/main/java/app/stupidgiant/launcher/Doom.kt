@@ -1,5 +1,6 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.focus.focusRequester
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -279,6 +280,9 @@ private fun UnlockPanel(a: DoomApp, close: () -> Unit) {
     val ctx = LocalContext.current
     val ch = remember(a) { Doom.challenge() }
     var code by remember { mutableStateOf("") }
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    LaunchedEffect(Unit) { delay(150); try { fr.requestFocus() } catch (_: Exception) {}; kb?.show() }
     LaunchedEffect(code) {
         if (code.length == 6) {
             if (code == Doom.code(Doom.secret(ctx), ch)) {
@@ -293,7 +297,8 @@ private fun UnlockPanel(a: DoomApp, close: () -> Unit) {
         }
     }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.85f)).pointerInput(Unit) { detectTapGestures { close() } })
-    Tile(6, 180, 378, 300, C.Paper) {
+    // the panel swallows its own taps (only tapping the dark area outside closes it)
+    Tile(6, 90, 378, 300, C.Paper, onClick = { try { fr.requestFocus() } catch (_: Exception) {}; kb?.show() }) {
         Abs(l = 12, t = 8) { Txt("EMERGENCY", FAnton, 50, C.Ink, 0f, 1.1f) }
         Abs(r = 12, t = 14) { Txt(a.name, FMono, 9, C.Ink, 0.1f) }
         Abs(l = 12, t = 74) { Txt("ON YOUR PC: OPEN UNLOCK.HTML, TYPE THIS", FMono, 8, C.Ink, 0.08f) }
@@ -307,7 +312,7 @@ private fun UnlockPanel(a: DoomApp, close: () -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 textStyle = TextStyle(fontFamily = FAnton, fontSize = (54 * LocalU.current).sp, color = ink(), letterSpacing = (8 * LocalU.current).sp),
                 cursorBrush = SolidColor(ink()),
-                modifier = Modifier.size(354.u(), 80.u()),
+                modifier = Modifier.size(354.u(), 80.u()).focusRequester(fr),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (code.isEmpty()) Txt("— — — — — —", FAnton, 40, C.Dim, 0.1f)
