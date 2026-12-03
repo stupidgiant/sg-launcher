@@ -227,6 +227,22 @@ object Tasks {
         l[i] = "$indent- [ ] ${smaller.trim()}"; true
     }
 
+    /** New words for a task; keeps its checkbox, indent and moved counter. */
+    fun rename(t: Task, words: String) = edit(t.file) { l ->
+        val i = locate(l, t); if (i < 0 || words.isBlank()) return@edit false
+        val line = l[i]
+        val indent = line.takeWhile { it == ' ' || it == '\t' }
+        val box = Regex("^\\s*- \\[.\\]").find(line)?.value?.trim() ?: "- [ ]"
+        val moved = MOVED.find(line)?.value?.let { " $it" } ?: ""
+        val done = DONE_DATE.find(line)?.value?.let { " ${it.trim()}" } ?: ""
+        l[i] = "$indent$box ${words.trim()}$moved$done"; true
+    }
+
+    /** Gone for good: the line is removed from the note. */
+    fun delete(t: Task) = edit(t.file) { l ->
+        val i = locate(l, t); if (i < 0) false else { l.removeAt(i); true }
+    }
+
     fun add(root: File, today: LocalDate, text: String) {
         val f = Vault.daily(root, today, create = true) ?: return
         append(f, "- [ ] ${text.trim()}")

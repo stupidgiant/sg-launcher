@@ -1,5 +1,13 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
 package app.stupidgiant.launcher
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.layout.imePadding
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -99,6 +107,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     }
     var shrinking by remember { mutableStateOf<Task?>(null) }
     var adding by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf<String?>(null) }  // raw line of the task being edited
     var doingNow by remember { mutableStateOf(Doing.get(ctx)) }
     fun focus(text: String?) { Doing.set(ctx, day, text); doingNow = text?.let { "$day|$it" } }
 
@@ -106,7 +115,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     val root = board.root
 
     LazyColumn(
-        modifier.fillMaxWidth().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
+        modifier.fillMaxWidth().imePadding().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
         verticalArrangement = Arrangement.spacedBy(3.u()),
     ) {
         val open = board.today.filter { !it.done }
@@ -184,6 +193,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                     sort.forEach { t ->
                         SwipeLater(
                             t.raw, col,
+                            onDouble = { editing = t.raw },
                             onLater = { io { Tasks.later(root, t, day) } },
                             onHold = {
                                 val text = if (t.date == day) t.text else t.text.withMovedPlusOne()
@@ -197,19 +207,27 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                             }
                             Btn("LATER", col) { io { Tasks.later(root, t, day) } }
                             Btn("SAVE", col) { io { Tasks.park(root, t, day) } }
+                            Btn("EDIT", col) { editing = if (editing == t.raw) null else t.raw }
                         }
+                        if (editing == t.raw) Editor(t, col, ::io) { editing = null }
                     }
                     doing.forEach { t ->
-                        SwipeLater(t.raw, col, onLater = { io { Tasks.later(root, t, day) } }, onHold = { focus(t.text) }, onTap = { io { Tasks.toggle(t, day) } }) {
+                        SwipeLater(t.raw, col, onLater = { io { Tasks.later(root, t, day) } }, onHold = { focus(t.text) }, onTap = { io { Tasks.toggle(t, day) } }, onDouble = { editing = t.raw }) {
                             Check(Tasks.clean(t.text), false, col, onTap = null)
                         }
+                        if (editing == t.raw) Editor(t, col, ::io) { editing = null }
                         if (b == Block.CONTENT) Btns {
                             Btn("POSTED", col, solid = true) {
                                 io { Ideas.linked(root, t.text)?.let { Ideas.posted(it, day) }; Tasks.toggle(t, day) }
                             }
                         }
                     }
-                    done.forEach { t -> Check(Tasks.clean(t.text), true, col, onTap = { io { Tasks.toggle(t, day) } }) }
+                    done.forEach { t ->
+                        SwipeLater(t.raw, col, onLater = {}, onHold = {}, onTap = { io { Tasks.toggle(t, day) } }, onDouble = { editing = t.raw }, swipe = false) {
+                            Check(Tasks.clean(t.text), true, col, onTap = null)
+                        }
+                        if (editing == t.raw) Editor(t, col, ::io) { editing = null }
+                    }
                     if (ideas.isNotEmpty()) {
                         Rule("IDEAS · 07 - CONTENT")
                         ideas.take(4).forEach { i ->
@@ -262,6 +280,26 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** Edit a task in place: new words, or delete it. */
+@Composable
+private fun Editor(t: Task, color: Color, io: (() -> Unit) -> Unit, close: () -> Unit) {
+    var words by remember(t.raw) { mutableStateOf(Tasks.clean(t.text).replace(Regex("\\s+$"), "")) }
+    var sure by remember(t.raw) { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().background(C.Ink).padding(8.u()), verticalArrangement = Arrangement.spacedBy(6.u())) {
+        Txt("EDIT TASK", FMono, 8, color, 0.12f)
+        Field("task words · #scan #content #personal", words, autoFocus = true, keep = true, onChange = { words = it }) { s ->
+            if (s.isNotBlank()) io { Tasks.rename(t, s) }; close()
+        }
+        Btns {
+            Btn("SAVE", color, solid = true) { if (words.isNotBlank()) io { Tasks.rename(t, words) }; close() }
+            Btn(if (sure) "SURE? DELETE" else "DELETE", if (sure) C.Red else color) {
+                if (sure) { io { Tasks.delete(t) }; close() } else sure = true
+            }
+            Btn("CANCEL", color) { close() }
         }
     }
 }
@@ -410,7 +448,7 @@ private fun Check(text: String, done: Boolean, color: Color, onTap: (() -> Unit)
             ),
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
-        if (!done) Txt("HOLD = NOW · SWIPE = LATER", FMono, 7, C.Grey, 0.06f)
+        if (!done) Txt("HOLD NOW · SWIPE LATER · 2× EDIT", FMono, 7, C.Grey, 0.04f)
     }
 }
 
@@ -435,17 +473,27 @@ fun RowScope.HabitTile(label: String, value: String, on: Boolean, onTap: () -> U
 }
 
 @Composable
-private fun Field(hint: String, start: String, onDone: (String) -> Unit) {
+private fun Field(hint: String, start: String, autoFocus: Boolean = false, keep: Boolean = false, onChange: (String) -> Unit = {}, onDone: (String) -> Unit) {
     var v by remember(start) { mutableStateOf(start) }
-    Box(Modifier.fillMaxWidth().background(C.Ink).padding(horizontal = 8.u(), vertical = 10.u())) {
+    val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
+    val fr = remember { androidx.compose.ui.focus.FocusRequester() }
+    var focused by remember { mutableStateOf(false) }
+    val imeBottom = androidx.compose.foundation.layout.WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+    // once the keyboard is up (and the list has shrunk above it), scroll this field into sight
+    LaunchedEffect(focused, imeBottom) { if (focused) { kotlinx.coroutines.delay(60); bring.bringIntoView() } }
+    if (autoFocus) LaunchedEffect(Unit) { kotlinx.coroutines.delay(80); try { fr.requestFocus() } catch (_: Exception) {} }
+    Box(
+        Modifier.fillMaxWidth().background(C.Ink).padding(horizontal = 8.u(), vertical = 10.u())
+            .bringIntoViewRequester(bring),
+    ) {
         if (v.isEmpty()) Txt(hint, FMono, 11, C.Grey)
         BasicTextField(
-            value = v, onValueChange = { v = it }, singleLine = true,
+            value = v, onValueChange = { v = it; onChange(it) }, singleLine = true,
             textStyle = TextStyle(fontFamily = FMono, fontSize = 13.us(), color = C.Paper),
             cursorBrush = SolidColor(B.Content),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { onDone(v); v = "" }),
-            modifier = Modifier.fillMaxWidth(),
+            keyboardActions = KeyboardActions(onDone = { onDone(v); if (!keep) v = "" }),
+            modifier = Modifier.fillMaxWidth().focusRequester(fr).onFocusChanged { focused = it.isFocused },
         )
     }
 }
@@ -453,7 +501,7 @@ private fun Field(hint: String, start: String, onDone: (String) -> Unit) {
 
 /** Hold: "I'm doing this now". Swipe sideways until it buzzes, then let go: later. */
 @Composable
-private fun SwipeLater(key: String, face: Color, onLater: () -> Unit, onHold: () -> Unit, onTap: (() -> Unit)? = null, content: @Composable () -> Unit) {
+private fun SwipeLater(key: String, face: Color, onLater: () -> Unit, onHold: () -> Unit, onTap: (() -> Unit)? = null, onDouble: (() -> Unit)? = null, swipe: Boolean = true, content: @Composable () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val reach = 96.u()
     var dx by remember(key) { mutableStateOf(0f) }
@@ -461,6 +509,7 @@ private fun SwipeLater(key: String, face: Color, onLater: () -> Unit, onHold: ()
     val later by rememberUpdatedState(onLater)
     val hold by rememberUpdatedState(onHold)
     val tap by rememberUpdatedState(onTap)
+    val double by rememberUpdatedState(onDouble)
     Box(Modifier.fillMaxWidth().background(if (dx != 0f) C.Ink else Color.Transparent)) {
         if (dx != 0f) Box(Modifier.matchParentSize().padding(horizontal = 10.u()), contentAlignment = if (dx > 0) Alignment.CenterStart else Alignment.CenterEnd) {
             Txt(if (armed) "LET GO" else "LATER", FArchivo, 12, if (armed) B.Content else C.Paper)
@@ -469,7 +518,8 @@ private fun SwipeLater(key: String, face: Color, onLater: () -> Unit, onHold: ()
             Modifier
                 .offset { IntOffset(dx.roundToInt(), 0) }
                 .background(if (dx != 0f) face else Color.Transparent)
-                .pointerInput(key) {
+                .pointerInput(key, swipe) {
+                    if (!swipe) return@pointerInput
                     detectHorizontalDragGestures(
                         onDragEnd = { if (armed) later(); dx = 0f; armed = false },
                         onDragCancel = { dx = 0f; armed = false },
@@ -484,6 +534,7 @@ private fun SwipeLater(key: String, face: Color, onLater: () -> Unit, onHold: ()
                 .pointerInput(key) {
                     detectTapGestures(
                         onTap = { tap?.let { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); it() } },
+                        onDoubleTap = { double?.let { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); it() } },
                         onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); hold() },
                     )
                 },
