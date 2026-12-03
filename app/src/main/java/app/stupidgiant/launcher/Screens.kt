@@ -70,7 +70,6 @@ fun HomeScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     fun swap(ref: AppRef) { Ui.slotTarget.value = ref; go(Screen.SlotPick) }
     val now by rememberNow()
-    val time = now.format(DateTimeFormatter.ofPattern("HH:mm"))
     val date = now.format(DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", Locale.ENGLISH)).uppercase()
     val day = ChronoUnit.DAYS.between(Config.EVERYDAY_START, now.toLocalDate()) + 1
     val battery by rememberBattery()

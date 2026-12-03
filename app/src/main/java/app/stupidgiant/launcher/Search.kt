@@ -322,7 +322,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
             delay(if (n == 0) 30L else 150L)
             try { fr.requestFocus() } catch (_: Exception) {}
             kb?.show()
-            ViewCompat.getWindowInsetsController(view)?.show(WindowInsetsCompat.Type.ime())
+            (view.context as? android.app.Activity)?.window?.let { androidx.core.view.WindowCompat.getInsetsController(it, view).show(WindowInsetsCompat.Type.ime()) }
         }
     }
 
