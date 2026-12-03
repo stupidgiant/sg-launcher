@@ -193,7 +193,7 @@ fun DoomScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Ink, border = 2, borderColor = C.Paper, onLongClick = { showKey = !showKey }) {
-            Abs(l = 8, t = 2) { Txt("DOOMSCROLL", FAnton, 68, C.Paper, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { Txt("DOOMSCROLL", FAnton, 58, C.Paper, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt("[ 無限 ]", FPixel, 13, C.Paper) }
             Abs(l = 10, b = 8) {
                 Txt(
