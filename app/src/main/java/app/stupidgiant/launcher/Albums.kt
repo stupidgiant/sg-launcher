@@ -237,8 +237,11 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     val signedIn by Spotify.signedIn.collectAsState()
     val now by Spotify.now.collectAsState()
     val favTick by Spotify.favTick.collectAsState()
-    val offline by Spotify.offline.collectAsState()
+    val marked by Spotify.offline.collectAsState()
     val bag by Spotify.bag.collectAsState()
+    // offline = what you marked by hand + everything in the bag (that playlist is downloaded in Spotify)
+    val bagIds = remember(bag) { bag.map { it.id }.toSet() }
+    val offline = remember(marked, bagIds) { marked + bagIds }
     var configured by remember { mutableStateOf(Spotify.configured(app)) }
     var filter by remember { mutableStateOf<String?>(null) }
     var shelf by remember { mutableStateOf<String?>(null) }
@@ -377,6 +380,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
                 isFav = stacks.firstOrNull { it.artistId == held.artistId }?.fav?.id == held.id,
                 canFav = theirs.size >= 2,
                 isOffline = held.id in offline,
+                inBag = held.id in bagIds,
                 onPlay = { play(held); menu = null },
                 onOpen = { Spotify.openInSpotify(ctx, held.id); menu = null },
                 onFav = { Spotify.setFavourite(app, held); menu = null },
@@ -653,7 +657,7 @@ private fun Field(label: String, value: String, onChange: (String) -> Unit) {
 /** Hold a CD: play, open in Spotify, make it the artist's favourite, mark it as downloaded. */
 @Composable
 private fun HoldMenu(
-    a: Album, isFav: Boolean, canFav: Boolean, isOffline: Boolean,
+    a: Album, isFav: Boolean, canFav: Boolean, isOffline: Boolean, inBag: Boolean,
     onPlay: () -> Unit, onOpen: () -> Unit, onFav: () -> Unit, onOffline: () -> Unit, onClose: () -> Unit,
 ) {
     Box(
@@ -685,7 +689,12 @@ private fun HoldMenu(
                     if (isFav) onClose else onFav,
                 )
             }
-            MenuRow(if (isOffline) "⬇  MARKED OFFLINE · UNMARK" else "⬇  MARK OFFLINE (DOWNLOADED)", C.Paper, onOffline)
+            if (inBag) {
+                // the bag playlist is downloaded in Spotify, so these are offline by definition
+                MenuRow("⬇  OFFLINE · IT'S IN THE BAG", C.Lime, onClose)
+            } else {
+                MenuRow(if (isOffline) "⬇  MARKED OFFLINE · UNMARK" else "⬇  MARK OFFLINE (DOWNLOADED)", C.Paper, onOffline)
+            }
         }
     }
 }
@@ -768,3 +777,24 @@ private fun Bag(
         }
     }
 }
+
+/**
+ * The bag's covers as a row of small squares, for the Spotify tiles on Home and the pinned page.
+ * Draws nothing until the bag has synced at least once.
+ */
+@Composable
+fun BagStrip(size: Int, gap: Int, max: Int = 5) {
+    val ctx = LocalContext.current
+    val bag by Spotify.bag.collectAsState()
+    LaunchedEffect(Unit) { withContext(Dispatchers.IO) { Spotify.init(ctx.applicationContext) } }
+    Row(horizontalArrangement = Arrangement.spacedBy(gap.u())) {
+        for (a in bag.take(max)) {
+            Box(Modifier.size(size.u()).border(1.5.dp, C.Ink)) {
+                Cover(a, Modifier.fillMaxSize(), titleSize = 6)
+            }
+        }
+    }
+}
+
+@Composable
+fun bagHasCovers(): Boolean = Spotify.bag.collectAsState().value.isNotEmpty()
