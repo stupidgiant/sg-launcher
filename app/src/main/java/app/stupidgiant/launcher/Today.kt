@@ -2,6 +2,7 @@
 
 package app.stupidgiant.launcher
 
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -339,7 +340,7 @@ private fun Header(day: LocalDate, toSort: Int, open: Int, go: (Screen) -> Unit)
 @Composable
 fun Card(name: String, color: Color, count: String, tongue: Float? = null, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().background(color).padding(start = 8.u(), end = 8.u(), top = 6.u(), bottom = 8.u()), verticalArrangement = Arrangement.spacedBy(5.u())) {
+        Column(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 400f)).background(color).padding(start = 8.u(), end = 8.u(), top = 6.u(), bottom = 8.u()), verticalArrangement = Arrangement.spacedBy(5.u())) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Txt(name, FArchivo, 16, C.Ink, 0.02f)
                 Box(Modifier.weight(1f).padding(horizontal = 8.u()).height(8.u())) { Dashes(C.Ink) }

@@ -91,7 +91,7 @@ fun WidgetsScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 80, C.Magenta, onClick = { edit = !edit }) {
-            Abs(l = 8, t = 2) { Txt("WIDGETS", FAnton, 66, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("WIDGETS", FAnton, 66, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt("[ ウィジェット ]", FPixel, 12, C.Ink) }
             Abs(r = 10, t = 30) { Txt("${Widgets.ids.size} PLACED", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 10, b = 8) { Txt(if (edit) "TAP · DONE" else "TAP · EDIT", FMono, 8, C.Ink, 0.12f) }
@@ -161,7 +161,7 @@ fun WidgetPickScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 80, C.Lime) {
-            Abs(l = 8, t = 2) { Txt("PICK ONE", FAnton, 66, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("PICK ONE", FAnton, 66, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt("[ 追加 ]", FPixel, 12, C.Ink) }
             Abs(r = 10, t = 30) { Txt("${list.size} WIDGETS", FMono, 8, C.Ink, 0.1f) }
         }

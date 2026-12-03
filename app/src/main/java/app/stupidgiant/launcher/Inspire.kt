@@ -139,10 +139,11 @@ fun DoomStrip(x: Int, y: Int, w: Int, h: Int, go: (Screen) -> Unit) {
         bad.forEachIndexed { i, a ->
             val lim = Doom.limit(ctx, a)
             val f = if (lim <= 0) 0f else (Doom.minutes(ctx, a, used).toFloat() / lim).coerceIn(0f, 1f)
+            val sf = sweep(f)
             val by = 44 + i * 12
             Abs(l = 8, t = by - 2) { Txt(a.name.take(2), FMono, 7, C.Paper, 0.1f) }
             Box(Modifier.offset(28.u(), by.u()).size((w - 40).u(), 6.u()).background(C.Dim)) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(if (f >= 1f) C.Grey else C.Paper))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(sf).background(if (f >= 1f) C.Grey else C.Paper))
             }
         }
         StaticFx(fx.v)
@@ -172,7 +173,7 @@ fun InspireScreen(go: (Screen) -> Unit) {
             p?.let { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 ?: Toast.makeText(ctx, "No painting yet: it loads the first time you're online", Toast.LENGTH_SHORT).show()
         }) {
-            if (p?.image != null) Image(p.image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alpha = if (LocalSleep.current) 0.35f else 1f)
+            if (p?.image != null) Image(p.image, null, Modifier.fillMaxSize().kenBurns(!LocalSleep.current), contentScale = ContentScale.Crop, alpha = if (LocalSleep.current) 0.35f else 1f)
             else Stripes(378, 300, C.Purple, C.Orange, 16)
             Box(Modifier.align(Alignment.TopStart).padding(8.u()).background(C.Lime)) {
                 Box(Modifier.padding(horizontal = 8.u(), vertical = 3.u())) { Txt("PAINTING OF THE DAY · 今日の名画", FMono, 8, C.Ink, 0.12f) }
@@ -189,6 +190,7 @@ fun InspireScreen(go: (Screen) -> Unit) {
             val lim = Doom.limit(ctx, a)
             val min = Doom.minutes(ctx, a, used)
             val f = if (lim > 0) (min.toFloat() / lim).coerceIn(0f, 1f) else 0f
+            val sf = sweep(f)
             val full = lim > 0 && f >= 1f
             val col = if (full) C.Grey else colors[i % colors.size]
             Tile(6, y, 378, 92, col, onClick = { open(a) }, onDoubleClick = { open(a, web = true) },
@@ -205,7 +207,7 @@ fun InspireScreen(go: (Screen) -> Unit) {
                     )
                 }
                 if (lim > 0) Box(Modifier.align(Alignment.BottomStart).padding(start = 12.u(), bottom = 8.u()).size(300.u(), 7.u()).background(C.Ink.copy(alpha = 0.25f))) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(C.Ink))
+                    Box(Modifier.fillMaxHeight().fillMaxWidth(sf).background(C.Ink))
                 }
                 Abs(r = 10, b = 2) { Txt(if (lim > 0) "%02d".format(min) else "∞", FAnton, 30, C.Ink, 0f, 1.1f) }
             }

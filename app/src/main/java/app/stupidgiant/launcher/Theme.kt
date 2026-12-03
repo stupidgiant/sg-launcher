@@ -2,6 +2,7 @@
 
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.text.style.LineHeightStyle
@@ -149,6 +150,12 @@ fun Tile(
             val b = c.boundsInWindow()
             bounds = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
         }
+        .drawWithContent {
+            drawContent()
+            // the frame arrives first, then the tile fills it
+            val a = if (page != null) (page() * 1.6f - stagger * 0.6f).coerceIn(0f, 1f) else appear.value
+            if (a < 0.98f) drawRect(C.Paper.copy(alpha = (1f - a) * 0.8f), style = androidx.compose.ui.graphics.drawscope.Stroke(1.5f * density))
+        }
         .graphicsLayer {
             // on the pages the squares follow your finger, each a little behind the one before
             val a = if (page != null) (page() * 1.6f - stagger * 0.6f).coerceIn(0f, 1f) else appear.value
@@ -170,7 +177,7 @@ fun Tile(
                     onLongClick()
                 },
                 onDoubleTap = if (onDoubleClick == null) null else { _ -> onDoubleClick() },
-                onTap = { Ui.tapped(bounds); onClick?.invoke() },
+                onTap = { Ui.tapped(bounds); Motion.tapped(bounds, bg); onClick?.invoke() },
             )
         }
     }

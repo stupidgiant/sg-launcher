@@ -352,7 +352,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Cyan) {
-            Abs(l = 8, t = 2) { Txt("FIND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("FIND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 検索 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("APPS · SETTINGS · FILES", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 50, t = 44) {

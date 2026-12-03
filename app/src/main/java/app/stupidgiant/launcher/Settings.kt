@@ -112,7 +112,7 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Orange) {
-            Abs(l = 8, t = 2) { Txt("SETTINGS", FAnton, 80, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("SETTINGS", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 10) { Txt("[ 設定 ]", FPixel, 14, C.Ink) }
             Abs(l = 10, b = 8) {
                 Txt(if (missing == 0) "ALL PERMISSIONS ON" else "$missing PERMISSION${if (missing == 1) "" else "S"} OFF", FMono, 9, C.Ink, 0.1f)

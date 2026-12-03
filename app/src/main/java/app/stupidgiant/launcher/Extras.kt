@@ -62,7 +62,7 @@ fun SlotPickScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Lime) {
-            Abs(l = 8, t = 2) { Txt("SWAP", FAnton, 80, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("SWAP", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt("[ 交換 ]", FPixel, 13, C.Ink) }
             Abs(r = 10, t = 30) { Txt("TILE: ${target.label.uppercase().take(14)}", FMono, 9, C.Ink, 0.1f) }
             Abs(r = 10, t = 46) { Txt("PICK THE APP IT OPENS", FMono, 8, C.Ink, 0.1f) }

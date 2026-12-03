@@ -191,6 +191,7 @@ fun DoomTile(x: Int, y: Int, w: Int, h: Int, go: (Screen) -> Unit) {
             val pk = Doom.pkg(ctx, a)
             val lim = Doom.limit(ctx, a)
             val f = if (lim <= 0) 0f else (Doom.minutes(ctx, a, used).toFloat() / lim).coerceIn(0f, 1f)
+            val sf = sweep(f)
             val bx = w - 14 - (limited.size - 1 - i) * 12
             Box(Modifier.offset((bx - 1).u(), 10.u()).size(9.u(), barH.u()).background(C.Dim))
             Box(Modifier.offset((bx - 1).u(), (10 + barH * (1 - f)).u()).size(9.u(), (barH * f).u()).background(if (f >= 1f) C.Grey else C.Paper))
@@ -218,7 +219,7 @@ fun DoomScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Ink, border = 2, borderColor = C.Paper, onLongClick = { showKey = !showKey }) {
-            Abs(l = 8, t = 2) { Txt("DOOMSCROLL", FAnton, 58, C.Paper, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("DOOMSCROLL", FAnton, 58, C.Paper, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt("[ 無限 ]", FPixel, 13, C.Paper) }
             Abs(l = 10, b = 8) {
                 Txt(
@@ -234,12 +235,13 @@ fun DoomScreen(go: (Screen) -> Unit) {
             val lim = Doom.limit(ctx, a)
             val min = Doom.minutes(ctx, a, used)
             val f = if (lim > 0) (min.toFloat() / lim).coerceIn(0f, 1f) else 0f
+            val sf = sweep(f)
             val full = lim > 0 && f >= 1f
             val unlocked = Doom.unlocked == a.key
             Tile(6, y, 378, 112, C.Ink, border = 2, borderColor = if (full) C.Dim else C.Paper, onClick = { open(a) }, onDoubleClick = { open(a, web = true) },
                 onLongClick = { if (!full) Doom.nextLimit(ctx, a) else Toast.makeText(ctx, "Limit already hit. It resets at midnight.", Toast.LENGTH_SHORT).show() }) {
                 // the fill: grows left to right as today's minutes pile up
-                if (lim > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(if (full) C.Panel else Color.White.copy(alpha = 0.13f)))
+                if (lim > 0) Box(Modifier.fillMaxHeight().fillMaxWidth(sf).background(if (full) C.Panel else Color.White.copy(alpha = 0.13f)))
                 if (full) Stripes(378, 112, Color.Transparent, C.Panel, 10)
                 val fg = if (full) C.Dim else C.Paper
                 Abs(l = 10, t = 2) { Txt(a.name, FAnton, 46, fg, 0f, 1.1f) }
@@ -256,11 +258,11 @@ fun DoomScreen(go: (Screen) -> Unit) {
                         FMono, 8, if (full) C.Grey else C.Paper, 0.1f,
                     )
                 }
-                Abs(r = 10, b = 6) { Txt(if (lim > 0) "%02d/%02d".format(min, lim) else "∞", FAnton, 30, fg, 0f, 1.1f) }
+                Abs(r = 10, b = 6) { RollTxt(if (lim > 0) "%02d/%02d".format(min, lim) else "∞", FAnton, 30, fg, 0f, 1.1f) }
                 // the bar
                 if (lim > 0) {
                     Box(Modifier.align(Alignment.BottomStart).padding(start = 12.u(), bottom = 10.u()).size(220.u(), 8.u()).background(C.Dim)) {
-                        Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(if (full) C.Grey else C.Paper))
+                        Box(Modifier.fillMaxHeight().fillMaxWidth(sf).background(if (full) C.Grey else C.Paper))
                     }
                 }
             }

@@ -301,6 +301,7 @@ fun Root(requestPhotos: () -> Unit) {
                         else -> Unit
                     }
                 }
+                TransitionOverlay(if (screen in PAGES) Screen.Home else screen)
             }
         }
     }

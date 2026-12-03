@@ -89,7 +89,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             Abs(l = 60, t = 10) { VTxt("NAME ONLY · NO PREVIEW", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 10, t = 8) { VTxt("チャット", FPixel, 13, C.Ink) }
             val counting = remember(now) { SignalListener.enabled(ctx) }
-            Abs(r = 10, b = 28) { Txt(if (counting) "[%02d]".format(waiting) else "[--]", FPixel, 30, C.Ink) }
+            Abs(r = 10, b = 28) { RollTxt(if (counting) "[%02d]".format(waiting) else "[--]", FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt(if (counting) "PEOPLE WAITING" else "COUNT OFF · SETUP", FArchivo, 12, if (counting) C.Ink else C.Red, 0.06f) }
             BubblesFx(fxChat.v)
         }
@@ -111,7 +111,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             }
             Abs(l = 8, t = 8) { Txt("EVERYDAY · DAY", FMono, 8, C.Cyan, 0.12f) }
             Abs(r = 8, t = 6) { Txt("毎日", FPixel, 12, C.Paper) }
-            Abs(l = 8, b = 0) { Txt(day.toString(), FAnton, 68, C.Paper, 0f, 1.05f) }
+            Abs(l = 8, b = 0) { RollTxt(day.toString(), FAnton, 68, C.Paper, 0f, 1.05f) }
             FlipFx(fxFlip.v, flip.first)
         }
 
@@ -210,7 +210,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         val modeLabel = Modes.label()
         Tile(196, 666, 188, 100, C.Magenta, onClick = { Modes.next(ctx) }, onLongClick = { go(Screen.Mode) }) {
             Abs(l = 10, t = 8) { Txt("BATTERY", FMono, 9, C.Ink, 0.12f) }
-            Abs(l = 8, t = 14) { Txt("$battery", FAnton, 64, C.Ink, 0f, 1.1f) }
+            Abs(l = 8, t = 14) { RollTxt("$battery", FAnton, 64, C.Ink, 0f, 1.1f) }
             Abs(r = 8, t = 8) { Txt("$modeLabel · 電池", FPixel, 12, C.Ink) }
             Row(
                 Modifier.align(Alignment.BottomStart).padding(start = 10.u(), end = 10.u(), bottom = 8.u()).fillMaxWidth(),
@@ -439,7 +439,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
-            Abs(l = 8, t = 2) { Txt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS", FMono, 9, C.Ink, 0.1f) }
             Abs(r = 50, t = 44) { Txt(if (showHidden) "HIDDEN · TAP TO LEAVE" else "NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
@@ -604,7 +604,7 @@ fun IndexScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Lime) {
-            Abs(l = 8, t = 2) { Txt("INDEX", FAnton, 90, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("INDEX", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ インデックス ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS · ALL SHOWN", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Lime, C.Ink, 4) }

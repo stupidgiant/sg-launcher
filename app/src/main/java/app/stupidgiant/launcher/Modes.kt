@@ -67,7 +67,7 @@ fun ModeScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 80, C.Magenta) {
-            Abs(l = 8, t = 2) { Txt("MODE", FAnton, 66, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("MODE", FAnton, 66, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt("[ モード ]", FPixel, 12, C.Ink) }
             Abs(r = 10, t = 30) { Txt("NOW: ${Modes.label()}", FMono, 9, C.Ink, 0.1f) }
         }
