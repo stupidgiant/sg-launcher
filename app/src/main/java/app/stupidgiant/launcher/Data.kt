@@ -135,6 +135,7 @@ object Ui {
     val homeTick = mutableIntStateOf(0)
     /** Goes up when the Spotify login comes back, to show the CD wall. */
     val albumsTick = mutableIntStateOf(0)
+    val idsTick = mutableIntStateOf(0)
     /** Which tile is being swapped to another app. */
     val slotTarget = androidx.compose.runtime.mutableStateOf<AppRef?>(null)
     /** Goes up to jump to the launcher's settings from anywhere (search). */

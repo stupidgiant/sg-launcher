@@ -5,6 +5,8 @@
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- PAPERS: passport/ID unlock with fingerprint or PIN -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Where you were today, written to the daily note (location: for Map View, place: for reading). -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
