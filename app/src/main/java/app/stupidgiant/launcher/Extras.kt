@@ -145,7 +145,7 @@ class LockService : AccessibilityService() {
 
     // ---- websites: while a browser is in front, look at its address bar every few seconds
     private val browsers = setOf(
-        "com.android.chrome", "com.chrome.beta", "com.sec.android.app.sbrowser", "com.vivaldi.browser",
+        "com.android.chrome", "com.chrome.beta", "com.sec.android.app.sbrowser", "com.mi.globalbrowser", "com.android.browser", "com.vivaldi.browser",
         "org.mozilla.firefox", "org.mozilla.firefox_beta", "com.brave.browser", "com.microsoft.emmx",
         "com.opera.browser", "com.opera.mini.native", "com.duckduckgo.mobile.android", "com.kiwibrowser.browser",
         "org.chromium.chrome", "com.google.android.googlequicksearchbox",

@@ -28,6 +28,9 @@ private class Row(val title: String, val why: String, val on: Boolean?, val act:
 private class Section(val name: String, val kanji: String, val rows: List<Row>)
 
 object Perms {
+    /** Xiaomi / Redmi / POCO (HyperOS): a few extra switches are needed. */
+    val xiaomi = android.os.Build.MANUFACTURER.lowercase() in setOf("xiaomi", "redmi", "poco")
+
     fun isHome(c: Context): Boolean {
         val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
         return c.packageManager.resolveActivity(i, 0)?.activityInfo?.packageName == c.packageName
@@ -81,7 +84,16 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
             },
             Row("ALARMS & REMINDERS", "FOCUS ENDS ON THE MINUTE", Perms.exactAlarms(ctx)) { open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg = true) },
             Row("GREYED OUT?", "APP INFO > ⋮ > ALLOW RESTRICTED SETTINGS", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
-        )),
+        ) + if (Perms.xiaomi) listOf(
+            // HyperOS kills background services hard: without these the WhatsApp count and the band buzz go quiet
+            Row("XIAOMI · AUTOSTART", "KEEPS THE PEOPLE COUNT + BUZZ ALIVE", null) {
+                try {
+                    ctx.startActivity(Intent().setClassName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                } catch (_: Exception) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) }
+            },
+            Row("XIAOMI · BATTERY SAVER", "APP INFO > BATTERY SAVER > NO RESTRICTIONS", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
+            Row("XIAOMI · OTHER PERMISSIONS", "APP INFO > OTHER PERMISSIONS > OPEN NEW WINDOWS IN BG", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
+        ) else emptyList()),
         Section("LOOK", "外観", listOf(
             Row("MODE · ${Modes.label()}", "AUTO / NIGHT / SLEEP / DAY · HOURS", null) { go(Screen.Mode) },
             Row("LOCK SCREEN", "BLACK AMOLED · LIVE WALLPAPER", LockWallpaper.isActive(ctx)) { LockWallpaper.pick(ctx) },
