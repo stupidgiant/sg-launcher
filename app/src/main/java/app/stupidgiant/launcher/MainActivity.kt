@@ -35,6 +35,8 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
@@ -75,6 +77,15 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AColor.TRANSPARENT),
         )
+        // 144 Hz panel: HyperOS keeps third-party apps at 60 unless they ask, so ask for the
+        // fastest mode at the current resolution (the LTPO panel still drops low when nothing moves)
+        display?.let { d ->
+            val cur = d.mode
+            d.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .maxByOrNull { it.refreshRate }
+                ?.let { best -> window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId } }
+        }
         setContent {
             Root(requestPhotos = { photoPermission.launch(Manifest.permission.READ_MEDIA_IMAGES) })
         }
@@ -253,14 +264,19 @@ fun Root(requestPhotos: () -> Unit) {
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(if (night) Color.Black else C.Ink)) {
-        // fit the 390x844 design inside any screen (phone fills it, tablet gets black side bars)
-        val u = minOf(maxWidth.value / 390f, maxHeight.value / 844f)
+        // fit the 390x844 design inside any screen (phone fills it, tablet gets black side bars).
+        // The design keeps 18 units free at the bottom for a gesture pill. Xiaomi (HyperOS) forces the
+        // three-button bar on any launcher that isn't its own, and that bar is taller: then the tiles
+        // (which end at 826) are fitted above it instead of sliding under the buttons.
+        val navDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp().value }
+        val full = minOf(maxWidth.value / 390f, maxHeight.value / 844f)
+        val u = if (navDp > 18f * full) minOf(full, maxWidth.value / 390f, (maxHeight.value - navDp) / 826f) else full
         // ignore the phone's font-size setting: the layout is drawn to exact sizes, and a bigger
         // system font was blowing up the clock, the battery and the other numbers
         val d = LocalDensity.current
         CompositionLocalProvider(LocalU provides u, LocalNight provides night, LocalSleep provides sleep, LocalDensity provides Density(d.density, 1f)) {
             Box(
-                Modifier.align(Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)
+                Modifier.align(if (u < full) Alignment.TopCenter else Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)
                     .graphicsLayer { renderEffect = if (sleep) sleepFx else null },
             ) {
                 val gestures = Modifier.fillMaxSize()

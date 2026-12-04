@@ -1,6 +1,6 @@
 # sg-launcher
 
-A launcher for the Galaxy S23+ built from the Marathon-style mosaic mockup: loud tiles, quiet function.
+A launcher (now on the Xiaomi 15T Pro, first built for the Galaxy S23+) built from the Marathon-style mosaic mockup: loud tiles, quiet function.
 
 - **Home** – clock, Signal (with a people-waiting count, never message text), your latest Everyday render and day counter, Camera, EZ GO, Obsidian, Index, Focus, battery.
 - **Index** – every app as a spec-sheet row with today's screen time. Rows turn red when over the limit set in `Config.kt`.
@@ -14,11 +14,19 @@ A launcher for the Galaxy S23+ built from the Marathon-style mosaic mockup: loud
 3. Open the app once and go to Settings (search "settings", or hold the battery tile and tap SETTINGS). Turn on everything marked OFF: Home app, Usage access, Notification access, Do Not Disturb, Photos.
 4. Settings → Apps → Choose default apps → Home app → SG.
 
+## Xiaomi 15T Pro (HyperOS)
+
+- **Screen**: 1280 x 2772 is the same shape as the 390 x 844 design, so the mosaic fills it edge to edge, just a bit bigger.
+- **Navigation**: HyperOS only allows full-screen gestures with its own launcher. With SG as Home you get the three-button bar; the layout detects it and sits above it instead of under it. SG's own swipes (left/right pages, up for drawer, down for shade) all still work.
+- **144 Hz**: SG asks for the panel's top refresh rate so tile animations are smooth.
+- **Keep it alive**: in Settings, the XIAOMI rows open Autostart, Battery saver (set *No restrictions*) and Other permissions. Without them HyperOS kills the WhatsApp count and the band buzz.
+- Camera and Gallery tiles open Xiaomi's apps (Samsung and Pixel ones are still tried as fallbacks).
+
 ## Night mode (AMOLED)
 
 At night every tile loses its fill and keeps a thin coloured outline on pure black, so almost no pixels are lit.
 By default it switches on between 20:00 and 07:00 (`Config.NIGHT`, `NIGHT_START`, `NIGHT_END`).
-Set `NIGHT = NightMode.SYSTEM` to follow Samsung's dark mode instead (Settings > Display > Dark mode > Turn on as scheduled > Sunset to sunrise).
+Set `NIGHT = NightMode.SYSTEM` to follow the phone's dark mode instead (Xiaomi: Settings > Display > Dark mode > Schedule).
 Tap the battery tile on Home to cycle AUTO / NIGHT / DAY by hand.
 
 ## Tweak
@@ -30,7 +38,7 @@ Everyday start date (day 1 = 2020-01-15, which gives 2514 on 2 Dec 2026), the re
 
 - The lock screen can't be replaced by an app on Android; see the notes in the design canvas.
 - Focus mode releases Do Not Disturb when you open the app after the timer ends (no background alarm yet).
-- Samsung's swipe-up gesture sometimes needs "Home app" to be set explicitly; test early.
+- Samsung's swipe-up gesture sometimes needs "Home app" to be set explicitly; on Xiaomi there are no system gestures with any third-party launcher (see above).
 - First CI builds failed on the Android SDK setup step; fixed by using the SDK already on the GitHub runner.
 
 Fonts (Anton, Archivo, JetBrains Mono, DotGothic16) are SIL OFL, from Google Fonts.

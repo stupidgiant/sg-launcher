@@ -45,12 +45,13 @@ import java.time.LocalTime
 import java.time.ZoneId
 
 /** [pkg] is tried first, then [label], then each of [alts] (all matched against app names, case-insensitive). */
-data class AppRef(val label: String, val pkg: String? = null, val alts: List<String> = emptyList())
+/** [more]: other package names to try, for the same kind of app on other brands (Samsung, Xiaomi, Pixel). */
+data class AppRef(val label: String, val pkg: String? = null, val alts: List<String> = emptyList(), val more: List<String> = emptyList())
 data class AppInfo(val label: String, val pkg: String)
 
 /** How the AMOLED night look is switched on. */
 enum class NightMode {
-    /** Follow Samsung's dark mode (Settings > Display > Dark mode > Turn on as scheduled > Sunset to sunrise). */
+    /** Follow the phone's dark mode (Xiaomi: Settings > Display > Dark mode > Schedule; Samsung: Display > Dark mode > Turn on as scheduled). */
     SYSTEM,
     /** Use the fixed window below. Works with no phone settings at all. */
     TIME,
@@ -80,7 +81,7 @@ object Config {
 
     const val FOCUS_MINUTES = 90
 
-    val CAMERA = AppRef("Camera", "com.sec.android.app.camera")
+    val CAMERA = AppRef("Camera", "com.android.camera", more = listOf("com.sec.android.app.camera", "com.google.android.GoogleCamera"))
     val SIGNAL = AppRef("Signal", "org.thoughtcrime.securesms")
     /** The messenger on the Home tile. Its unread chats are what the PEOPLE WAITING count shows. */
     val CHAT = AppRef("WhatsApp", "com.whatsapp")
@@ -96,7 +97,7 @@ object Config {
     const val STILLWORD_URL = "https://stupidgiant.github.io/fast-reader-2000/"
     val CHATGPT = AppRef("ChatGPT", "com.openai.chatgpt")
     val OBSIDIAN = AppRef("Obsidian", "md.obsidian")
-    val GALLERY = AppRef("Gallery", "com.sec.android.gallery3d")
+    val GALLERY = AppRef("Gallery", "com.miui.gallery", more = listOf("com.sec.android.gallery3d", "com.google.android.apps.photos"))
 
     // Pinned page (swipe left on Home)
     val SPOTIFY = AppRef("Spotify", "com.spotify.music")
@@ -239,7 +240,7 @@ object Apps {
         Slots.get(ctx, ref)?.takeIf { ctx.packageManager.getLaunchIntentForPackage(it) != null }?.let { return it }
         val key = ref.label + "|" + ref.pkg
         resolved[key]?.let { return it }
-        ref.pkg?.takeIf { ctx.packageManager.getLaunchIntentForPackage(it) != null }?.let { resolved[key] = it; return it }
+        (listOfNotNull(ref.pkg) + ref.more).firstOrNull { ctx.packageManager.getLaunchIntentForPackage(it) != null }?.let { resolved[key] = it; return it }
         val all = list(ctx)
         for (name in listOf(ref.label) + ref.alts) {
             all.firstOrNull { it.label.contains(name, ignoreCase = true) }?.let { resolved[key] = it.pkg; return it.pkg }
