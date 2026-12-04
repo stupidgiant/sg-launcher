@@ -250,6 +250,14 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
         })
     }
 
+    // quick conversions: "87k min", "100 usd", "L 500 to eur"
+    out.addAll(Convert.hits(ctx, query))
+
+    // ID papers behind the fingerprint
+    if (IdVault.matches(low = query.lowercase())) {
+        out.add(0, Hit("ID", "PAPERS · PASSPORT · ID", "behind your fingerprint") { _ -> Ui.idsTick.intValue++ })
+    }
+
     // Apps: name starts with the query first, then any word starts with it, then contains it.
     Hidden.init(ctx)
     val hidden = Hidden.set.toSet()
@@ -345,7 +353,9 @@ fun SearchScreen(go: (Screen) -> Unit) {
         }
     }
 
-    val hits by produceState(emptyList<Hit>(), q, indexed) {
+    LaunchedEffect(Unit) { Rates.refresh(ctx) }
+    val rates by Rates.tick
+    val hits by produceState(emptyList<Hit>(), q, indexed, rates) {
         delay(60) // wait for the next keystroke before searching
         value = withContext(Dispatchers.Default) { runSearch(ctx, q) }
     }
@@ -373,7 +383,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()).focusRequester(fr),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (q.isEmpty()) Txt("[ APP · SETTING · FILE · /PATH · 2+2 ]", FArchivo, 16, C.Ink, 0.04f)
+                        if (q.isEmpty()) Txt("[ APP · FILE · 2+2 · 87K MIN · 50 USD ]", FArchivo, 16, C.Ink, 0.04f)
                         inner()
                     }
                 },

@@ -199,6 +199,7 @@ fun Root(requestPhotos: () -> Unit) {
     LaunchedEffect(Widgets.addedTick.intValue) { if (Widgets.addedTick.intValue > 0) screen = Screen.Widgets }
     LaunchedEffect(Ui.todayTick.intValue) { if (Ui.todayTick.intValue > 0) screen = Screen.Today }
     LaunchedEffect(Ui.albumsTick.intValue) { if (Ui.albumsTick.intValue > 0) screen = Screen.Albums }
+    LaunchedEffect(Ui.idsTick.intValue) { if (Ui.idsTick.intValue > 0) screen = Screen.Ids }
     LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
 
     val pager = rememberPagerState(initialPage = 1) { PAGES.size }
@@ -313,6 +314,7 @@ fun Root(requestPhotos: () -> Unit) {
                         Screen.Inspire -> InspireScreen { screen = it }
                         Screen.Pause -> PauseScreen { screen = it }
                         Screen.Widgets -> WidgetsScreen { screen = it }
+                        Screen.Ids -> IdsScreen { screen = it }
                         else -> Unit
                     }
                 }
