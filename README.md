@@ -14,9 +14,9 @@ A launcher (now on the Xiaomi 15T Pro, first built for the Galaxy S23+) built fr
 3. Open the app once and go to Settings (search "settings", or hold the battery tile and tap SETTINGS). Turn on everything marked OFF: Home app, Usage access, Notification access, Do Not Disturb, Photos.
 4. Settings → Apps → Choose default apps → Home app → SG.
 
-## Xiaomi 15T Pro (HyperOS)
+## Xiaomi 15 / 15T Pro (HyperOS)
 
-- **Screen**: 1280 x 2772 is the same shape as the 390 x 844 design, so the mosaic fills it edge to edge, just a bit bigger.
+- **Screen**: the 15T Pro (1280 x 2772) is the same shape as the 390 x 844 design. The Xiaomi 15 (1200 x 2670) is a little taller: the mosaic fills the width, stays pinned under the status bar, and the spare sliver sits at the bottom.
 - **Navigation**: HyperOS only allows full-screen gestures with its own launcher. With SG as Home you get the three-button bar; the layout detects it and sits above it instead of under it. SG's own swipes (left/right pages, up for drawer, down for shade) all still work.
 - **144 Hz**: SG asks for the panel's top refresh rate so tile animations are smooth.
 - **Keep it alive**: in Settings, the XIAOMI rows open Autostart, Battery saver (set *No restrictions*) and Other permissions. Without them HyperOS kills the WhatsApp count and the band buzz.
