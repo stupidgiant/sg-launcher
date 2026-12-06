@@ -152,8 +152,9 @@ fun Gremlin(x: Int, y: Int, w: Int, h: Int) {
             }
             Abs(l = 8, t = 6) { Txt("グレムリン", FPixel, 12, C.Ink) }
             Abs(r = 8, t = 6) { Txt("05", FAnton, 22, C.Ink, 0f, 1.1f) }
-            Abs(l = 8, b = 6) { Txt("◀ CLAUDE", FArchivo, 11, C.Ink, 0.04f) }
-            Abs(r = 8, b = 6) { Txt("GPT ▶", FArchivo, 11, C.Ink, 0.04f) }
+            // the tile is too narrow for both names side by side: each runs up its own door
+            Abs(l = 8, b = 10) { VTxt("CLAUDE", FArchivo, 11, C.Ink, 0.06f) }
+            Abs(r = 8, b = 10) { VTxt("CHATGPT", FArchivo, 11, C.Ink, 0.06f) }
             if (held && side == 0) Abs(l = 8, t = 24) { Txt("HOLD · DRAG", FMono, 8, C.Ink, 0.12f) }
             if (side == -1) Abs(l = 8, t = 24) { Txt("LET GO → CLAUDE", FMono, 8, C.Ink, 0.12f) }
             if (side == 1) Abs(l = 8, t = 24) { Txt("LET GO → CHATGPT", FMono, 8, C.Ink, 0.12f) }

@@ -300,3 +300,25 @@ fun Blob(modifier: Modifier = Modifier) {
         )
     }
 }
+
+/**
+ * A flat colour block outside a Tile (the hub's cards and headers). By day: the colour, with black ink.
+ * At night it goes black with a thin outline in its colour, and its ink becomes that colour, like a Tile.
+ */
+@Composable
+fun Block(
+    color: Color,
+    modifier: Modifier = Modifier,
+    contentAlignment: Alignment = Alignment.TopStart,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val night = LocalNight.current
+    val accent = nightAccent(color)
+    Box(
+        modifier.background(if (night) Color.Black else color)
+            .then(if (night) Modifier.border(2.u(), accent) else Modifier),
+        contentAlignment = contentAlignment,
+    ) {
+        CompositionLocalProvider(LocalAccent provides accent) { content() }
+    }
+}

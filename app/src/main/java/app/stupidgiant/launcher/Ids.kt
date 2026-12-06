@@ -460,7 +460,7 @@ fun IdsScreen(go: (Screen) -> Unit) {
                             else Toast.makeText(ctx, "Not saved", Toast.LENGTH_SHORT).show()
                         }
                     }
-                }) { Abs(l = 12, t = 4) { Txt(if (busy) "…" else "SAVE", FAnton, 38, C.Ink, 0f, 1.1f) } }
+                }) { Abs(l = 12, t = 4) { Txt(if (busy) "…" else "SAVE", FAnton, 38, Color.Black, 0f, 1.1f) } }
                 Box(Modifier.offset(190.u(), by.u()).size(176.u(), 56.u()).background(C.Ink).pointerInput(Unit) {
                     detectTapGestures { form = null; pending = null }
                 }) { Abs(l = 12, t = 4) { Txt("CANCEL", FAnton, 38, C.Paper, 0f, 1.1f) } }

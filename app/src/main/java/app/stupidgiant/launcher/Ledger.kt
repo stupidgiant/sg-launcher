@@ -310,7 +310,7 @@ private fun Form(d: Ledger.Draft, color: Color, rideWeek: Long, cap: Long, close
             Row(Modifier.offset(12.u(), (y + 54).u())) {
                 (if (d.ride) RIDE_CHIPS else EXPENSE_CHIPS).forEach { w ->
                     Box(Modifier.padding(end = 6.u()).background(if (label == w) color else C.Ink).pointerInput(w) { detectTapGestures { label = w } }) {
-                        Box(Modifier.padding(horizontal = 7.u(), vertical = 4.u())) { Txt(w, FMono, 9, if (label == w) C.Ink else C.Paper, 0.08f) }
+                        Box(Modifier.padding(horizontal = 7.u(), vertical = 4.u())) { Txt(w, FMono, 9, if (label == w) Color.Black else C.Paper, 0.08f) }
                     }
                 }
             }
@@ -320,7 +320,7 @@ private fun Form(d: Ledger.Draft, color: Color, rideWeek: Long, cap: Long, close
         if (err != null) Abs(l = 12, t = y + 62) { Txt(err!!, FMono, 9, C.Red, 0.1f) }
         val by = y + 80
         Box(Modifier.offset(12.u(), by.u()).size(170.u(), 56.u()).background(C.Lime).pointerInput(label, amount) { detectTapGestures { submit() } }) {
-            Abs(l = 12, t = 4) { Txt("SAVE", FAnton, 38, C.Ink, 0f, 1.1f) }
+            Abs(l = 12, t = 4) { Txt("SAVE", FAnton, 38, Color.Black, 0f, 1.1f) }
         }
         Box(Modifier.offset(190.u(), by.u()).size(176.u(), 56.u()).background(C.Ink).pointerInput(Unit) { detectTapGestures { close() } }) {
             Abs(l = 12, t = 4) { Txt("CANCEL", FAnton, 38, C.Paper, 0f, 1.1f) }
