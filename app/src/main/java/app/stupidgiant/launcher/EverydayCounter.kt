@@ -4,8 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract as Docs
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
@@ -129,32 +127,15 @@ object EverydayCounter {
     }
 }
 
-@Composable
-fun FolderControls(c: Context) {
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-            if (uri != null) {
-                try {
-                    c.contentResolver.takePersistableUriPermission(
-                        uri,
-                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                    )
-                    EverydayCounter.choose(c, uri)
-                } catch (_: SecurityException) {
-                    android.widget.Toast.makeText(c, "Choose a synced local folder", 1).show()
-                }
-            }
-        }
-    Strip("EVERYDAYS / PICK FOLDER", C.Cyan) { picker.launch(null) }
-    Txt("ONEDRIVE OR LOCAL SYNC · MM.DD.YY / YYYY-MM-DD", FMono, 10, C.Paper)
-    Txt(
-        "DAY ${EverydayCounter.read(c)}   ${EverydayCounter.status.ifEmpty { "CALENDAR" }}",
-        FMono,
-        11,
-        C.Paper,
-    )
-    if (get(c, "tree").isNotEmpty()) {
-        Strip("REFRESH FOLDER") { EverydayCounter.refresh(c, true) }
-        Strip("USE CALENDAR INSTEAD") { EverydayCounter.choose(c, null) }
+/** The folder picker came back: keep read access to it and count from it. */
+fun everydayFolderPicked(c: Context, uri: Uri?) {
+    if (uri == null) return
+    try {
+        c.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        EverydayCounter.choose(c, uri)
+    } catch (_: SecurityException) {
+        android.widget.Toast.makeText(c, "Choose a synced local folder", android.widget.Toast.LENGTH_LONG).show()
     }
 }
+
+fun everydayUsesFolder(c: Context) = get(c, "tree").isNotEmpty()

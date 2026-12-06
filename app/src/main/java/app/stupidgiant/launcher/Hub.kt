@@ -40,23 +40,30 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-private val TABS = listOf("TODAY", "CAL", "BODY", "WEEK")
+private val TABS = listOf("TODAY", "CAL", "BODY", "WEEK", "LOG")
+const val LOG_TAB = 4
+
+/** Which hub tab is showing. Out here so JOURNAL and SPEND can come back to LOG. */
+val hubTab = mutableIntStateOf(0)
 
 /** The daily hub: Today, calendar and travel, body, weekly round. */
 @Composable
 fun HubScreen(go: (Screen) -> Unit) {
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by hubTab
     Column(Modifier.fillMaxSize()) {
         val body = Modifier.weight(1f)
         when (tab) {
             0 -> TodayScreen(body, go)
             1 -> CalPage(body)
             2 -> BodyPage(body)
-            else -> WeekPage(body)
+            3 -> WeekPage(body)
+            else -> LogPage(body, go)
         }
         Row(Modifier.fillMaxWidth().padding(start = 4.u(), end = 4.u(), bottom = 10.u()), horizontalArrangement = Arrangement.spacedBy(2.u())) {
             TABS.forEachIndexed { i, t ->
@@ -377,6 +384,103 @@ private fun WeekPage(modifier: Modifier) {
                     Stat("DROPPED", "${r.dropped}", B.Personal)
                     Stat("WAITING", "${r.waiting}", B.Personal)
                 }
+            }
+        }
+    }
+}
+
+// ---- log: journal, spending, the Everyday counter ---------------------------------
+
+@Composable
+private fun LogPage(modifier: Modifier, go: (Screen) -> Unit) {
+    val c = LocalContext.current
+    val now by rememberNow()
+    val today = now.toLocalDate()
+    val mon = monday(today)
+    val rev = Ledger.revision.intValue
+    val jrev = Journal.revision.intValue
+    val week = remember(rev, mon) { Ledger.thisWeek(Ledger.entries(c), today) }
+    val spent = week.sumOf { it.amount }
+    val rides = week.filter { it.ride }.sumOf { it.amount }
+    val cap = remember(rev) { Ledger.limit(c) }
+    val note = remember(jrev, today) { Journal.read(c, today) }
+    val days = (0L..6L).map { mon.plusDays(it) }
+    val written = remember(jrev, mon) { days.count { Journal.read(c, it).isNotBlank() } }
+    val euros = (spent / 100).let { if (it > 999) "999+" else "$it" }
+
+    Page(modifier, { HubHeader("LOG", "JOURNAL + SPEND // PHONE", "SG // 23-S · € THIS WEEK ▶", euros, B.Personal, Pat.TRIS) }) {
+        item {
+            Card("JOURNAL", B.Travel, if (note.isBlank()) "EMPTY TODAY" else "${Journal.words(note)} WORDS", tongue = 0.15f) {
+                Stats {
+                    Stat("THIS WEEK", "$written/7", B.Travel, solid = true)
+                    Stat("STREAK", "${streak(c, today)}D", B.Travel)
+                }
+                if (note.isNotBlank()) Para(note.lines().filter { it.isNotBlank() }.take(3).joinToString("\n").take(200))
+                else Para("Nothing written today. It stays on this phone, not in THE VAULT.")
+                Btns { Btn(if (note.isBlank()) "WRITE" else "KEEP WRITING", B.Travel, solid = true) { go(Screen.Journal) } }
+            }
+        }
+        item {
+            Card("SPEND", B.Exercise, "€${money(spent)} / WEEK", tongue = 0.7f) {
+                Stats {
+                    Stat("THIS WEEK", "€" + money(spent), B.Exercise, solid = true, size = 22)
+                    Stat("RIDES", "€" + money(rides), B.Exercise, size = 22)
+                }
+                Bars(days, days.map { d -> week.filter { it.date == d }.sumOf { it.amount }.toFloat() })
+                if (cap > 0) HBar("RIDE CAP · RESETS MONDAY", if (rides >= cap) "SPENT" else "€${money(cap - rides)} LEFT", rides.toFloat() / cap)
+                if (week.isNotEmpty()) {
+                    Tear()
+                    week.take(3).forEach { e -> Mini(e.label.uppercase().take(22), "€" + money(e.amount), Modifier.fillMaxWidth()) }
+                }
+                Btns {
+                    Btn("EXPENSE", B.Exercise, solid = true) { Ledger.draft.value = Ledger.Draft(ride = false); go(Screen.Spend) }
+                    Btn("RIDE", B.Exercise) { Ledger.draft.value = Ledger.Draft(ride = true); go(Screen.Spend) }
+                    Btn("ALL", B.Exercise) { Ledger.draft.value = null; go(Screen.Spend) }
+                }
+            }
+        }
+        item { EverydayCard(c) }
+        item {
+            val hidden = quiet(c)
+            Card("TO-DOS", C.Paper, if (hidden) "HIDDEN" else "SHOWN") {
+                Para(if (hidden) "Today's tasks and the open count on the Obsidian tile are hidden." else "A quiet day: fold Today away and drop the open count from Home.")
+                Btns { Btn(if (hidden) "SHOW TO-DOS" else "HIDE TO-DOS", C.Lime, solid = true) { toggleQuiet(c) } }
+            }
+        }
+    }
+}
+
+/** Days in a row, ending today or yesterday, with something written. */
+private fun streak(c: Context, today: LocalDate): Int {
+    var d = if (Journal.read(c, today).isNotBlank()) today else today.minusDays(1)
+    var n = 0
+    while (n < 999 && Journal.read(c, d).isNotBlank()) { n++; d = d.minusDays(1) }
+    return n
+}
+
+@Composable
+private fun EverydayCard(c: Context) {
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> everydayFolderPicked(c, uri) }
+    val folder = everydayUsesFolder(c)
+    val status = EverydayCounter.status
+    Card("EVERYDAYS", B.Content, if (folder) "FROM FOLDER" else "FROM CALENDAR") {
+        Stats {
+            Stat("DAY", EverydayCounter.read(c), B.Content, solid = true)
+            Stat("COUNTS", if (folder) "RENDERS" else "DATES", B.Content, size = 22)
+        }
+        Para(
+            when {
+                !folder -> "Counting days since 15.01.2020. Pick your renders folder (OneDrive or a synced copy) to count up to the newest dated image instead."
+                status.startsWith("CHECK") -> "Couldn't read the folder, showing the last count (*). Check it's still synced."
+                status.isNotEmpty() -> status.lowercase().replaceFirstChar { it.uppercase() } + ". Names starting MM.DD.YY or YYYY-MM-DD count."
+                else -> "Names starting MM.DD.YY or YYYY-MM-DD count, subfolders too."
+            }
+        )
+        Btns {
+            Btn(if (folder) "CHANGE" else "PICK FOLDER", B.Content, solid = true) { picker.launch(null) }
+            if (folder) {
+                Btn("REFRESH", B.Content) { EverydayCounter.refresh(c, true) }
+                Btn("CALENDAR", B.Content) { EverydayCounter.choose(c, null) }
             }
         }
     }

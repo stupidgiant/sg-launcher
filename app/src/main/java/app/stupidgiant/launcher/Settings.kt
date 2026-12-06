@@ -70,10 +70,6 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
     Modes.load(ctx)
 
     val sections = listOf(
-        Section("PERSONAL", "個人", listOf(
-            Row("SEARCH ORDER", "RANK SOURCES · CLEAR HISTORY", null) { go(Screen.Order) },
-            Row("PERSONAL", "TO-DOS · EVERYDAYS · SPEND · JOURNAL", null) { go(Screen.Personal) },
-        )),
         Section("PERMISSIONS", "権限", listOf(
             Row("HOME APP", "MAKE SG YOUR LAUNCHER", Perms.isHome(ctx)) { open(Settings.ACTION_HOME_SETTINGS) },
             Row("USAGE ACCESS", "SCREEN TIME · DOOMSCROLL LIMITS", Usage.granted(ctx)) { open(Settings.ACTION_USAGE_ACCESS_SETTINGS) },
@@ -116,6 +112,11 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
                 Slots.clearAll(ctx)
                 Toast.makeText(ctx, "Tiles reset", Toast.LENGTH_SHORT).show()
             },
+        )),
+        Section("LOG", "記録", listOf(
+            Row("LOG TAB", "JOURNAL · SPEND · EVERYDAY FOLDER · HIDE TO-DOS", null) { hubTab.intValue = LOG_TAB; go(Screen.Today) },
+            Row("RIDES", "UBER + CABIFY · WEEKLY CAP", null) { go(Screen.Rides) },
+            Row("SEARCH ORDER", "RANK SOURCES · CLEAR HISTORY", null) { go(Screen.Order) },
         )),
         Section("ABOUT", "情報", listOf(
             Row("UPDATE", "LATEST BUILD ON GITHUB", null) {

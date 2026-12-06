@@ -152,11 +152,11 @@ fun Gremlin(x: Int, y: Int, w: Int, h: Int) {
             }
             Abs(l = 8, t = 6) { Txt("グレムリン", FPixel, 12, C.Ink) }
             Abs(r = 8, t = 6) { Txt("05", FAnton, 22, C.Ink, 0f, 1.1f) }
-            Abs(l = 8, b = 28) { Txt("◀ CLAUDE", FArchivo, 11, C.Ink, 0.04f) }
-            Abs(r = 8, b = 6) { Txt("CHATGPT ▶", FArchivo, 11, C.Ink, 0.04f) }
+            Abs(l = 8, b = 6) { Txt("◀ CLAUDE", FArchivo, 11, C.Ink, 0.04f) }
+            Abs(r = 8, b = 6) { Txt("GPT ▶", FArchivo, 11, C.Ink, 0.04f) }
             if (held && side == 0) Abs(l = 8, t = 24) { Txt("HOLD · DRAG", FMono, 8, C.Ink, 0.12f) }
-            if (side == -1) Abs(l = 8, t = 24) { Txt("DROP · CLAUDE", FMono, 8, C.Ink, 0.12f) }
-            if (side == 1) Abs(l = 8, t = 24) { Txt("RELEASE · GPT", FMono, 8, C.Ink, 0.12f) }
+            if (side == -1) Abs(l = 8, t = 24) { Txt("LET GO → CLAUDE", FMono, 8, C.Ink, 0.12f) }
+            if (side == 1) Abs(l = 8, t = 24) { Txt("LET GO → CHATGPT", FMono, 8, C.Ink, 0.12f) }
         }
     }
 }

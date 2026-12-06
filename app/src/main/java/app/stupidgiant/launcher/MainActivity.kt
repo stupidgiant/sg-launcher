@@ -211,12 +211,20 @@ fun Root(requestPhotos: () -> Unit) {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf(Screen.Home) }
 
-    BackHandler(enabled = screen != Screen.Home) { screen = when(screen) { Screen.Rides -> Screen.Home2; Screen.Personal -> Screen.Today; Screen.WidgetPick -> Screen.Widgets; Screen.Spend, Screen.Journal -> Screen.Personal; else -> Screen.Home } }
+    BackHandler(enabled = screen != Screen.Home) {
+        screen = when (screen) {
+            Screen.WidgetPick -> Screen.Widgets
+            Screen.Rides -> Screen.Home2
+            Screen.Order -> Screen.Search
+            Screen.Journal, Screen.Spend -> { hubTab.intValue = LOG_TAB; Screen.Today }
+            else -> Screen.Home
+        }
+    }
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
     LaunchedEffect(Pause.tick.intValue) { if (Pause.tick.intValue > 0 && Pause.pkg.value != null) screen = Screen.Pause }
     LaunchedEffect(Ui.goSettings.intValue) { if (Ui.goSettings.intValue > 0) screen = Screen.Setup }
     LaunchedEffect(Widgets.addedTick.intValue) { if (Widgets.addedTick.intValue > 0) screen = Screen.Widgets }
-    LaunchedEffect(Ui.todayTick.intValue) { if (Ui.todayTick.intValue > 0) screen = Screen.Today }
+    LaunchedEffect(Ui.todayTick.intValue) { if (Ui.todayTick.intValue > 0) { hubTab.intValue = 0; screen = Screen.Today } }
     LaunchedEffect(Ui.albumsTick.intValue) { if (Ui.albumsTick.intValue > 0) screen = Screen.Albums }
     LaunchedEffect(Ui.idsTick.intValue) { if (Ui.idsTick.intValue > 0) screen = Screen.Ids }
     LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
@@ -298,10 +306,10 @@ fun Root(requestPhotos: () -> Unit) {
                         .width((390 * u).dp)
                         .then(if (compact) Modifier.verticalScroll(scroll) else Modifier)
                 ) {
-                    if (compact && screen in PAGES) Row {
-                        Box(Modifier.weight(1f)) { Strip("APPS ↑", C.Orange) { screen = Screen.Drawer } }
-                        Box(Modifier.weight(1f)) { Strip("FIND ↓", C.Cyan) { screen = Screen.Search } }
-                    }
+                    if (compact && screen in PAGES) PaneBar(
+                        onApps = { screen = Screen.Drawer },
+                        onFind = { screen = Screen.Search },
+                    )
                     Box(
                         Modifier.requiredSize((390 * u).dp, (height * u).dp)
                             .graphicsLayer { renderEffect = if (sleep) sleepFx else null },
@@ -344,7 +352,9 @@ fun Root(requestPhotos: () -> Unit) {
                                         }
                                     }
                                 }
-                                Screen.Rides, Screen.Personal, Screen.Journal, Screen.Spend, Screen.Order -> PersonalScreen(s) { screen = it }
+                                Screen.Rides, Screen.Spend -> SpendScreen(s == Screen.Rides) { screen = it }
+                                Screen.Journal -> JournalScreen { screen = it }
+                                Screen.Order -> OrderScreen { screen = it }
                                 Screen.Drawer -> DrawerScreen { screen = it }
                                 Screen.Search -> SearchScreen { screen = it }
                                 Screen.Index -> IndexScreen { screen = it }
@@ -363,6 +373,7 @@ fun Root(requestPhotos: () -> Unit) {
                             }
                         }
                         if (!compact) TransitionOverlay(if (screen in PAGES) Screen.Home else screen)
+                        RideGateOverlay()
                     }
                 }
             }

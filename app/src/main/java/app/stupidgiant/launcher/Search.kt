@@ -379,7 +379,8 @@ fun SearchScreen(go: (Screen) -> Unit) {
         val fieldY = if (compact) 52 else 144
         val footerY = if (compact) pane - 64 else 764
         if (compact) Tile(6, 4, 378, 44, C.Cyan, onClick = { go(Screen.Order) }) {
-            Abs(l=10,t=10) { Txt("FIND / RANK SOURCES", FArchivo, 17, C.Ink) }
+            Abs(l = 8, t = 1) { Txt("FIND", FAnton, 32, C.Ink, 0f, 1.1f) }
+            Abs(r = 10, t = 16) { Txt("TAP = RANK SOURCES ▶", FMono, 8, C.Ink, 0.1f) }
         } else Tile(6, 40, 378, 100, C.Cyan, onClick={ go(Screen.Order) }) {
             Abs(l = 8, t = 2) { DecodeTxt("FIND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 検索 ]", FPixel, 13, C.Ink) }

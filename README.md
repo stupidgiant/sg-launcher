@@ -106,12 +106,20 @@ the launcher finds the folder by name, so it needs **All files access**.
   A content task that links a note (`[[Name]]`) has a POSTED button too: it ticks the task and marks the note.
 - Habits write the daily note's frontmatter (WaterIntake, brushAM/PM, skinAM/PM). Tap water +1, hold −1.
 - 09:00 every day: a notification with how many tasks wait (Gadgetbridge sends it to the band). Time in `Config.BUZZ_AT`.
-## Personal tools
 
-Tap Uber + Cabify on page two for rides and the weekly cap. Tap LOG on Today for the dated journal, spending log, to-do visibility and Everyday folder. Hiding Today also hides the open count on Home until you switch it back on. The journal and ledger stay in private app storage. Clearing app data or uninstalling deletes them.
+## LOG (5th hub tab)
 
-The optional Uber and Cabify cap uses manual EUR amounts and resets on Monday in local time. It applies to app launches through SG. Enter an estimate to open, then correct or remove the entry in Spend. Emergency always opens once without logging. Add the fare later. Set the cap to zero to turn it off.
+Swipe left of Home to the hub and tap **LOG**. Everything here stays in the launcher's private storage: clearing app data or uninstalling deletes it.
 
-Pick a OneDrive folder if Android lists it, or use a locally synced copy. The counter uses the newest image date from filenames beginning with MM.DD.YY or YYYY-MM-DD, including subfolders. Day 1 remains 2020-01-15. A star indicates a failed refresh with a cached value. The artwork still comes from Pictures/Everydays.
+- **JOURNAL**: one entry a day, saves as you type. ◀ ▶ walks the days, tap the date for a calendar. The week squares fill as you write.
+- **SPEND**: + EXPENSE / + RIDE in EUR, typed by hand. Rows are grouped by week; tap one to fix it or remove it (tap REMOVE twice).
+- **EVERYDAYS**: pick your renders folder (OneDrive if Android lists it, or a synced copy) and the day counter follows the newest image named `MM.DD.YY…` or `YYYY-MM-DD…`, subfolders included. Without a folder it counts from 15.01.2020. A `*` means the last refresh failed and the number is cached.
+- **TO-DOS**: hide Today's tasks and the Obsidian tile's open count for a quiet day. Holding the TODAY header does the same.
 
-Tap FIND or open Settings > Search Order to move sources and clear recent searches. Tap a recent query to edit it or choose a different result. Index ranks by foreground minutes today and needs Usage Access.
+## Rides
+
+**RIDES** on page two (or Settings > LOG > RIDES). Set a weekly cap and tapping Uber or Cabify from SG asks for an estimate first, LOG + GO opens it. SOS opens without logging. Over the cap it says CAP HIT; EMERGENCY still opens once. Resets Monday. A cap of 0 turns it off.
+
+## Find
+
+Tap the FIND header (or Settings > LOG > SEARCH ORDER) to rank where results come from and clear recent searches. With nothing typed, FIND shows your recent searches. INDEX ranks apps by time used today (needs Usage Access).

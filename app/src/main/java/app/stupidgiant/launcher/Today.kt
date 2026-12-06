@@ -115,18 +115,27 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     fun io(block: () -> Unit) { Thread { try { block() } catch (_: Exception) {} }.start() }
     val root = board.root
 
+    val hidden = quiet(ctx)
     LazyColumn(
         modifier.fillMaxWidth().imePadding().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
         verticalArrangement = Arrangement.spacedBy(3.u()),
     ) {
-        item { Strip("LOG    /    JOURNAL + SPEND", C.Lime) { go(Screen.Personal) } }
-        item { Strip(if (quiet(ctx)) "SHOW TO-DOS" else "HIDE TO-DOS", C.Paper) { toggleQuiet(ctx) } }
-        if (quiet(ctx)) {
-            return@LazyColumn
-        }
         val open = board.today.filter { !it.done }
         val toSort = open.filter { it.text !in board.accepted } + board.old
-        item { Header(day, toSort.size, open.size, go) }
+        item { Header(day, toSort.size, open.size, hidden, go) { toggleQuiet(ctx) } }
+        if (hidden) {
+            item {
+                Card("TO-DOS", C.Paper, "HIDDEN") {
+                    Big("QUIET DAY")
+                    Para("${open.size} open, out of sight. The Obsidian tile stops counting them too.")
+                    Btns {
+                        Btn("SHOW TO-DOS", C.Lime, solid = true) { toggleQuiet(ctx) }
+                        Btn("LOG", C.Paper) { hubTab.intValue = LOG_TAB }
+                    }
+                }
+            }
+            return@LazyColumn
+        }
 
         if (root == null) {
             item {
@@ -320,19 +329,22 @@ private fun String.withMovedPlusOne(): String {
 // ---- pieces --------------------------------------------------------------
 
 @Composable
-private fun Header(day: LocalDate, toSort: Int, open: Int, go: (Screen) -> Unit) {
+private fun Header(day: LocalDate, toSort: Int, open: Int, hidden: Boolean, go: (Screen) -> Unit, hide: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().height(96.u()), horizontalArrangement = Arrangement.spacedBy(3.u())) {
-        Box(Modifier.weight(1f).height(96.u()).background(C.Paper).pointerInput(Unit) { detectTapGestures(onTap = { go(Screen.Home) }) }) {
+        Box(Modifier.weight(1f).height(96.u()).background(C.Paper).pointerInput(Unit) {
+            detectTapGestures(onTap = { go(Screen.Home) }, onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); hide() })
+        }) {
             Abs(l = 8, t = 6) { Txt("${day.format(DAY_FMT).uppercase()} · ${Config.BUZZ_AT}", FMono, 9, C.Ink, 0.1f) }
             Abs(l = 6, t = 14) { Txt("TODAY", FAnton, 58, C.Ink, -0.01f, 1.05f) }
-            Abs(l = 8, b = 6) { Txt("SG // 23-S · ◀ HOME", FMono, 8, C.Ink, 0.1f) }
+            Abs(l = 8, b = 6) { Txt(if (hidden) "SG // 23-S · HOLD = SHOW" else "SG // 23-S · ◀ HOME · HOLD = HIDE", FMono, 8, C.Ink, 0.1f) }
         }
         Column(Modifier.width(96.u()).height(96.u()), verticalArrangement = Arrangement.spacedBy(3.u())) {
-            Box(Modifier.fillMaxWidth().weight(1f).background(B.Content), contentAlignment = Alignment.Center) {
-                Txt("%02d".format(toSort), FPixel, 34, C.Ink)
+            Box(Modifier.fillMaxWidth().weight(1f).background(if (hidden) B.Panel else B.Content), contentAlignment = Alignment.Center) {
+                Txt(if (hidden) "--" else "%02d".format(toSort), FPixel, 34, if (hidden) C.Paper else C.Ink)
             }
             Box(Modifier.fillMaxWidth().height(22.u()).background(B.Panel), contentAlignment = Alignment.Center) {
-                Txt(if (toSort > 0) "TO SORT · $open OPEN" else "$open OPEN", FMono, 8, C.Paper, 0.08f)
+                Txt(if (hidden) "HIDDEN" else if (toSort > 0) "TO SORT · $open OPEN" else "$open OPEN", FMono, 8, C.Paper, 0.08f)
             }
         }
         Box(Modifier.width(30.u()).height(96.u()).background(B.Scan)) {

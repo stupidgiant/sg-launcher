@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Rides, Personal, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Rides, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -378,15 +378,21 @@ fun Home2Screen(go: (Screen) -> Unit) {
         // Doomscroll: black and white, bars fill toward today's limits (all apps: swipe up)
 
 
-        Tile(6, 764, 100, 58, C.Paper, onClick = { go(Screen.Home) }) {
-            Abs(l = 9, t = 16) { Txt("◀ HOME", FArchivo, 16, C.Ink) }
+        Tile(6, 764, 186, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 14, t = 14) { Txt("◀  HOME", FArchivo, 20, C.Ink, 0.04f) }
+            Abs(r = 12, t = 20) { Txt("02 / 02", FMono, 9, C.Ink) }
         }
-        Tile(110, 764, 182, 58, C.Lime, onClick = { go(Screen.Rides) }) {
-            Abs(l = 10, t = 4) { Txt("UBER + CABIFY", FAnton, 24, C.Ink) }
-            Abs(l = 10, b = 6) { Txt("RIDES / WEEKLY CAP", FMono, 9, C.Ink) }
-        }
-        Tile(296, 764, 88, 58, C.Orange, onClick = { go(Screen.Drawer) }) {
-            Abs(l = 9, t = 10) { Txt("APPS ↑", FAnton, 24, C.Ink) }
+        // rides: Uber + Cabify behind a weekly cap
+        val rev = Ledger.revision.intValue
+        val cap = remember(rev) { Ledger.limit(ctx) }
+        val spent = remember(rev) { Ledger.ridesThisWeek(ctx) }
+        Tile(196, 764, 188, 58, C.Cyan, onClick = { go(Screen.Rides) }) {
+            Abs(l = 10, t = 2) { Txt("RIDES", FAnton, 34, C.Ink, 0f, 1.1f) }
+            Abs(r = 10, t = 8) { Txt("[ 乗車 ]", FPixel, 11, C.Ink) }
+            Abs(r = 10, b = 7) { Txt(if (cap == 0L) "UBER · CABIFY" else if (spent >= cap) "CAP HIT" else "€${money(cap - spent)} LEFT", FMono, 8, C.Ink, 0.1f) }
+            if (cap > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.u()).background(C.Ink.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxWidth((spent.toFloat() / cap).coerceIn(0f, 1f)).height(4.u()).background(ink()))
+            }
         }
     }
 }
@@ -449,7 +455,8 @@ fun DrawerScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         if (compact) Tile(6, 4, 378, 44, C.Orange, onClick = { showHidden = !showHidden }) {
-            Abs(l=10,t=10) { Txt(if(showHidden) "HIDDEN / SHOW APPS" else "APPS / SHOW HIDDEN", FArchivo, 17, C.Ink) }
+            Abs(l = 8, t = 1) { Txt(if (showHidden) "HIDDEN" else "DRAWER", FAnton, 32, C.Ink, 0f, 1.1f) }
+            Abs(r = 10, t = 16) { Txt(if (showHidden) "TAP = BACK TO APPS · ${apps.size}" else "TAP = HIDDEN · ${apps.size} APPS", FMono, 8, C.Ink, 0.1f) }
         } else Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
             Abs(l = 8, t = 2) { DecodeTxt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
