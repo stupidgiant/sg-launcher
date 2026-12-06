@@ -15,6 +15,7 @@ import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.offset
@@ -332,7 +333,7 @@ private fun String.withMovedPlusOne(): String {
 private fun Header(day: LocalDate, toSort: Int, open: Int, hidden: Boolean, go: (Screen) -> Unit, hide: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().height(96.u()), horizontalArrangement = Arrangement.spacedBy(3.u())) {
-        Box(Modifier.weight(1f).height(96.u()).background(C.Paper).pointerInput(Unit) {
+        Block(C.Paper, Modifier.weight(1f).height(96.u()).pointerInput(Unit) {
             detectTapGestures(onTap = { go(Screen.Home) }, onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); hide() })
         }) {
             Abs(l = 8, t = 6) { Txt("${day.format(DAY_FMT).uppercase()} · ${Config.BUZZ_AT}", FMono, 9, C.Ink, 0.1f) }
@@ -340,14 +341,14 @@ private fun Header(day: LocalDate, toSort: Int, open: Int, hidden: Boolean, go: 
             Abs(l = 8, b = 6) { Txt(if (hidden) "SG // 23-S · HOLD = SHOW" else "SG // 23-S · ◀ HOME · HOLD = HIDE", FMono, 8, C.Ink, 0.1f) }
         }
         Column(Modifier.width(96.u()).height(96.u()), verticalArrangement = Arrangement.spacedBy(3.u())) {
-            Box(Modifier.fillMaxWidth().weight(1f).background(if (hidden) B.Panel else B.Content), contentAlignment = Alignment.Center) {
+            Block(if (hidden) B.Panel else B.Content, Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Txt(if (hidden) "--" else "%02d".format(toSort), FPixel, 34, if (hidden) C.Paper else C.Ink)
             }
-            Box(Modifier.fillMaxWidth().height(22.u()).background(B.Panel), contentAlignment = Alignment.Center) {
+            Block(B.Panel, Modifier.fillMaxWidth().height(22.u()), contentAlignment = Alignment.Center) {
                 Txt(if (hidden) "HIDDEN" else if (toSort > 0) "TO SORT · $open OPEN" else "$open OPEN", FMono, 8, C.Paper, 0.08f)
             }
         }
-        Box(Modifier.width(30.u()).height(96.u()).background(B.Scan)) {
+        Block(B.Scan, Modifier.width(30.u()).height(96.u())) {
             Abs(l = 6, t = 8) { VTxt("今日 · TRIAGE", FPixel, 12, C.Ink) }
         }
     }
@@ -356,16 +357,27 @@ private fun Header(day: LocalDate, toSort: Int, open: Int, hidden: Boolean, go: 
 /** A block: coloured header strip, then its contents, with a stepped tab biting into the next block. */
 @Composable
 fun Card(name: String, color: Color, count: String, tongue: Float? = null, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 400f)).background(color).padding(start = 8.u(), end = 8.u(), top = 6.u(), bottom = 8.u()), verticalArrangement = Arrangement.spacedBy(5.u())) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Txt(name, FArchivo, 16, C.Ink, 0.02f)
-                Box(Modifier.weight(1f).padding(horizontal = 8.u()).height(8.u())) { Dashes(C.Ink) }
-                Box(Modifier.border(2.u(), C.Ink).padding(horizontal = 6.u(), vertical = 1.u())) { Txt(count, FMono, 9, C.Ink, 0.08f) }
+    // at night: black with an outline in the card's colour, and the card's ink turns that colour
+    val night = LocalNight.current
+    val accent = nightAccent(color)
+    CompositionLocalProvider(LocalAccent provides accent) {
+        Column(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.fillMaxWidth().animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 400f))
+                    .background(if (night) Color.Black else color)
+                    .then(if (night) Modifier.border(2.u(), accent) else Modifier)
+                    .padding(start = 8.u(), end = 8.u(), top = 6.u(), bottom = 8.u()),
+                verticalArrangement = Arrangement.spacedBy(5.u()),
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Txt(name, FArchivo, 16, C.Ink, 0.02f)
+                    Box(Modifier.weight(1f).padding(horizontal = 8.u()).height(8.u())) { Dashes(ink()) }
+                    Box(Modifier.border(2.u(), ink()).padding(horizontal = 6.u(), vertical = 1.u())) { Txt(count, FMono, 9, C.Ink, 0.08f) }
+                }
+                content()
             }
-            content()
+            if (tongue != null) Tongue(if (night) accent else color, tongue)
         }
-        if (tongue != null) Tongue(color, tongue)
     }
 }
 
@@ -399,22 +411,22 @@ private fun Dashes(c: Color) {
 fun Big(t: String) = Txt(t, FArchivo, 26, C.Ink, 0.01f)
 
 @Composable
-fun Para(t: String) = BasicText(t, style = TextStyle(fontFamily = FMono, fontSize = 11.us(), color = C.Ink))
+fun Para(t: String) = BasicText(t, style = TextStyle(fontFamily = FMono, fontSize = 11.us(), color = ink()))
 
 @Composable
 fun Rule(t: String) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.u())) {
         Box(Modifier.background(C.Ink).padding(horizontal = 6.u(), vertical = 2.u())) { Txt(t, FMono, 8, C.Paper, 0.1f) }
-        Box(Modifier.weight(1f).padding(start = 6.u()).height(6.u())) { Dashes(C.Ink) }
+        Box(Modifier.weight(1f).padding(start = 6.u()).height(6.u())) { Dashes(ink()) }
     }
 }
 
 @Composable
 private fun Item(text: String, tag: String?) {
-    Row(Modifier.fillMaxWidth().background(C.Ink.copy(alpha = 0.08f)).padding(horizontal = 6.u(), vertical = 6.u()), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().background(ink().copy(alpha = 0.1f)).padding(horizontal = 6.u(), vertical = 6.u()), verticalAlignment = Alignment.CenterVertically) {
         BasicText(
             text, Modifier.weight(1f),
-            style = TextStyle(fontFamily = FArchivo, fontSize = 15.us(), color = C.Ink),
+            style = TextStyle(fontFamily = FArchivo, fontSize = 15.us(), color = ink()),
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         if (tag != null) Box(Modifier.padding(start = 6.u()).background(C.Ink).padding(horizontal = 5.u(), vertical = 2.u())) { Txt(tag, FMono, 8, C.Paper, 0.06f) }
@@ -432,7 +444,7 @@ fun RowScope.Btn(t: String, color: Color, solid: Boolean = false, onClick: () ->
     Box(
         Modifier.weight(1f).heightIn(min = 44.u())
             .background(if (solid) C.Ink else Color.Transparent)
-            .border(2.u(), C.Ink)
+            .border(2.u(), ink())
             .pointerInput(t) { detectTapGestures(onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); click() }) },
         contentAlignment = Alignment.Center,
     ) {
@@ -476,7 +488,7 @@ fun RowScope.HabitTile(label: String, value: String, on: Boolean, onTap: () -> U
     val tapped by rememberUpdatedState(onTap)
     val held by rememberUpdatedState(onHold)
     Column(
-        Modifier.weight(1f).height(58.u()).background(if (on) C.Ink else Color.Transparent).border(2.u(), C.Ink)
+        Modifier.weight(1f).height(58.u()).background(if (on) C.Ink else Color.Transparent).border(2.u(), ink())
             .pointerInput(label, value) {
                 detectTapGestures(
                     onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tapped() },

@@ -275,6 +275,14 @@ object Usage {
         return usm.queryAndAggregateUsageStats(start, System.currentTimeMillis())
             .mapValues { (it.value.totalTimeInForeground / 60000L).toInt() }
     }
+
+    /** package -> minutes in the foreground over the last 7 days, today included. */
+    fun weekMinutes(ctx: Context): Map<String, Int> {
+        val usm = ctx.getSystemService(UsageStatsManager::class.java)
+        val start = LocalDate.now().minusDays(6).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        return usm.queryAndAggregateUsageStats(start, System.currentTimeMillis())
+            .mapValues { (it.value.totalTimeInForeground / 60000L).toInt() }
+    }
 }
 
 /** Counts chat conversations with an unread notification. Never reads their text. */

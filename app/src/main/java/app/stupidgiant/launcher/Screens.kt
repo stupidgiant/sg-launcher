@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -581,23 +582,24 @@ fun DrawerScreen(go: (Screen) -> Unit) {
 }
 
 @Composable
-private fun AppRow(code: String, name: String, minutes: Int, limit: Int?, onClick: () -> Unit) {
+private fun AppRow(rank: Int, name: String, minutes: Int, frac: Float, limit: Int?, onClick: () -> Unit) {
     val over = limit != null && minutes >= limit
     Box(
-        Modifier.fillMaxWidth().height(40.u()).pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) },
+        Modifier.fillMaxWidth().height(44.u()).pointerInput(onClick) { detectTapGestures(onTap = { onClick() }) },
     ) {
-        Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(38.u())) { Txt(code, FMono, 9, C.Dim) }
-            Box(Modifier.weight(1f)) { Txt(name, FArchivo, 18, C.Ink, 0.02f) }
+        Row(Modifier.fillMaxSize().padding(bottom = 6.u()), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.width(34.u())) { Txt("%02d".format(rank), FAnton, 18, if (rank <= 3) C.Ink else C.Dim, 0f, 1.1f) }
+            // long names stop before the time instead of running under it
+            Box(Modifier.weight(1f).clipToBounds()) { Txt(name, FArchivo, 17, C.Ink, 0.02f) }
             if (over) {
-                Box(Modifier.background(C.Red).padding(horizontal = 6.u(), vertical = 2.u())) { Txt("LIMIT", FMono, 9, Color.Black, 0.08f) }
-                Box(Modifier.width(8.u()))
+                Box(Modifier.padding(start = 6.u()).background(C.Red).padding(horizontal = 5.u(), vertical = 2.u())) { Txt("LIMIT", FMono, 8, Color.Black, 0.08f) }
             }
-            Txt(hm(minutes), FMono, 12, C.Ink)
+            Box(Modifier.width(62.u()), contentAlignment = Alignment.CenterEnd) { Txt(hm(minutes), FMono, 12, if (over) C.Red else C.Ink) }
         }
-        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
+        // the bar: how this app compares to the top one
+        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.u()).background(ink().copy(alpha = 0.12f)))
         Box(
-            Modifier.align(Alignment.BottomStart).width((minutes * 2.6f).toInt().coerceIn(2, 330).u()).height(3.u())
+            Modifier.align(Alignment.BottomStart).fillMaxWidth(frac.coerceIn(0.02f, 1f)).height(4.u())
                 .background(if (over) C.Red else ink()),
         )
     }
@@ -607,29 +609,36 @@ private fun AppRow(code: String, name: String, minutes: Int, limit: Int?, onClic
 fun IndexScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     var q by remember { mutableStateOf("") }
+    var week by remember { mutableStateOf(false) }
     val apps by produceState(emptyList<AppInfo>()) { value = withContext(Dispatchers.IO) { Apps.list(ctx) } }
     val owner = LocalLifecycleOwner.current
-    val usage by produceState(emptyMap<String, Int>(), owner) {
+    val usage by produceState(emptyMap<String, Int>(), owner, week) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
-                value = if (Usage.granted(ctx)) withContext(Dispatchers.IO) { Usage.todayMinutes(ctx) } else emptyMap()
+                value = if (Usage.granted(ctx)) withContext(Dispatchers.IO) { if (week) Usage.weekMinutes(ctx) else Usage.todayMinutes(ctx) } else emptyMap()
                 delay(30_000)
             }
         }
     }
-    val shown = apps.filter { q.isBlank() || it.label.contains(q, ignoreCase = true) }
-    val total = apps.sumOf { usage[it.pkg] ?: 0 }
+    val mins = { a: AppInfo -> if (a.pkg == ctx.packageName) 0 else usage[a.pkg] ?: 0 }
+    // only apps you actually used; typing a name finds the others too
+    val shown = apps
+        .filter { if (q.isBlank()) mins(it) > 0 else it.label.contains(q, ignoreCase = true) }
+        .sortedByDescending { mins(it) }
+    val total = apps.sumOf { mins(it) }
+    val top = (shown.maxOfOrNull { mins(it) } ?: 0).coerceAtLeast(1)
+    val used = apps.count { mins(it) > 0 }
     val granted = Usage.granted(ctx)
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Lime) {
-            Abs(l = 8, t = 2) { DecodeTxt("INDEX", FAnton, 90, C.Ink, -0.01f, 1.0f) }
-            Abs(r = 50, t = 8) { Txt("[ インデックス ]", FPixel, 13, C.Ink) }
-            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · TIME TODAY", FMono, 8, C.Ink, 0.1f) }
+            Abs(l = 8, t = 2) { DecodeTxt("INDEX", FAnton, 80, C.Ink, -0.01f, 1.0f) }
+            Abs(r = 44, t = 8) { Txt("[ 索引 ]", FPixel, 13, C.Ink) }
+            Abs(l = 10, b = 6) { Txt("$used APPS USED · ${if (week) "LAST 7 DAYS" else "TODAY"} · TAP = OPEN", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Lime, C.Ink, 4) }
         }
 
-        Tile(6, 144, 378, 46, C.Paper) {
+        Tile(6, 144, 242, 46, C.Paper) {
             BasicTextField(
                 value = q,
                 onValueChange = { q = it },
@@ -639,16 +648,23 @@ fun IndexScreen(go: (Screen) -> Unit) {
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (q.isEmpty()) Txt("[ FIND ]", FArchivo, 20, C.Ink, 0.06f)
+                        if (q.isEmpty()) Txt("[ FIND ]", FArchivo, 20, C.Grey, 0.06f)
                         inner()
                     }
                 },
             )
         }
+        // today / the last seven days
+        Tile(252, 144, 64, 46, if (!week) C.Ink else C.Paper, border = if (!week) 2 else 0, borderColor = C.Lime, onClick = { week = false }) {
+            Box(Modifier.align(Alignment.Center)) { Txt("DAY", FAnton, 22, if (!week) C.Lime else C.Ink, 0f, 1.1f) }
+        }
+        Tile(320, 144, 64, 46, if (week) C.Ink else C.Paper, border = if (week) 2 else 0, borderColor = C.Lime, onClick = { week = true }) {
+            Box(Modifier.align(Alignment.Center)) { Txt("WEEK", FAnton, 22, if (week) C.Lime else C.Ink, 0f, 1.1f) }
+        }
 
         Tile(6, 194, 378, 496, C.Paper) {
-            if (!granted) {
-                Box(
+            when {
+                !granted -> Box(
                     Modifier.fillMaxSize().padding(14.u())
                         .pointerInput(Unit) {
                             detectTapGestures(onTap = {
@@ -658,14 +674,20 @@ fun IndexScreen(go: (Screen) -> Unit) {
                 ) {
                     Txt("TAP TO ALLOW USAGE ACCESS", FArchivo, 16, C.Red, 0.02f)
                 }
-            } else {
-                LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
-                    itemsIndexed(shown.sortedByDescending { usage[it.pkg] ?: 0 }) { i, a ->
+                shown.isEmpty() -> {
+                    Abs(l = 14, t = 14) { Txt(if (q.isBlank()) "NOTHING USED YET" else "NO APP CALLED THAT", FAnton, 40, C.Ink, 0f, 1.1f) }
+                    Abs(l = 14, t = 70) { Txt(if (q.isBlank()) "APPS SHOW UP HERE ONCE THEY HAVE MINUTES" else "TRY PART OF THE NAME", FMono, 9, C.Dim, 0.06f) }
+                }
+                else -> LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 6.u())) {
+                    itemsIndexed(shown, key = { _, a -> a.pkg }) { i, a ->
+                        val m = mins(a)
                         AppRow(
-                            code = "A%02d".format(i + 1),
+                            rank = i + 1,
                             name = a.label.uppercase(),
-                            minutes = usage[a.pkg] ?: 0,
-                            limit = Doom.appFor(ctx, a.pkg)?.let { d -> Doom.limit(ctx, d).takeIf { it > 0 } } ?: Config.LIMITS_MIN[a.pkg],
+                            minutes = m,
+                            frac = m.toFloat() / top,
+                            // limits are per day: only shown on the day view
+                            limit = if (week) null else Doom.appFor(ctx, a.pkg)?.let { d -> Doom.limit(ctx, d).takeIf { it > 0 } } ?: Config.LIMITS_MIN[a.pkg],
                             onClick = { Apps.launchPkg(ctx, a.pkg) },
                         )
                     }
@@ -674,12 +696,17 @@ fun IndexScreen(go: (Screen) -> Unit) {
         }
 
         Tile(6, 694, 186, 66, C.Purple) {
-            Abs(l = 10, t = 6) { Txt("TODAY TOTAL", FMono, 9, C.Paper, 0.12f) }
+            Abs(l = 10, t = 6) { Txt(if (week) "7 DAY TOTAL" else "TODAY TOTAL", FMono, 9, C.Paper, 0.12f) }
             Abs(l = 8, t = 14) { Txt(hm(total), FAnton, 48, C.Paper, 0f, 1.1f) }
         }
         Tile(196, 694, 188, 66, C.Orange) {
-            Abs(l = 10, t = 8) { Txt("RED = OVER LIMIT", FArchivo, 16, C.Ink, 0.03f) }
-            Abs(l = 10, t = 34) { Txt("THE NUMBERS DO THE NUDGING.", FMono, 8, C.Ink, 0.1f) }
+            if (week) {
+                Abs(l = 10, t = 6) { Txt("A DAY, ON AVERAGE", FMono, 9, C.Ink, 0.12f) }
+                Abs(l = 8, t = 14) { Txt(hm(total / 7), FAnton, 48, C.Ink, 0f, 1.1f) }
+            } else {
+                Abs(l = 10, t = 8) { Txt("RED = OVER LIMIT", FArchivo, 16, C.Ink, 0.03f) }
+                Abs(l = 10, t = 34) { Txt("THE NUMBERS DO THE NUDGING.", FMono, 8, C.Ink, 0.1f) }
+            }
         }
 
         Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {

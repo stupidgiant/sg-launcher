@@ -62,16 +62,16 @@ fun HubScreen(go: (Screen) -> Unit) {
             0 -> TodayScreen(body, go)
             1 -> CalPage(body)
             2 -> BodyPage(body)
-            3 -> WeekPage(body)
+            3 -> WeekPage(body, go)
             else -> LogPage(body, go)
         }
         Row(Modifier.fillMaxWidth().padding(start = 4.u(), end = 4.u(), bottom = 10.u()), horizontalArrangement = Arrangement.spacedBy(2.u())) {
             TABS.forEachIndexed { i, t ->
-                Box(
-                    Modifier.weight(1f).height(44.u()).background(if (i == tab) C.Paper else B.Panel)
-                        .pointerInput(i) { detectTapGestures(onTap = { tab = i }) },
+                Block(
+                    if (i == tab) C.Paper else B.Panel,
+                    Modifier.weight(1f).height(44.u()).pointerInput(i) { detectTapGestures(onTap = { tab = i }) },
                     contentAlignment = Alignment.Center,
-                ) { Txt(t, FArchivo, 11, if (i == tab) C.Ink else C.Paper) }
+                ) { Txt(t, FArchivo, 11, if (i == tab) C.Ink else C.Grey) }
             }
         }
     }
@@ -91,13 +91,13 @@ private enum class Pat { RINGS, DOTS, TRIS, QUARTERS }
 @Composable
 private fun HubHeader(title: String, code: String, foot: String, num: String, color: Color, pat: Pat) {
     Row(Modifier.fillMaxWidth().height(96.u()), horizontalArrangement = Arrangement.spacedBy(3.u())) {
-        Box(Modifier.weight(1f).height(96.u()).background(C.Paper)) {
+        Block(C.Paper, Modifier.weight(1f).height(96.u())) {
             Abs(l = 8, t = 6) { Txt(code, FMono, 9, C.Ink, 0.1f) }
             Abs(l = 6, t = 14) { Txt(title, FAnton, 58, C.Ink, -0.01f, 1.05f) }
             Abs(l = 8, b = 6) { Txt(foot, FMono, 8, C.Ink, 0.1f) }
         }
-        Box(Modifier.width(70.u()).height(96.u()).background(B.Panel)) { Pattern(pat) }
-        Box(Modifier.width(70.u()).height(96.u()).background(color), contentAlignment = Alignment.Center) { Txt(num, FPixel, 34, C.Ink) }
+        Block(B.Panel, Modifier.width(70.u()).height(96.u())) { Pattern(pat) }
+        Block(color, Modifier.width(70.u()).height(96.u()), contentAlignment = Alignment.Center) { Txt(num, FPixel, 34, C.Ink) }
     }
 }
 
@@ -128,7 +128,7 @@ private fun Pattern(p: Pat, ink: Color = Color(0xFF6D777A)) {
 /** A number in a box: solid black for the main one, outlined for the rest (the mockup's stat tiles). */
 @Composable
 private fun RowScope.Stat(label: String, value: String, accent: Color, solid: Boolean = false, size: Int = 26) {
-    Column(Modifier.weight(1f).background(if (solid) C.Ink else Color.Transparent).border(2.u(), C.Ink).padding(horizontal = 8.u(), vertical = 4.u())) {
+    Column(Modifier.weight(1f).background(if (solid) C.Ink else Color.Transparent).border(2.u(), ink()).padding(horizontal = 8.u(), vertical = 4.u())) {
         Txt(label, FMono, 9, if (solid) accent else C.Ink, 0.08f)
         Txt(value, FPixel, size, if (solid) accent else C.Ink)
     }
@@ -145,7 +145,7 @@ private fun Bars(days: List<LocalDate>, values: List<Float>) {
     Row(Modifier.fillMaxWidth().height(84.u()), horizontalArrangement = Arrangement.spacedBy(4.u()), verticalAlignment = Alignment.Bottom) {
         days.zip(values).forEach { (d, v) ->
             Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.fillMaxWidth().height((4 + 60 * v / max).toInt().u()).background(C.Ink))
+                Box(Modifier.fillMaxWidth().height((4 + 60 * v / max).toInt().u()).background(ink()))
                 Txt(d.dayOfWeek.name.take(1), FMono, 9, C.Ink, 0f)
             }
         }
@@ -157,27 +157,27 @@ private fun Bars(days: List<LocalDate>, values: List<Float>) {
 private fun HBar(name: String, value: String, frac: Float) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.u())) {
         Row(Modifier.fillMaxWidth()) { Txt(name.uppercase(), FMono, 10, C.Ink, 0.04f); Box(Modifier.weight(1f)); Txt(value, FMono, 10, C.Ink, 0.04f) }
-        Box(Modifier.fillMaxWidth(frac.coerceIn(0.03f, 1f)).height(9.u()).background(C.Ink))
+        Box(Modifier.fillMaxWidth(frac.coerceIn(0.03f, 1f)).height(9.u()).background(ink()))
     }
 }
 
 /** The ticket tear: a dashed line with diamond notches at both ends. */
 @Composable
 private fun Tear() {
-    val d = 6.u(); val sw = 2.u(); val n = 7.u()
+    val d = 6.u(); val sw = 2.u(); val n = 7.u(); val tint = ink()
     Canvas(Modifier.fillMaxWidth().height(14.u())) {
         val y = size.height / 2
         var x = n.toPx() * 2
-        while (x < size.width - n.toPx() * 2) { drawLine(C.Ink, Offset(x, y), Offset(x + d.toPx() * 0.6f, y), sw.toPx()); x += d.toPx() }
+        while (x < size.width - n.toPx() * 2) { drawLine(tint, Offset(x, y), Offset(x + d.toPx() * 0.6f, y), sw.toPx()); x += d.toPx() }
         listOf(0f, size.width).forEach { cx ->
-            drawPath(Path().apply { moveTo(cx, y - n.toPx()); lineTo(cx + n.toPx(), y); lineTo(cx, y + n.toPx()); lineTo(cx - n.toPx(), y); close() }, C.Ink)
+            drawPath(Path().apply { moveTo(cx, y - n.toPx()); lineTo(cx + n.toPx(), y); lineTo(cx, y + n.toPx()); lineTo(cx - n.toPx(), y); close() }, tint)
         }
     }
 }
 
 @Composable
 private fun Mini(value: String, label: String, modifier: Modifier) {
-    Row(modifier.background(C.Ink.copy(alpha = 0.08f)).padding(horizontal = 6.u(), vertical = 6.u()), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.background(ink().copy(alpha = 0.1f)).padding(horizontal = 6.u(), vertical = 6.u()), verticalAlignment = Alignment.CenterVertically) {
         Txt(value, FArchivo, 14, C.Ink, 0f); Box(Modifier.weight(1f)); Txt(label, FMono, 8, C.Ink, 0.08f)
     }
 }
@@ -346,7 +346,7 @@ private fun round(c: Context, root: File?, today: LocalDate): Round {
 private fun hm(m: Int) = "%dH%02d".format(m / 60, m % 60)
 
 @Composable
-private fun WeekPage(modifier: Modifier) {
+private fun WeekPage(modifier: Modifier, go: (Screen) -> Unit) {
     val now by rememberNow()
     val today = now.toLocalDate()
     val r = load(Round()) { c, root, day -> round(c, root, day) }
@@ -369,12 +369,22 @@ private fun WeekPage(modifier: Modifier) {
             val rows = buildList {
                 if (blender > 0) add("Blender" to blender)
                 if (photoshop > 0) add("Photoshop" to photoshop)
-                r.phone.forEach { add("${it.first} · phone" to it.second) }
             }.sortedByDescending { it.second }
             val top = rows.maxOfOrNull { it.second } ?: 1
-            Card("WHERE IT WENT", B.Content, "HOURS", tongue = 0.62f) {
-                if (rows.isEmpty()) Para("Nothing yet. Phone needs Usage access in Settings; PC time comes from zebar's work stats.")
-                rows.take(7).forEach { (n, m) -> HBar(n, hm(m), m.toFloat() / top) }
+            Card("WHERE IT WENT", B.Content, "COMPUTER", tongue = 0.62f) {
+                if (rows.isEmpty()) Para("Nothing yet. PC time comes from zebar's work stats.")
+                rows.forEach { (n, m) -> HBar(n, hm(m), m.toFloat() / top) }
+            }
+        }
+        item {
+            // the phone's app-by-app time lives in INDEX now (day / week)
+            Card("PHONE", B.Scan, if (r.total == 0) "NO USAGE ACCESS" else "7 DAYS", tongue = 0.3f) {
+                Stats {
+                    Stat("7 DAYS", if (r.total == 0) "--" else hm(r.total), B.Scan, solid = true, size = 24)
+                    Stat("A DAY", if (r.total == 0) "--" else hm(r.total / 7), B.Scan, size = 24)
+                }
+                r.phone.firstOrNull()?.let { (n, m) -> Mini(n.uppercase().take(22), "TOP · ${hm(m)}", Modifier.fillMaxWidth()) }
+                Btns { Btn("APP BY APP · INDEX", B.Scan, solid = true) { go(Screen.Index) } }
             }
         }
         item {
