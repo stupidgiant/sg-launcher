@@ -84,6 +84,7 @@ fun PersonalScreen(page: Screen, go: (Screen) -> Unit) {
     val title =
         when (page) {
             Screen.Journal -> "JOURNAL"
+            Screen.Rides -> "RIDES"
             Screen.Spend -> "SPEND"
             Screen.Order -> "FIND / ORDER"
             else -> "LOG"
@@ -164,20 +165,22 @@ fun PersonalScreen(page: Screen, go: (Screen) -> Unit) {
                     )
                 }
             }
-            Screen.Spend -> Box(Modifier.weight(1f)) { Ledger(c) }
+            Screen.Rides, Screen.Spend -> Box(Modifier.weight(1f)) { Ledger(c, page == Screen.Rides) }
             else ->
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.u()),
                 ) {
                     Strip("01    JOURNAL", C.Cyan) { go(Screen.Journal) }
-                    Strip("02    SPEND  /  RIDE BUDGET", C.Orange) { go(Screen.Spend) }
+                    Strip("02    SPEND", C.Orange) { go(Screen.Spend) }
                     Strip(if (quiet(c)) "SHOW TO-DOS" else "HIDE TO-DOS") { toggleQuiet(c) }
                     FolderControls(c)
                     Strip("SEARCH ORDER") { go(Screen.Order) }
                 }
         }
         val child = page == Screen.Journal || page == Screen.Spend
-        Strip(if (child) "◀ LOG" else "◀ HOME") { go(if (child) Screen.Personal else Screen.Home) }
+        if (page == Screen.Rides) Strip("◀ PAGE 02") { go(Screen.Home2) }
+        else if (page == Screen.Personal) Strip("◀ TODAY") { go(Screen.Today) }
+        else Strip(if (child) "◀ LOG" else "◀ HOME") { go(if (child) Screen.Personal else Screen.Home) }
     }
 }

@@ -204,7 +204,7 @@ fun Root(requestPhotos: () -> Unit) {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf(Screen.Home) }
 
-    BackHandler(enabled = screen != Screen.Home) { screen = when(screen) { Screen.WidgetPick -> Screen.Widgets; Screen.Spend, Screen.Journal -> Screen.Personal; else -> Screen.Home } }
+    BackHandler(enabled = screen != Screen.Home) { screen = when(screen) { Screen.Rides -> Screen.Home2; Screen.Personal -> Screen.Today; Screen.WidgetPick -> Screen.Widgets; Screen.Spend, Screen.Journal -> Screen.Personal; else -> Screen.Home } }
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
     LaunchedEffect(Pause.tick.intValue) { if (Pause.tick.intValue > 0 && Pause.pkg.value != null) screen = Screen.Pause }
     LaunchedEffect(Ui.goSettings.intValue) { if (Ui.goSettings.intValue > 0) screen = Screen.Setup }
@@ -321,7 +321,7 @@ fun Root(requestPhotos: () -> Unit) {
                                 }
                             }
                         }
-                        Screen.Personal, Screen.Journal, Screen.Spend, Screen.Order -> PersonalScreen(s) { screen = it }
+                        Screen.Rides, Screen.Personal, Screen.Journal, Screen.Spend, Screen.Order -> PersonalScreen(s) { screen = it }
                         Screen.Drawer -> DrawerScreen { screen = it }
                         Screen.Search -> SearchScreen { screen = it }
                         Screen.Index -> IndexScreen { screen = it }

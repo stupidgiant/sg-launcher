@@ -156,8 +156,8 @@ private fun bill(
 }
 
 @Composable
-fun Ledger(c: Context) {
-    val all = remember(revision.intValue) { entries(c) }
+fun Ledger(c: Context, ridesOnly: Boolean) {
+    val all = remember(revision.intValue, ridesOnly) { entries(c).filter { !ridesOnly || it.ride } }
     val week = all.week()
     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.u())) {
         item {
@@ -168,16 +168,24 @@ fun Ledger(c: Context) {
                 C.Paper,
             )
         }
-        item {
-            Strip(
-                "RIDES €${money(week.rideTotal())} / ${if(limit(c)==0L) "SET CAP" else "€"+money(limit(c))+"  · EDIT"}",
-                C.Orange,
-            ) {
-                bill(c, true, cap = true)
+        if (ridesOnly) {
+            rides.forEach { (pkg, name) ->
+                item {
+                    Strip(name.uppercase(), if (name == "Uber") C.Paper else C.Cyan) {
+                        if (!Apps.launchPkg(c, pkg)) openPlay(c, name)
+                    }
+                }
             }
-        }
-        item { Txt("UBER + CABIFY / SG LAUNCHES / MANUAL EUR", FMono, 10, C.Paper) }
-        item { Strip("+ EXPENSE", C.Lime) { bill(c, false) } }
+            item {
+                Strip(
+                    "RIDES €${money(week.rideTotal())} / ${if(limit(c)==0L) "SET CAP" else "€"+money(limit(c))+"  · EDIT"}",
+                    C.Orange,
+                ) {
+                    bill(c, true, cap = true)
+                }
+            }
+            item { Txt("UBER + CABIFY / SG LAUNCHES / MANUAL EUR", FMono, 10, C.Paper) }
+        } else item { Strip("+ EXPENSE", C.Lime) { bill(c, false) } }
         item { Strip("+ RIDE", C.Cyan) { bill(c, true) } }
         items(all) { e ->
             Strip(

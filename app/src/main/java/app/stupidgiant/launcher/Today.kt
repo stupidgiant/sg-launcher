@@ -119,9 +119,9 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
         modifier.fillMaxWidth().imePadding().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
         verticalArrangement = Arrangement.spacedBy(3.u()),
     ) {
+        item { Strip("LOG    /    JOURNAL + SPEND", C.Lime) { go(Screen.Personal) } }
         item { Strip(if (quiet(ctx)) "SHOW TO-DOS" else "HIDE TO-DOS", C.Paper) { toggleQuiet(ctx) } }
         if (quiet(ctx)) {
-            item { Strip("JOURNAL", C.Lime) { go(Screen.Journal) } }
             return@LazyColumn
         }
         val open = board.today.filter { !it.done }

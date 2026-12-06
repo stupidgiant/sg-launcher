@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Personal, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Rides, Personal, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -229,16 +229,19 @@ fun HomeScreen(go: (Screen) -> Unit) {
         // ticker
         // Stillword, the reader: installed web app if it's there, otherwise its page
         val fxWords = rememberFx()
-        Tile(6, 770, 156, 56, C.Panel, onClick = { openStillword(ctx) }, onLongClick = { fxWords.play(1100) { openStillword(ctx) } }) {
+        Tile(6, 770, 378, 56, C.Panel, onClick = { openStillword(ctx) }, onLongClick = { fxWords.play(1100) { openStillword(ctx) } }) {
             Abs(l = 10, t = 4) { Txt("STILLWORD", FAnton, 30, C.Paper, 0f, 1.1f) }
+            // one word, red anchor letter, like the reader shows it
+            Abs(l = 168, t = 8) {
+                Row {
+                    Txt("re", FArchivo, 22, C.Paper, 0.02f)
+                    Txt("a", FArchivo, 22, C.Red, 0.02f)
+                    Txt("d", FArchivo, 22, C.Paper, 0.02f)
+                }
+            }
+            Abs(r = 10, t = 8) { Txt("読む", FPixel, 13, C.Lime) }
+            Abs(r = 10, b = 6) { Txt("◀▶ PAGES ▲ APPS ▼ ALERTS", FMono, 7, C.Grey, 0.1f) }
             WordsFx(fxWords.v)
-        }
-        Tile(166,770,126,56,C.Lime,onClick={go(Screen.Personal)}) {
-            Abs(l=9,t=4) { Txt("LOG",FAnton,27,C.Ink) }
-            Abs(l=9,b=5) { Txt("JOURNAL · SPEND",FMono,8,C.Ink) }
-        }
-        Tile(296,770,88,56,C.Orange,onClick={go(Screen.Drawer)}) {
-            Abs(l=9,t=10) { Txt("APPS ↑",FAnton,24,C.Ink) }
         }
     }
 }
@@ -375,9 +378,15 @@ fun Home2Screen(go: (Screen) -> Unit) {
         // Doomscroll: black and white, bars fill toward today's limits (all apps: swipe up)
 
 
-        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
-            Abs(l = 14, t = 14) { Txt("▶  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
-            Abs(r = 14, t = 18) { Txt("02 / 02", FMono, 10, C.Ink) }
+        Tile(6, 764, 100, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 9, t = 16) { Txt("◀ HOME", FArchivo, 16, C.Ink) }
+        }
+        Tile(110, 764, 182, 58, C.Lime, onClick = { go(Screen.Rides) }) {
+            Abs(l = 10, t = 4) { Txt("UBER + CABIFY", FAnton, 24, C.Ink) }
+            Abs(l = 10, b = 6) { Txt("RIDES / WEEKLY CAP", FMono, 9, C.Ink) }
+        }
+        Tile(296, 764, 88, 58, C.Orange, onClick = { go(Screen.Drawer) }) {
+            Abs(l = 9, t = 10) { Txt("APPS ↑", FAnton, 24, C.Ink) }
         }
     }
 }
