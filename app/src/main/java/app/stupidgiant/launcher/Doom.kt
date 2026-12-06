@@ -79,7 +79,9 @@ object Doom {
 
     fun pkg(c: Context, a: DoomApp): String? = Apps.resolve(c, a.ref)
 
-    fun appFor(c: Context, pkg: String): DoomApp? = apps.firstOrNull { pkg(c, it) == pkg }
+    // A reassigned tile must never put WhatsApp calls under a scrolling limit.
+    fun appFor(c: Context, pkg: String): DoomApp? =
+        if (pkg in Config.CHAT_PKGS) null else apps.firstOrNull { pkg(c, it) == pkg }
 
     @Volatile private var cache: Pair<Long, Map<String, Int>>? = null
 

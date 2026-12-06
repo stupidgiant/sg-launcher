@@ -325,7 +325,8 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
     out.add(Hit("MAP", "FIND ON MAPS", query) { c ->
         c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     })
-    return out
+    val order = sourceOrder(ctx)
+    return out.sortedBy { order.indexOf(group(it.kind)) }
 }
 
 @Composable
@@ -355,23 +356,42 @@ fun SearchScreen(go: (Screen) -> Unit) {
 
     LaunchedEffect(Unit) { Rates.refresh(ctx) }
     val rates by Rates.tick
-    val hits by produceState(emptyList<Hit>(), q, indexed, rates) {
+    val recent = remember { mutableStateOf(history(ctx)) }
+    var results by remember(q) { mutableStateOf(emptyList<Hit>()) }
+    LaunchedEffect(q, indexed, rates) {
         delay(60) // wait for the next keystroke before searching
-        value = withContext(Dispatchers.Default) { runSearch(ctx, q) }
+        results = withContext(Dispatchers.Default) { runSearch(ctx, q) }
+    }
+    val hits = if (q.isBlank()) recent.value.map { term ->
+        Hit("LAST", term, "EDIT OR PICK A DIFFERENT SOURCE") { q = term }
+    } else results
+    fun select(h: Hit) {
+        if (q.isNotBlank() && h.kind != "ID") {
+            recent.value = (listOf(q.trim()) + recent.value).distinct().take(8)
+            save(ctx, "history", org.json.JSONArray(recent.value).toString())
+        }
+        h.open(ctx)
     }
 
     Box(Modifier.fillMaxSize()) {
-        Tile(6, 40, 378, 100, C.Cyan) {
+        val compact = LocalCompact.current
+        val pane = LocalPaneHeight.current
+        val fieldY = if (compact) 52 else 144
+        val footerY = if (compact) pane - 64 else 764
+        if (compact) Tile(6, 4, 378, 44, C.Cyan, onClick = { go(Screen.Order) }) {
+            Abs(l = 8, t = 1) { Txt("FIND", FAnton, 32, C.Ink, 0f, 1.1f) }
+            Abs(r = 10, t = 16) { Txt("TAP = RANK SOURCES ▶", FMono, 8, C.Ink, 0.1f) }
+        } else Tile(6, 40, 378, 100, C.Cyan, onClick={ go(Screen.Order) }) {
             Abs(l = 8, t = 2) { DecodeTxt("FIND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 検索 ]", FPixel, 13, C.Ink) }
-            Abs(r = 50, t = 30) { Txt("APPS · SETTINGS · FILES", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 50, t = 30) { Txt("TAP TO RANK SOURCES", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 50, t = 44) {
                 Txt(if (FileIndex.granted()) "${"%,d".format(indexed)} PATHS INDEXED" else "FILES OFF", FMono, 8, C.Ink, 0.1f)
             }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Cyan, C.Ink, 4) }
         }
 
-        Tile(6, 144, 378, 46, C.Paper) {
+        Tile(6, fieldY, 378, 46, C.Paper) {
             BasicTextField(
                 value = q,
                 onValueChange = { q = it },
@@ -379,7 +399,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
                 textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = ink()),
                 cursorBrush = SolidColor(ink()),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { hits.firstOrNull()?.open?.invoke(ctx) }),
+                keyboardActions = KeyboardActions(onGo = { hits.firstOrNull()?.let { select(it) } }),
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()).focusRequester(fr),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -393,19 +413,23 @@ fun SearchScreen(go: (Screen) -> Unit) {
         // how much of the layout the keyboard covers, in layout units
         val kbUnits = keyboardUnits()
         val keyboardUp = kbUnits > 40f
-        val listH = if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
+        val listH = if (compact) footerY - fieldY - 54 else if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
         val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(q) { listState.scrollToItem(0) }
         LaunchedEffect(listState.isScrollInProgress) { if (listState.isScrollInProgress && keyboardUp) kb?.hide() }
 
-        Tile(6, 194, 378, listH, C.Paper) {
+        Tile(6, fieldY + 50, 378, listH, C.Paper) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
                 itemsIndexed(hits) { _, h ->
                     Box(
                         Modifier.fillMaxWidth().height(48.u())
-                            .pointerInput(h) { detectTapGestures(onTap = { h.open(ctx) }) },
+                            .pointerInput(h) { detectTapGestures(onTap = { select(h) }) },
                     ) {
                         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(44.u())) { Txt(h.kind, FMono, 9, C.Dim) }
+                            Box(Modifier.width(44.u())) {
+                                Box(Modifier.width(6.u()).height(28.u()).background(sourceColor(group(h.kind))))
+                                Abs(l=10,t=7) { Txt(h.kind,FMono,9,C.Ink) }
+                            }
                             Box(Modifier.weight(1f)) {
                                 Abs(l = 0, t = 4) { Txt(h.title.take(34), FArchivo, 17, C.Ink, 0.02f) }
                                 Abs(l = 0, t = 27) { Txt(h.sub.take(52), FMono, 8, C.Dim, 0.04f) }
@@ -418,10 +442,10 @@ fun SearchScreen(go: (Screen) -> Unit) {
         }
 
         if (!keyboardUp) {
-            Tile(6, 764, 150, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Tile(6, footerY, 110, 58, C.Paper, onClick = { go(Screen.Home) }) {
                 Abs(l = 12, t = 14) { Txt("◀  HOME", FArchivo, 20, C.Ink, 0.04f) }
             }
-            Tile(120, 764, 264, 58, C.Lime, onClick = { openPlay(ctx, q) }) {
+            Tile(120, footerY, 264, 58, C.Lime, onClick = { openPlay(ctx, q) }) {
                 Abs(l = 14, t = 4) { Txt("PLAY STORE", FAnton, 34, C.Ink, 0f, 1.1f) }
                 Abs(r = 14, t = 10) { Txt("▶", FArchivo, 22, C.Ink) }
                 Abs(l = 14, b = 4) { Txt(if (q.isBlank()) "GET A NEW APP" else "SEARCH FOR '${q.take(18).uppercase()}'", FMono, 8, C.Ink, 0.1f) }
@@ -433,6 +457,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
 /** How much of the 390 x 844 layout the on-screen keyboard covers, in layout units (0 when it's down). */
 @Composable
 fun keyboardUnits(): Float {
+    if (LocalCompact.current) return 0f // safeDrawing already consumed the IME
     val density = androidx.compose.ui.platform.LocalDensity.current
     val imePx = WindowInsets.ime.getBottom(density)
     val navPx = WindowInsets.navigationBars.getBottom(density)

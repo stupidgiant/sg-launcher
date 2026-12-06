@@ -71,6 +71,10 @@ fun TransitionOverlay(target: Screen) {
         if (sleep) return@LaunchedEffect
         val r = Motion.rect?.takeIf { System.currentTimeMillis() - Motion.at < 700 && target != Screen.Home }
         Motion.rect = null
+        if (target == Screen.Search || (target == Screen.Drawer && r == null)) {
+            k.snapTo(1f)
+            return@LaunchedEffect
+        }
         from = r
         color = if (r != null) Motion.color else colorFor(target)
         k.snapTo(0f)

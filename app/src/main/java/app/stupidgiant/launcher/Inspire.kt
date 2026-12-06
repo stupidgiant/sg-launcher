@@ -158,7 +158,7 @@ fun InspireScreen(go: (Screen) -> Unit) {
     var unlockFor by remember { mutableStateOf<DoomApp?>(null) }
     val good = Doom.apps.filter { it.inspire }
     val input = good.sumOf { Doom.minutes(ctx, it, used) }
-    val day = ChronoUnit.DAYS.between(Config.EVERYDAY_START, LocalDate.now()) + 1
+    val day = EverydayCounter.read(ctx)
     val colors = listOf(C.Red, C.Cyan, C.Lime)
 
     fun open(a: DoomApp, web: Boolean = false) {

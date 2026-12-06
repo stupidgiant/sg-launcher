@@ -187,7 +187,7 @@ class LockWallpaper : WallpaperService() {
             val hh = now.format(DateTimeFormatter.ofPattern("HH"))
             val mm = now.format(DateTimeFormatter.ofPattern("mm"))
             val date = now.format(DateTimeFormatter.ofPattern("EEEE dd.MM.yyyy", Locale.ENGLISH)).uppercase()
-            val day = ChronoUnit.DAYS.between(Config.EVERYDAY_START, now.toLocalDate()) + 1
+            val day = EverydayCounter.read(this@LockWallpaper)
             val waiting = SignalListener.waiting.value
             val battery = try {
                 registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let {

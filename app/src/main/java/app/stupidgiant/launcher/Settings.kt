@@ -113,6 +113,11 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
                 Toast.makeText(ctx, "Tiles reset", Toast.LENGTH_SHORT).show()
             },
         )),
+        Section("LOG", "記録", listOf(
+            Row("LOG TAB", "JOURNAL · SPEND · EVERYDAY FOLDER · HIDE TO-DOS", null) { hubTab.intValue = LOG_TAB; go(Screen.Today) },
+            Row("RIDES", "UBER + CABIFY · WEEKLY CAP", null) { go(Screen.Rides) },
+            Row("SEARCH ORDER", "RANK SOURCES · CLEAR HISTORY", null) { go(Screen.Order) },
+        )),
         Section("ABOUT", "情報", listOf(
             Row("UPDATE", "LATEST BUILD ON GITHUB", null) {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/stupidgiant/sg-launcher/releases/latest")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

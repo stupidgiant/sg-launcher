@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Rides, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -71,7 +71,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
     fun swap(ref: AppRef) { Ui.slotTarget.value = ref; go(Screen.SlotPick) }
     val now by rememberNow()
     val date = now.format(DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", Locale.ENGLISH)).uppercase()
-    val day = ChronoUnit.DAYS.between(Config.EVERYDAY_START, now.toLocalDate()) + 1
+    val day = EverydayCounter.read(ctx)
     val battery by rememberBattery()
     val waiting by SignalListener.waiting.collectAsState()
     val render by rememberLatestRender()
@@ -158,7 +158,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         val fxGraph = rememberFx()
         Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { fxGraph.play(1000) { openDailyNote(ctx) } }) {
             Abs(l = 8, t = 2) { Txt("03", FAnton, 46, C.Ink, 0f, 1.1f) }
-            Abs(l = 10, t = 58) { Txt(if (todo >= 0) "◀ $todo OPEN" else "THE VAULT", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, t = 58) { Txt(if (!quiet(ctx) && todo >= 0) "◀ $todo OPEN" else "THE VAULT", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, t = 76) { Stripes(60, 10, C.Orange, C.Ink, 4) }
             Abs(l = 8, b = 8) { Txt("OBSIDIAN", FArchivo, 15, C.Ink, 0.02f) }
             GraphFx(fxGraph.v)
@@ -378,9 +378,21 @@ fun Home2Screen(go: (Screen) -> Unit) {
         // Doomscroll: black and white, bars fill toward today's limits (all apps: swipe up)
 
 
-        Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
-            Abs(l = 14, t = 14) { Txt("▶  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
-            Abs(r = 14, t = 18) { Txt("02 / 02", FMono, 10, C.Ink) }
+        Tile(6, 764, 186, 58, C.Paper, onClick = { go(Screen.Home) }) {
+            Abs(l = 14, t = 14) { Txt("◀  HOME", FArchivo, 20, C.Ink, 0.04f) }
+            Abs(r = 12, t = 20) { Txt("02 / 02", FMono, 9, C.Ink) }
+        }
+        // rides: Uber + Cabify behind a weekly cap
+        val rev = Ledger.revision.intValue
+        val cap = remember(rev) { Ledger.limit(ctx) }
+        val spent = remember(rev) { Ledger.ridesThisWeek(ctx) }
+        Tile(196, 764, 188, 58, C.Cyan, onClick = { go(Screen.Rides) }) {
+            Abs(l = 10, t = 2) { Txt("RIDES", FAnton, 34, C.Ink, 0f, 1.1f) }
+            Abs(r = 10, t = 8) { Txt("[ 乗車 ]", FPixel, 11, C.Ink) }
+            Abs(r = 10, b = 7) { Txt(if (cap == 0L) "UBER · CABIFY" else if (spent >= cap) "CAP HIT" else "€${money(cap - spent)} LEFT", FMono, 8, C.Ink, 0.1f) }
+            if (cap > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(4.u()).background(C.Ink.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxWidth((spent.toFloat() / cap).coerceIn(0f, 1f)).height(4.u()).background(ink()))
+            }
         }
     }
 }
@@ -420,10 +432,14 @@ fun DrawerScreen(go: (Screen) -> Unit) {
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { delay(120); try { fr.requestFocus() } catch (_: Exception) {}; kb?.show() }
+    val compact = LocalCompact.current
+    val pane = LocalPaneHeight.current
+    val fieldY = if (compact) 52 else 144
+    val footerY = if (compact) pane - 64 else 764
     val kbUnits = keyboardUnits()
     val keyboardUp = kbUnits > 40f
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress && keyboardUp) kb?.hide() }
-    val listH = if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
+    val listH = if (compact) footerY - fieldY - 54 else if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var active by remember { mutableStateOf<String?>(null) }
@@ -438,7 +454,10 @@ fun DrawerScreen(go: (Screen) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
+        if (compact) Tile(6, 4, 378, 44, C.Orange, onClick = { showHidden = !showHidden }) {
+            Abs(l = 8, t = 1) { Txt(if (showHidden) "HIDDEN" else "DRAWER", FAnton, 32, C.Ink, 0f, 1.1f) }
+            Abs(r = 10, t = 16) { Txt(if (showHidden) "TAP = BACK TO APPS · ${apps.size}" else "TAP = HIDDEN · ${apps.size} APPS", FMono, 8, C.Ink, 0.1f) }
+        } else Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
             Abs(l = 8, t = 2) { DecodeTxt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS", FMono, 9, C.Ink, 0.1f) }
@@ -447,7 +466,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Orange, C.Ink, 4) }
         }
 
-        Tile(6, 144, 378, 46, C.Paper) {
+        Tile(6, fieldY, 378, 46, C.Paper) {
             BasicTextField(
                 value = q,
                 onValueChange = { q = it },
@@ -464,7 +483,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             )
         }
 
-        Tile(6, 194, 378, listH, C.Paper) {
+        Tile(6, fieldY + 50, 378, listH, C.Paper) {
             LazyColumn(
                 state = list,
                 modifier = Modifier.fillMaxSize().padding(start = 10.u(), end = 30.u(), top = 8.u(), bottom = 8.u()),
@@ -495,7 +514,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             }
 
             // A to Z rail: tap a letter or slide a finger along it
-            if (q.isBlank()) {
+            if (q.isBlank() && listH >= 320) {
                 Column(
                     Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(28.u()).padding(vertical = 6.u())
                         .pointerInput(starts) { detectTapGestures(onPress = { o -> kb?.hide(); jump(o.y / size.height); tryAwaitRelease(); active = null }) }
@@ -524,7 +543,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             }
         }
 
-        if (!keyboardUp) Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+        if (!keyboardUp) Tile(6, footerY, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
             Abs(l = 14, t = 14) { Txt("▼  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
             Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
         }
@@ -532,29 +551,29 @@ fun DrawerScreen(go: (Screen) -> Unit) {
         // hold an app: uninstall / app info
         menu?.let { m ->
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).pointerInput(m) { detectTapGestures { menu = null } })
-            Tile(6, 540, 378, 90, C.Paper) {
+            Tile(6, footerY - 224, 378, 90, C.Paper) {
                 Abs(l = 12, t = 8) { Txt(m.label.uppercase().take(24), FAnton, 40, C.Ink, 0f, 1.1f) }
                 Abs(l = 12, b = 8) { Txt(m.pkg.take(44), FMono, 8, C.Dim, 0.06f) }
             }
-            Tile(6, 634, 378, 60, C.Orange, onClick = { Hidden.toggle(ctx, m.pkg); menu = null }) {
+            Tile(6, footerY - 130, 378, 60, C.Orange, onClick = { Hidden.toggle(ctx, m.pkg); menu = null }) {
                 Abs(l = 10, t = 4) { Txt(if (m.pkg in hiddenNow) "UNHIDE" else "HIDE", FAnton, 40, C.Ink, 0f, 1.1f) }
                 Abs(r = 10, t = 14) { Txt(if (m.pkg in hiddenNow) "BACK IN THE DRAWER" else "OUT OF THE DRAWER AND SEARCH", FMono, 8, C.Ink, 0.08f) }
             }
-            Tile(6, 698, 186, 62, C.Red, onClick = {
+            Tile(6, footerY - 66, 186, 62, C.Red, onClick = {
                 menu = null
                 ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + m.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) {
                 Abs(l = 10, t = 2) { Txt("UNINSTALL", FAnton, 32, C.Ink, 0f, 1.1f) }
                 Abs(l = 10, b = 4) { Txt("削除", FPixel, 10, C.Ink) }
             }
-            Tile(196, 698, 188, 62, C.Cyan, onClick = {
+            Tile(196, footerY - 66, 188, 62, C.Cyan, onClick = {
                 menu = null
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + m.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) {
                 Abs(l = 10, t = 2) { Txt("APP INFO", FAnton, 32, C.Ink, 0f, 1.1f) }
                 Abs(l = 10, b = 4) { Txt("情報", FPixel, 10, C.Ink) }
             }
-            Tile(6, 764, 378, 58, C.Paper, onClick = { menu = null }) {
+            Tile(6, footerY, 378, 58, C.Paper, onClick = { menu = null }) {
                 Abs(l = 14, t = 14) { Txt("✕  CANCEL", FArchivo, 20, C.Ink, 0.04f) }
             }
         }
@@ -606,7 +625,7 @@ fun IndexScreen(go: (Screen) -> Unit) {
         Tile(6, 40, 378, 100, C.Lime) {
             Abs(l = 8, t = 2) { DecodeTxt("INDEX", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ インデックス ]", FPixel, 13, C.Ink) }
-            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · ALL SHOWN", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · TIME TODAY", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Lime, C.Ink, 4) }
         }
 
@@ -641,7 +660,7 @@ fun IndexScreen(go: (Screen) -> Unit) {
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
-                    itemsIndexed(shown) { i, a ->
+                    itemsIndexed(shown.sortedByDescending { usage[it.pkg] ?: 0 }) { i, a ->
                         AppRow(
                             code = "A%02d".format(i + 1),
                             name = a.label.uppercase(),

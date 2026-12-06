@@ -61,7 +61,7 @@ fun Gremlin(x: Int, y: Int, w: Int, h: Int) {
         }
     }
 
-    val side = when { lean < -0.6f -> -1; lean > 0.6f -> 1; else -> 0 }
+    val side = when { drag <= -1f -> -1; drag >= 1f -> 1; else -> 0 }
     val bg = when (side) { -1 -> C.Orange; 1 -> C.Cyan; else -> C.Magenta }
 
     Tile(x, y, w, h, bg) {
@@ -102,12 +102,12 @@ fun Gremlin(x: Int, y: Int, w: Int, h: Int) {
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val ink = if (night) accent else C.Ink
-                val cx = size.width / 2 + lean * size.width * 0.14f
+                val cx = size.width / 2 + lean * size.width * 0.08f
                 val cy = size.height * 0.5f
-                val bw = size.width * 0.56f
-                val bh = size.height * 0.46f * squash
+                val bw = size.width * 0.49f
+                val bh = bw * 0.94f * squash
                 val shake = sin(wiggle.value * Math.PI * 6).toFloat() * (1f - wiggle.value) * 12f
-                rotate(lean * 12f + shake, Offset(cx, cy + bh / 2)) {
+                rotate((lean * 8f + shake).coerceIn(-10f,10f), Offset(cx, cy)) {
                     // ears
                     for (s in listOf(-1f, 1f)) {
                         val p = Path().apply {

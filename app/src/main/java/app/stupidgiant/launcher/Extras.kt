@@ -156,6 +156,7 @@ class LockService : AccessibilityService() {
         override fun run() {
             val p = front ?: return
             if (p !in browsers) return
+            if (activePackage() != p) { front = null; webApp = null; return }
             val now = System.currentTimeMillis()
             val a = currentUrl()?.let { Doom.forHost(it) }
             // add the time since the last look to whatever site was showing
@@ -198,11 +199,14 @@ class LockService : AccessibilityService() {
         if (p in browsers) { webSince = System.currentTimeMillis(); handler.postDelayed(webPoll, 1_500L); return }
         if (Doom.appFor(this, p) == null) return
         if (!Doom.allowed(this, p)) { kick(p); return }
-        if (Pause.applies(this, p)) { front = null; Pause.bring(this, p); return }
+        if (Pause.applies(this, p) && activePackage() == p) { front = null; Pause.bring(this, p); return }
         handler.postDelayed(recheck, 60_000L)
     }
 
+    private fun activePackage() = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+
     private fun kick(p: String) {
+        if (activePackage() != p) { front = null; return }
         front = null
         performGlobalAction(GLOBAL_ACTION_HOME)
         Toast.makeText(this, "Daily limit hit. Doomscroll tile > PC unlock.", Toast.LENGTH_LONG).show()
