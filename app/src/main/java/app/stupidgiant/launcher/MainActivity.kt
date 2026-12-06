@@ -271,12 +271,15 @@ fun Root(requestPhotos: () -> Unit) {
         val navDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp().value }
         val full = minOf(maxWidth.value / 390f, maxHeight.value / 844f)
         val u = if (navDp > 18f * full) minOf(full, maxWidth.value / 390f, (maxHeight.value - navDp) / 826f) else full
+        // taller phones (Xiaomi 15 is 1200 x 2670, a bit taller than the design): the width fills, so keep the
+        // mosaic pinned under the status bar and let the spare height sit at the bottom, by the nav buttons
+        val spareH = maxHeight.value - 844f * u > 2f && maxWidth.value / 390f <= maxHeight.value / 844f
         // ignore the phone's font-size setting: the layout is drawn to exact sizes, and a bigger
         // system font was blowing up the clock, the battery and the other numbers
         val d = LocalDensity.current
         CompositionLocalProvider(LocalU provides u, LocalNight provides night, LocalSleep provides sleep, LocalDensity provides Density(d.density, 1f)) {
             Box(
-                Modifier.align(if (u < full) Alignment.TopCenter else Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)
+                Modifier.align(if (u < full || spareH) Alignment.TopCenter else Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)
                     .graphicsLayer { renderEffect = if (sleep) sleepFx else null },
             ) {
                 val gestures = Modifier.fillMaxSize()
