@@ -61,7 +61,7 @@ fun Gremlin(x: Int, y: Int, w: Int, h: Int) {
         }
     }
 
-    val side = when { lean < -0.6f -> -1; lean > 0.6f -> 1; else -> 0 }
+    val side = when { drag <= -1f -> -1; drag >= 1f -> 1; else -> 0 }
     val bg = when (side) { -1 -> C.Orange; 1 -> C.Cyan; else -> C.Magenta }
 
     Tile(x, y, w, h, bg) {
@@ -102,12 +102,12 @@ fun Gremlin(x: Int, y: Int, w: Int, h: Int) {
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val ink = if (night) accent else C.Ink
-                val cx = size.width / 2 + lean * size.width * 0.14f
+                val cx = size.width / 2 + lean * size.width * 0.08f
                 val cy = size.height * 0.5f
-                val bw = size.width * 0.56f
-                val bh = size.height * 0.46f * squash
+                val bw = size.width * 0.49f
+                val bh = bw * 0.94f * squash
                 val shake = sin(wiggle.value * Math.PI * 6).toFloat() * (1f - wiggle.value) * 12f
-                rotate(lean * 12f + shake, Offset(cx, cy + bh / 2)) {
+                rotate((lean * 8f + shake).coerceIn(-10f,10f), Offset(cx, cy)) {
                     // ears
                     for (s in listOf(-1f, 1f)) {
                         val p = Path().apply {
@@ -152,11 +152,11 @@ fun Gremlin(x: Int, y: Int, w: Int, h: Int) {
             }
             Abs(l = 8, t = 6) { Txt("グレムリン", FPixel, 12, C.Ink) }
             Abs(r = 8, t = 6) { Txt("05", FAnton, 22, C.Ink, 0f, 1.1f) }
-            Abs(l = 8, b = 6) { Txt("◀ CLAUDE", FArchivo, 11, C.Ink, 0.04f) }
-            Abs(r = 8, b = 6) { Txt("GPT ▶", FArchivo, 11, C.Ink, 0.04f) }
+            Abs(l = 8, b = 28) { Txt("◀ CLAUDE", FArchivo, 11, C.Ink, 0.04f) }
+            Abs(r = 8, b = 6) { Txt("CHATGPT ▶", FArchivo, 11, C.Ink, 0.04f) }
             if (held && side == 0) Abs(l = 8, t = 24) { Txt("HOLD · DRAG", FMono, 8, C.Ink, 0.12f) }
-            if (side == -1) Abs(l = 8, t = 24) { Txt("LET GO → CLAUDE", FMono, 8, C.Ink, 0.12f) }
-            if (side == 1) Abs(l = 8, t = 24) { Txt("LET GO → CHATGPT", FMono, 8, C.Ink, 0.12f) }
+            if (side == -1) Abs(l = 8, t = 24) { Txt("DROP · CLAUDE", FMono, 8, C.Ink, 0.12f) }
+            if (side == 1) Abs(l = 8, t = 24) { Txt("RELEASE · GPT", FMono, 8, C.Ink, 0.12f) }
         }
     }
 }

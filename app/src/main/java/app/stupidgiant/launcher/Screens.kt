@@ -61,7 +61,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
+enum class Screen { Personal, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 
@@ -71,7 +71,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
     fun swap(ref: AppRef) { Ui.slotTarget.value = ref; go(Screen.SlotPick) }
     val now by rememberNow()
     val date = now.format(DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", Locale.ENGLISH)).uppercase()
-    val day = ChronoUnit.DAYS.between(Config.EVERYDAY_START, now.toLocalDate()) + 1
+    val day = EverydayCounter.read(ctx)
     val battery by rememberBattery()
     val waiting by SignalListener.waiting.collectAsState()
     val render by rememberLatestRender()
@@ -158,7 +158,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
         val fxGraph = rememberFx()
         Tile(262, 398, 122, 150, C.Orange, onClick = { Apps.launch(ctx, Config.OBSIDIAN) }, onLongClick = { fxGraph.play(1000) { openDailyNote(ctx) } }) {
             Abs(l = 8, t = 2) { Txt("03", FAnton, 46, C.Ink, 0f, 1.1f) }
-            Abs(l = 10, t = 58) { Txt(if (todo >= 0) "◀ $todo OPEN" else "THE VAULT", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, t = 58) { Txt(if (!quiet(ctx) && todo >= 0) "◀ $todo OPEN" else "THE VAULT", FMono, 8, C.Ink, 0.12f) }
             Abs(l = 10, t = 76) { Stripes(60, 10, C.Orange, C.Ink, 4) }
             Abs(l = 8, b = 8) { Txt("OBSIDIAN", FArchivo, 15, C.Ink, 0.02f) }
             GraphFx(fxGraph.v)
@@ -229,19 +229,16 @@ fun HomeScreen(go: (Screen) -> Unit) {
         // ticker
         // Stillword, the reader: installed web app if it's there, otherwise its page
         val fxWords = rememberFx()
-        Tile(6, 770, 378, 56, C.Panel, onClick = { openStillword(ctx) }, onLongClick = { fxWords.play(1100) { openStillword(ctx) } }) {
+        Tile(6, 770, 156, 56, C.Panel, onClick = { openStillword(ctx) }, onLongClick = { fxWords.play(1100) { openStillword(ctx) } }) {
             Abs(l = 10, t = 4) { Txt("STILLWORD", FAnton, 30, C.Paper, 0f, 1.1f) }
-            // one word, red anchor letter, like the reader shows it
-            Abs(l = 168, t = 8) {
-                Row {
-                    Txt("re", FArchivo, 22, C.Paper, 0.02f)
-                    Txt("a", FArchivo, 22, C.Red, 0.02f)
-                    Txt("d", FArchivo, 22, C.Paper, 0.02f)
-                }
-            }
-            Abs(r = 10, t = 8) { Txt("読む", FPixel, 13, C.Lime) }
-            Abs(r = 10, b = 6) { Txt("◀▶ PAGES ▲ APPS ▼ ALERTS", FMono, 7, C.Grey, 0.1f) }
             WordsFx(fxWords.v)
+        }
+        Tile(166,770,126,56,C.Lime,onClick={go(Screen.Personal)}) {
+            Abs(l=9,t=4) { Txt("LOG",FAnton,27,C.Ink) }
+            Abs(l=9,b=5) { Txt("JOURNAL · SPEND",FMono,8,C.Ink) }
+        }
+        Tile(296,770,88,56,C.Orange,onClick={go(Screen.Drawer)}) {
+            Abs(l=9,t=10) { Txt("APPS ↑",FAnton,24,C.Ink) }
         }
     }
 }
@@ -606,7 +603,7 @@ fun IndexScreen(go: (Screen) -> Unit) {
         Tile(6, 40, 378, 100, C.Lime) {
             Abs(l = 8, t = 2) { DecodeTxt("INDEX", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ インデックス ]", FPixel, 13, C.Ink) }
-            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · ALL SHOWN", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 50, t = 30) { Txt("${apps.size} APPS · TIME TODAY", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Lime, C.Ink, 4) }
         }
 
@@ -641,7 +638,7 @@ fun IndexScreen(go: (Screen) -> Unit) {
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
-                    itemsIndexed(shown) { i, a ->
+                    itemsIndexed(shown.sortedByDescending { usage[it.pkg] ?: 0 }) { i, a ->
                         AppRow(
                             code = "A%02d".format(i + 1),
                             name = a.label.uppercase(),

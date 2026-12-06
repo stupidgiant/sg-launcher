@@ -70,6 +70,10 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
     Modes.load(ctx)
 
     val sections = listOf(
+        Section("PERSONAL", "個人", listOf(
+            Row("SEARCH ORDER", "RANK SOURCES · CLEAR HISTORY", null) { go(Screen.Order) },
+            Row("PERSONAL", "TO-DOS · EVERYDAYS · SPEND · JOURNAL", null) { go(Screen.Personal) },
+        )),
         Section("PERMISSIONS", "権限", listOf(
             Row("HOME APP", "MAKE SG YOUR LAUNCHER", Perms.isHome(ctx)) { open(Settings.ACTION_HOME_SETTINGS) },
             Row("USAGE ACCESS", "SCREEN TIME · DOOMSCROLL LIMITS", Usage.granted(ctx)) { open(Settings.ACTION_USAGE_ACCESS_SETTINGS) },

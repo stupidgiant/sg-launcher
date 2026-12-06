@@ -106,3 +106,12 @@ the launcher finds the folder by name, so it needs **All files access**.
   A content task that links a note (`[[Name]]`) has a POSTED button too: it ticks the task and marks the note.
 - Habits write the daily note's frontmatter (WaterIntake, brushAM/PM, skinAM/PM). Tap water +1, hold −1.
 - 09:00 every day: a notification with how many tasks wait (Gadgetbridge sends it to the band). Time in `Config.BUZZ_AT`.
+## Personal tools
+
+Tap LOG on Home for the dated journal, spending log, ride cap, to-do visibility and Everyday folder. Hiding Today also hides the open count on Home until you switch it back on. The journal and ledger stay in private app storage. Clearing app data or uninstalling deletes them.
+
+The optional Uber and Cabify cap uses manual EUR amounts and resets on Monday in local time. It applies to app launches through SG. Enter an estimate to open, then correct or remove the entry in Spend. Emergency always opens once without logging. Add the fare later. Set the cap to zero to turn it off.
+
+Pick a OneDrive folder if Android lists it, or use a locally synced copy. The counter uses the newest image date from filenames beginning with MM.DD.YY or YYYY-MM-DD, including subfolders. Day 1 remains 2020-01-15. A star indicates a failed refresh with a cached value. The artwork still comes from Pictures/Everydays.
+
+Tap FIND or open Settings > Search Order to move sources and clear recent searches. Tap a recent query to edit it or choose a different result. Index ranks by foreground minutes today and needs Usage Access.

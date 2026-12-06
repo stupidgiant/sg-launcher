@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        EverydayCounter.refresh(this)
         // an emergency unlock lasts one visit: back on the launcher, it locks again
         Doom.unlocked = null
         if (Pause.pkg.value == null) Pause.passed = null
@@ -203,7 +204,7 @@ fun Root(requestPhotos: () -> Unit) {
     val ctx = LocalContext.current
     var screen by remember { mutableStateOf(Screen.Home) }
 
-    BackHandler(enabled = screen != Screen.Home) { screen = if (screen == Screen.WidgetPick) Screen.Widgets else Screen.Home }
+    BackHandler(enabled = screen != Screen.Home) { screen = when(screen) { Screen.WidgetPick -> Screen.Widgets; Screen.Spend, Screen.Journal -> Screen.Personal; else -> Screen.Home } }
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
     LaunchedEffect(Pause.tick.intValue) { if (Pause.tick.intValue > 0 && Pause.pkg.value != null) screen = Screen.Pause }
     LaunchedEffect(Ui.goSettings.intValue) { if (Ui.goSettings.intValue > 0) screen = Screen.Setup }
@@ -294,10 +295,10 @@ fun Root(requestPhotos: () -> Unit) {
                         val i = initialState
                         val t = targetState
                         when {
-                            t == Screen.Drawer ->
-                                (slideInVertically(tween(360)) { it / 2 } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
-                            i == Screen.Drawer ->
-                                fadeIn(tween(240)) togetherWith (slideOutVertically(tween(300)) { it / 2 } + fadeOut(tween(220)))
+                            t == Screen.Drawer || t == Screen.Search ->
+                                (slideInVertically(tween(360)) { if (t == Screen.Drawer) it * 770 / 844 else -it } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
+                            i == Screen.Drawer || i == Screen.Search ->
+                                fadeIn(tween(240)) togetherWith (slideOutVertically(tween(300)) { if (i == Screen.Drawer) it * 770 / 844 else -it } + fadeOut(tween(220)))
                             else ->
                                 (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.95f)) togetherWith fadeOut(tween(140))
                         }
@@ -320,6 +321,7 @@ fun Root(requestPhotos: () -> Unit) {
                                 }
                             }
                         }
+                        Screen.Personal, Screen.Journal, Screen.Spend, Screen.Order -> PersonalScreen(s) { screen = it }
                         Screen.Drawer -> DrawerScreen { screen = it }
                         Screen.Search -> SearchScreen { screen = it }
                         Screen.Index -> IndexScreen { screen = it }

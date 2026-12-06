@@ -119,6 +119,11 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
         modifier.fillMaxWidth().imePadding().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
         verticalArrangement = Arrangement.spacedBy(3.u()),
     ) {
+        item { Strip(if (quiet(ctx)) "SHOW TO-DOS" else "HIDE TO-DOS", C.Paper) { toggleQuiet(ctx) } }
+        if (quiet(ctx)) {
+            item { Strip("JOURNAL", C.Lime) { go(Screen.Journal) } }
+            return@LazyColumn
+        }
         val open = board.today.filter { !it.done }
         val toSort = open.filter { it.text !in board.accepted } + board.old
         item { Header(day, toSort.size, open.size, go) }
