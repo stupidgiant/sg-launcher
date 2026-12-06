@@ -34,6 +34,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
@@ -269,77 +276,95 @@ fun Root(requestPhotos: () -> Unit) {
         // The design keeps 18 units free at the bottom for a gesture pill. Xiaomi (HyperOS) forces the
         // three-button bar on any launcher that isn't its own, and that bar is taller: then the tiles
         // (which end at 826) are fitted above it instead of sliding under the buttons.
-        val navDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp().value }
-        val full = minOf(maxWidth.value / 390f, maxHeight.value / 844f)
-        val u = if (navDp > 18f * full) minOf(full, maxWidth.value / 390f, (maxHeight.value - navDp) / 826f) else full
-        // taller phones (Xiaomi 15 is 1200 x 2670, a bit taller than the design): the width fills, so keep the
-        // mosaic pinned under the status bar and let the spare height sit at the bottom, by the nav buttons
-        val spareH = maxHeight.value - 844f * u > 2f && maxWidth.value / 390f <= maxHeight.value / 844f
-        // ignore the phone's font-size setting: the layout is drawn to exact sizes, and a bigger
-        // system font was blowing up the clock, the battery and the other numbers
-        val d = LocalDensity.current
-        CompositionLocalProvider(LocalU provides u, LocalNight provides night, LocalSleep provides sleep, LocalDensity provides Density(d.density, 1f)) {
-            Box(
-                Modifier.align(if (u < full || spareH) Alignment.TopCenter else Alignment.Center).requiredSize((390 * u).dp, (844 * u).dp)
-                    .graphicsLayer { renderEffect = if (sleep) sleepFx else null },
-            ) {
-                val gestures = Modifier.fillMaxSize()
-                    .pointerInput(Unit) { detectTapGestures(onDoubleTap = { LockService.lock(ctx) }) }
-                    .twoFingers(Unit) { screen = Screen.Search }
-                    .vertical(onUp = { screen = Screen.Drawer }, onDown = { Shade.open(ctx) })
-                AnimatedContent(
-                    targetState = if (screen in PAGES) Screen.Home else screen,
-                    modifier = Modifier.fillMaxSize(),
-                    label = "screen",
-                    transitionSpec = {
-                        val i = initialState
-                        val t = targetState
-                        when {
-                            t == Screen.Drawer || t == Screen.Search ->
-                                (slideInVertically(tween(360)) { if (t == Screen.Drawer) it * 770 / 844 else -it } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
-                            i == Screen.Drawer || i == Screen.Search ->
-                                fadeIn(tween(240)) togetherWith (slideOutVertically(tween(300)) { if (i == Screen.Drawer) it * 770 / 844 else -it } + fadeOut(tween(220)))
-                            else ->
-                                (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.95f)) togetherWith fadeOut(tween(140))
-                        }
-                    },
-                ) { s ->
-                    when (s) {
-                        // the three side-by-side pages: they follow your finger
-                        Screen.Home -> HorizontalPager(
-                            state = pager,
+        val compact = shortPane(maxWidth.value, maxHeight.value)
+        BoxWithConstraints(if (compact) Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing) else Modifier.fillMaxSize()) {
+            if (maxWidth.value < 1f || maxHeight.value < 1f) return@BoxWithConstraints
+            val navDp = with(LocalDensity.current) { WindowInsets.navigationBars.getBottom(this).toDp().value }
+            val full = minOf(maxWidth.value / 390f, maxHeight.value / 844f)
+            val u = if (compact) paneScale(maxWidth.value) else if (navDp > 18f * full) minOf(full, maxWidth.value / 390f, (maxHeight.value - navDp) / 826f) else full
+            // taller phones (Xiaomi 15 is 1200 x 2670, a bit taller than the design): the width fills, so keep the
+            // mosaic pinned under the status bar and let the spare height sit at the bottom, by the nav buttons
+            val spareH = maxHeight.value - 844f * u > 2f && maxWidth.value / 390f <= maxHeight.value / 844f
+            // ignore the phone's font-size setting: the layout is drawn to exact sizes, and a bigger
+            // system font was blowing up the clock, the battery and the other numbers
+            val d = LocalDensity.current
+            val scroll = rememberScrollState()
+            val adaptive = screen == Screen.Drawer || screen == Screen.Search
+            val height = if (compact && adaptive) paneHeight(maxHeight.value, u) else 844
+            LaunchedEffect(screen, compact) { scroll.scrollTo(0) }
+            CompositionLocalProvider(LocalPaneHeight provides height, LocalCompact provides compact, LocalU provides u, LocalNight provides night, LocalSleep provides sleep, LocalDensity provides Density(d.density, 1f)) {
+                Column(
+                    Modifier.align(if (compact || u < full || spareH) Alignment.TopCenter else Alignment.Center)
+                        .width((390 * u).dp)
+                        .then(if (compact) Modifier.verticalScroll(scroll) else Modifier)
+                ) {
+                    if (compact && screen in PAGES) Row {
+                        Box(Modifier.weight(1f)) { Strip("APPS ↑", C.Orange) { screen = Screen.Drawer } }
+                        Box(Modifier.weight(1f)) { Strip("FIND ↓", C.Cyan) { screen = Screen.Search } }
+                    }
+                    Box(
+                        Modifier.requiredSize((390 * u).dp, (height * u).dp)
+                            .graphicsLayer { renderEffect = if (sleep) sleepFx else null },
+                    ) {
+                        val gestures = if (compact) Modifier.fillMaxSize() else Modifier.fillMaxSize()
+                            .pointerInput(Unit) { detectTapGestures(onDoubleTap = { LockService.lock(ctx) }) }
+                            .twoFingers(Unit) { screen = Screen.Search }
+                            .vertical(onUp = { screen = Screen.Drawer }, onDown = { Shade.open(ctx) })
+                        AnimatedContent(
+                            targetState = if (screen in PAGES) Screen.Home else screen,
                             modifier = Modifier.fillMaxSize(),
-                            beyondViewportPageCount = 1,
-                            key = { it },
-                        ) { p ->
-                            val progress = { 1f - kotlin.math.abs((pager.currentPage - p) + pager.currentPageOffsetFraction).coerceIn(0f, 1f) }
-                            CompositionLocalProvider(LocalPage provides progress) {
-                                when (p) {
-                                    0 -> Box(Modifier.fillMaxSize()) { HubScreen { screen = it } }
-                                    1 -> Box(gestures) { HomeScreen { screen = it } }
-                                    else -> Box(gestures) { Home2Screen { screen = it } }
+                            label = "screen",
+                            transitionSpec = {
+                                val i = initialState
+                                val t = targetState
+                                when {
+                                    t == Screen.Drawer || t == Screen.Search ->
+                                        (slideInVertically(tween(360)) { if (t == Screen.Drawer) it * 770 / 844 else -it } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
+                                    i == Screen.Drawer || i == Screen.Search ->
+                                        fadeIn(tween(240)) togetherWith (slideOutVertically(tween(300)) { if (i == Screen.Drawer) it * 770 / 844 else -it } + fadeOut(tween(220)))
+                                    else ->
+                                        (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.95f)) togetherWith fadeOut(tween(140))
                                 }
+                            },
+                        ) { s ->
+                            when (s) {
+                                // the three side-by-side pages: they follow your finger
+                                Screen.Home -> HorizontalPager(
+                                    state = pager,
+                                    modifier = Modifier.fillMaxSize(),
+                                    beyondViewportPageCount = 1,
+                                    key = { it },
+                                ) { p ->
+                                    val progress = { 1f - kotlin.math.abs((pager.currentPage - p) + pager.currentPageOffsetFraction).coerceIn(0f, 1f) }
+                                    CompositionLocalProvider(LocalPage provides progress) {
+                                        when (p) {
+                                            0 -> Box(Modifier.fillMaxSize()) { HubScreen { screen = it } }
+                                            1 -> Box(gestures) { HomeScreen { screen = it } }
+                                            else -> Box(gestures) { Home2Screen { screen = it } }
+                                        }
+                                    }
+                                }
+                                Screen.Rides, Screen.Personal, Screen.Journal, Screen.Spend, Screen.Order -> PersonalScreen(s) { screen = it }
+                                Screen.Drawer -> DrawerScreen { screen = it }
+                                Screen.Search -> SearchScreen { screen = it }
+                                Screen.Index -> IndexScreen { screen = it }
+                                Screen.Focus -> FocusScreen { screen = it }
+                                Screen.Setup -> SettingsScreen({ screen = it }, requestPhotos)
+                                Screen.Albums -> AlbumsScreen { screen = it }
+                                Screen.WidgetPick -> WidgetPickScreen { screen = it }
+                                Screen.SlotPick -> SlotPickScreen { screen = it }
+                                Screen.Mode -> ModeScreen { screen = it }
+                                Screen.Doom -> DoomScreen { screen = it }
+                                Screen.Inspire -> InspireScreen { screen = it }
+                                Screen.Pause -> PauseScreen { screen = it }
+                                Screen.Widgets -> WidgetsScreen { screen = it }
+                                Screen.Ids -> IdsScreen { screen = it }
+                                else -> Unit
                             }
                         }
-                        Screen.Rides, Screen.Personal, Screen.Journal, Screen.Spend, Screen.Order -> PersonalScreen(s) { screen = it }
-                        Screen.Drawer -> DrawerScreen { screen = it }
-                        Screen.Search -> SearchScreen { screen = it }
-                        Screen.Index -> IndexScreen { screen = it }
-                        Screen.Focus -> FocusScreen { screen = it }
-                        Screen.Setup -> SettingsScreen({ screen = it }, requestPhotos)
-                        Screen.Albums -> AlbumsScreen { screen = it }
-                        Screen.WidgetPick -> WidgetPickScreen { screen = it }
-                        Screen.SlotPick -> SlotPickScreen { screen = it }
-                        Screen.Mode -> ModeScreen { screen = it }
-                        Screen.Doom -> DoomScreen { screen = it }
-                        Screen.Inspire -> InspireScreen { screen = it }
-                        Screen.Pause -> PauseScreen { screen = it }
-                        Screen.Widgets -> WidgetsScreen { screen = it }
-                        Screen.Ids -> IdsScreen { screen = it }
-                        else -> Unit
+                        if (!compact) TransitionOverlay(if (screen in PAGES) Screen.Home else screen)
                     }
                 }
-                TransitionOverlay(if (screen in PAGES) Screen.Home else screen)
             }
         }
     }

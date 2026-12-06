@@ -426,10 +426,14 @@ fun DrawerScreen(go: (Screen) -> Unit) {
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
     val kb = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) { delay(120); try { fr.requestFocus() } catch (_: Exception) {}; kb?.show() }
+    val compact = LocalCompact.current
+    val pane = LocalPaneHeight.current
+    val fieldY = if (compact) 52 else 144
+    val footerY = if (compact) pane - 64 else 764
     val kbUnits = keyboardUnits()
     val keyboardUp = kbUnits > 40f
     LaunchedEffect(list.isScrollInProgress) { if (list.isScrollInProgress && keyboardUp) kb?.hide() }
-    val listH = if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
+    val listH = if (compact) footerY - fieldY - 54 else if (keyboardUp) (844f - 194f - kbUnits - 8f).toInt().coerceAtLeast(120) else 566
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
     var active by remember { mutableStateOf<String?>(null) }
@@ -444,7 +448,9 @@ fun DrawerScreen(go: (Screen) -> Unit) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
+        if (compact) Tile(6, 4, 378, 44, C.Orange, onClick = { showHidden = !showHidden }) {
+            Abs(l=10,t=10) { Txt(if(showHidden) "HIDDEN / SHOW APPS" else "APPS / SHOW HIDDEN", FArchivo, 17, C.Ink) }
+        } else Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
             Abs(l = 8, t = 2) { DecodeTxt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS", FMono, 9, C.Ink, 0.1f) }
@@ -453,7 +459,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             Abs(r = 6, t = 8) { Stripes(30, 84, C.Orange, C.Ink, 4) }
         }
 
-        Tile(6, 144, 378, 46, C.Paper) {
+        Tile(6, fieldY, 378, 46, C.Paper) {
             BasicTextField(
                 value = q,
                 onValueChange = { q = it },
@@ -470,7 +476,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             )
         }
 
-        Tile(6, 194, 378, listH, C.Paper) {
+        Tile(6, fieldY + 50, 378, listH, C.Paper) {
             LazyColumn(
                 state = list,
                 modifier = Modifier.fillMaxSize().padding(start = 10.u(), end = 30.u(), top = 8.u(), bottom = 8.u()),
@@ -501,7 +507,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             }
 
             // A to Z rail: tap a letter or slide a finger along it
-            if (q.isBlank()) {
+            if (q.isBlank() && listH >= 320) {
                 Column(
                     Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(28.u()).padding(vertical = 6.u())
                         .pointerInput(starts) { detectTapGestures(onPress = { o -> kb?.hide(); jump(o.y / size.height); tryAwaitRelease(); active = null }) }
@@ -530,7 +536,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             }
         }
 
-        if (!keyboardUp) Tile(6, 764, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
+        if (!keyboardUp) Tile(6, footerY, 378, 58, C.Paper, onClick = { go(Screen.Home) }) {
             Abs(l = 14, t = 14) { Txt("▼  BACK · HOME", FArchivo, 20, C.Ink, 0.04f) }
             Abs(r = 14, t = 18) { Txt("ホーム", FPixel, 14, C.Ink) }
         }
@@ -538,29 +544,29 @@ fun DrawerScreen(go: (Screen) -> Unit) {
         // hold an app: uninstall / app info
         menu?.let { m ->
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.7f)).pointerInput(m) { detectTapGestures { menu = null } })
-            Tile(6, 540, 378, 90, C.Paper) {
+            Tile(6, footerY - 224, 378, 90, C.Paper) {
                 Abs(l = 12, t = 8) { Txt(m.label.uppercase().take(24), FAnton, 40, C.Ink, 0f, 1.1f) }
                 Abs(l = 12, b = 8) { Txt(m.pkg.take(44), FMono, 8, C.Dim, 0.06f) }
             }
-            Tile(6, 634, 378, 60, C.Orange, onClick = { Hidden.toggle(ctx, m.pkg); menu = null }) {
+            Tile(6, footerY - 130, 378, 60, C.Orange, onClick = { Hidden.toggle(ctx, m.pkg); menu = null }) {
                 Abs(l = 10, t = 4) { Txt(if (m.pkg in hiddenNow) "UNHIDE" else "HIDE", FAnton, 40, C.Ink, 0f, 1.1f) }
                 Abs(r = 10, t = 14) { Txt(if (m.pkg in hiddenNow) "BACK IN THE DRAWER" else "OUT OF THE DRAWER AND SEARCH", FMono, 8, C.Ink, 0.08f) }
             }
-            Tile(6, 698, 186, 62, C.Red, onClick = {
+            Tile(6, footerY - 66, 186, 62, C.Red, onClick = {
                 menu = null
                 ctx.startActivity(Intent(Intent.ACTION_DELETE, Uri.parse("package:" + m.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) {
                 Abs(l = 10, t = 2) { Txt("UNINSTALL", FAnton, 32, C.Ink, 0f, 1.1f) }
                 Abs(l = 10, b = 4) { Txt("削除", FPixel, 10, C.Ink) }
             }
-            Tile(196, 698, 188, 62, C.Cyan, onClick = {
+            Tile(196, footerY - 66, 188, 62, C.Cyan, onClick = {
                 menu = null
                 ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + m.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }) {
                 Abs(l = 10, t = 2) { Txt("APP INFO", FAnton, 32, C.Ink, 0f, 1.1f) }
                 Abs(l = 10, b = 4) { Txt("情報", FPixel, 10, C.Ink) }
             }
-            Tile(6, 764, 378, 58, C.Paper, onClick = { menu = null }) {
+            Tile(6, footerY, 378, 58, C.Paper, onClick = { menu = null }) {
                 Abs(l = 14, t = 14) { Txt("✕  CANCEL", FArchivo, 20, C.Ink, 0.04f) }
             }
         }
