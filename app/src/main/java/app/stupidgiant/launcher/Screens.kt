@@ -331,16 +331,21 @@ fun Home2Screen(go: (Screen) -> Unit) {
             DialFx(fxDial.v)
         }
 
-        // Maps
+        // Maps: Google on the left, Organic Maps (offline) on the right
         val fxRadar = rememberFx()
-        Tile(122, 194, 262, 176, C.Cyan, onClick = { open(Config.MAPS) }, onLongClick = { fxRadar.play(1300) { directionsHome(ctx) } }) {
-            Abs(l = 8, t = 0) { Txt("MAPS", FAnton, 96, C.Ink, -0.01f, 1.05f) }
-            Abs(r = 8, t = 4) { Txt("◎", FArchivo, 24, C.Ink) }
-            Abs(r = 8, t = 40) { VTxt("地図", FPixel, 13, C.Ink) }
-            Abs(l = 10, t = 118) { Txt("40.4168 N · 3.7038 W", FMono, 8, C.Ink, 0.12f) }
-            Abs(l = 10, b = 8) { Stripes(120, 10, C.Cyan, C.Ink, 5) }
-            Abs(r = 8, b = 0) { Txt("06", FAnton, 40, C.Ink, 0f, 1.1f, outline = true) }
+        Tile(122, 194, 129, 176, C.Cyan, onClick = { open(Config.MAPS) }, onLongClick = { fxRadar.play(1300) { directionsHome(ctx) } }) {
+            Abs(l = 6, t = 6) { VTxt("GOOGLE", FAnton, 40, C.Ink, 0f, 0.95f) }
+            Abs(r = 8, t = 4) { Txt("◎", FArchivo, 20, C.Ink) }
+            Abs(r = 8, t = 34) { VTxt("地図", FPixel, 13, C.Ink) }
+            Abs(r = 8, b = 0) { Txt("06", FAnton, 34, C.Ink, 0f, 1.1f, outline = true) }
             RadarFx(fxRadar.v)
+        }
+        val fxPin = rememberFx()
+        Tile(255, 194, 129, 176, C.Lime, onClick = { open(Config.OMAPS) }, onLongClick = { fxPin.play(1000) { open(Config.OMAPS) } }) {
+            Abs(l = 6, t = 6) { VTxt("ORGANIC", FAnton, 36, C.Ink, 0f, 0.95f) }
+            Abs(r = 8, t = 6) { VTxt("NO SIGNAL", FMono, 7, C.Ink, 0.12f) }
+            Abs(r = 8, b = 6) { Stripes(40, 10, C.Lime, C.Ink, 4) }
+            RadarFx(fxPin.v)
         }
 
         // Balatro

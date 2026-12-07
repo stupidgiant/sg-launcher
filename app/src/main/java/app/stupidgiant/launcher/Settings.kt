@@ -100,7 +100,7 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
             Row("WIDGETS", "ANDROID WIDGETS PAGE", null) { go(Screen.Widgets) },
         )),
         Section("TILES", "タイル", listOf(
-            Config.CHAT, Config.GALLERY, Config.EZGO, Config.OBSIDIAN, Config.MAIL, Config.BANK, Config.MAPS, Config.BALATRO, Config.CHESS, Config.MAKE,
+            Config.CHAT, Config.GALLERY, Config.EZGO, Config.OBSIDIAN, Config.MAIL, Config.BANK, Config.MAPS, Config.OMAPS, Config.BALATRO, Config.CHESS, Config.MAKE,
         ).map { ref ->
             val now = Apps.resolve(ctx, ref)?.let { pk -> Apps.list(ctx).firstOrNull { it.pkg == pk }?.label } ?: "NOT FOUND"
             Row("${ref.label.uppercase()} TILE", "OPENS: ${now.uppercase()} · TAP TO SWAP", null) { Ui.slotTarget.value = ref; go(Screen.SlotPick) }
