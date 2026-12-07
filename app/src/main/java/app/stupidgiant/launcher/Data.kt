@@ -65,6 +65,9 @@ object Config {
     const val VAULT_NAME = "THE VAULT"
     val BUZZ_AT: LocalTime = LocalTime.of(9, 0)
     const val NUDGE_AFTER = 3
+    /** REF capture: the vault folder for reference notes, and the long side of the synced image copy. */
+    const val REF_DIR = "REF"
+    const val REF_PX = 2048
 
     val NIGHT = NightMode.TIME
     val NIGHT_START: LocalTime = LocalTime.of(20, 0)

@@ -28,3 +28,15 @@ class PersonalTest {
         assertNull(renderDate("cover.png"))
     }
 }
+
+class RefLinkTest {
+    @org.junit.Test fun firstLinkMakesItsOwnSection() {
+        val out = app.stupidgiant.launcher.Refs.linkUnderRef("#### To-do\n- [ ] x\n", "- 10:00 [[A]]")
+        org.junit.Assert.assertEquals("#### To-do\n- [ ] x\n\n#### REF\n- 10:00 [[A]]\n", out)
+    }
+
+    @org.junit.Test fun laterLinksStayInTheRefSection() {
+        val out = app.stupidgiant.launcher.Refs.linkUnderRef("#### REF\n- 10:00 [[A]]\n\n#### To-do\n- [ ] x\n", "- 11:00 [[B]]")
+        org.junit.Assert.assertEquals("#### REF\n- 10:00 [[A]]\n- 11:00 [[B]]\n\n#### To-do\n- [ ] x\n", out)
+    }
+}

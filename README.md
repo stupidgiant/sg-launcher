@@ -123,3 +123,12 @@ Swipe left of Home to the hub and tap **LOG**. Everything here stays in the laun
 ## Find
 
 Tap the FIND header (or Settings > LOG > SEARCH ORDER) to rank where results come from and clear recent searches. With nothing typed, FIND shows your recent searches. INDEX ranks apps by time used today (needs Usage Access).
+
+## REF capture
+
+On Today, **PHOTO** opens the camera and **NOTE** is words only. From any app, Share → **SG REF** saves text, links or images.
+Photos and shares are saved straight away; typing a line or #tags afterwards is optional.
+
+- Each capture is its own note in `REF/YYYY/MM/` in the vault, linked from today's daily note.
+- The vault gets a 2048 px copy of each image. Camera originals stay in `Pictures/REF`.
+- Camera and note captures store the phone's location (asks once). Shared photos only use what the file itself says.

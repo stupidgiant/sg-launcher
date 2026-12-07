@@ -124,6 +124,15 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
         val open = board.today.filter { !it.done }
         val toSort = open.filter { it.text !in board.accepted } + board.old
         item { Header(day, toSort.size, open.size, hidden, go) { toggleQuiet(ctx) } }
+        item {
+            Card("REF", B.Scan, "PHOTO · NOTE · SHARE TO SG") {
+                Btns {
+                    Btn("PHOTO", B.Scan, solid = true) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_PHOTO)) }
+                    Btn("NOTE", B.Scan) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_NOTE)) }
+                }
+            }
+        }
+
         if (hidden) {
             item {
                 Card("TO-DOS", C.Paper, "HIDDEN") {
@@ -185,7 +194,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                     Btn("DROP", B.Personal) { io { Tasks.drop(stuck) } }
                 }
                 shrinking?.takeIf { it == stuck }?.let { t ->
-                    Field("smaller first step", Tasks.clean(t.text)) { s -> io { Tasks.shrink(t, s) }; shrinking = null }
+                    LineField("smaller first step", Tasks.clean(t.text)) { s -> io { Tasks.shrink(t, s) }; shrinking = null }
                 }
             }
         }
@@ -283,7 +292,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
 
         item {
             Card("ADD", C.Paper, "TO TODAY'S NOTE") {
-                Field("new task · #scan #content #personal", adding) { s ->
+                LineField("new task · #scan #content #personal", adding) { s ->
                     if (s.isNotBlank()) io { Tasks.add(root, day, s); Triage.accept(ctx, day, s.trim()) }
                     adding = ""
                 }
@@ -307,7 +316,7 @@ private fun Editor(t: Task, color: Color, io: (() -> Unit) -> Unit, close: () ->
     var sure by remember(t.raw) { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth().background(C.Ink).padding(8.u()), verticalArrangement = Arrangement.spacedBy(6.u())) {
         Txt("EDIT TASK", FMono, 8, color, 0.12f)
-        Field("task words · #scan #content #personal", words, autoFocus = true, keep = true, onChange = { words = it }) { s ->
+        LineField("task words · #scan #content #personal", words, autoFocus = true, keep = true, onChange = { words = it }) { s ->
             if (s.isNotBlank()) io { Tasks.rename(t, s) }; close()
         }
         Btns {
@@ -503,7 +512,7 @@ fun RowScope.HabitTile(label: String, value: String, on: Boolean, onTap: () -> U
 }
 
 @Composable
-private fun Field(hint: String, start: String, autoFocus: Boolean = false, keep: Boolean = false, onChange: (String) -> Unit = {}, onDone: (String) -> Unit) {
+fun LineField(hint: String, start: String, autoFocus: Boolean = false, keep: Boolean = false, onChange: (String) -> Unit = {}, onDone: (String) -> Unit) {
     var v by remember(start) { mutableStateOf(start) }
     val bring = remember { androidx.compose.foundation.relocation.BringIntoViewRequester() }
     val fr = remember { androidx.compose.ui.focus.FocusRequester() }
