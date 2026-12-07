@@ -45,7 +45,7 @@ Fonts (Anton, Archivo, JetBrains Mono, DotGothic16) are SIL OFL, from Google Fon
 
 ## Pinned page, drawer and swipes
 
-- Swipe left on Home: the pinned page (Spotify, Mail, Bank, Maps split Google | Organic Maps, Balatro, Chess). Swipe right to return.
+- Swipe left on Home: the pinned page (Spotify, Mail, Bank, Maps (tap = Google Maps, hold = directions home, hold + drag left = Google Maps, right = Organic Maps), Balatro, Chess). Swipe right to return.
 - Swipe up on either page: the drawer, A to Z with search, listing only apps that are not pinned.
 - Apps are found by package name, then by label. Edit `Config.PINNED`, `Config.BANK` etc. in `Data.kt`.
   If a pinned app isn't found, tapping it opens the drawer instead.

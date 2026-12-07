@@ -105,7 +105,9 @@ object Config {
     // Pinned page (swipe left on Home)
     val SPOTIFY = AppRef("Spotify", "com.spotify.music")
     val MAPS = AppRef("Maps", "com.google.android.apps.maps")
-    /** Offline maps, right half of the Maps tile. CoMaps / OsmAnd are tried if Organic Maps isn't installed. */
+    /** Where "hold Maps" gives directions to. Anything Google Maps can search for. */
+    const val HOME_ADDRESS = "Calle de Jordi Solé Tura, Valdebebas, Madrid"
+    /** Offline maps: hold the Maps tile and drag right. CoMaps / OsmAnd are tried if Organic Maps isn't installed. */
     val OMAPS = AppRef("Organic Maps", "app.organicmaps", listOf("Organic Maps", "CoMaps", "OsmAnd"), more = listOf("app.comaps", "net.osmand", "net.osmand.plus"))
     val BALATRO = AppRef("Balatro", "com.playstack.balatro.android")
     val CHESS = AppRef("Chess", "com.chess", listOf("Lichess"))
