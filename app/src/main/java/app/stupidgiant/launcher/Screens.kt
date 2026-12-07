@@ -180,9 +180,9 @@ fun HomeScreen(go: (Screen) -> Unit) {
         }
 
         // Spotify
-        // tap: the CD wall · hold: Spotify itself
+        // tap: the CD wall · double tap: Spotify itself · hold: play/pause
         val fxCd = rememberFx()
-        Tile(196, 552, 188, 110, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { fxCd.play(900) { playPause(ctx) } }) {
+        Tile(196, 552, 188, 110, C.Lime, onClick = { go(Screen.Albums) }, onDoubleClick = { Apps.launch(ctx, Config.SPOTIFY) }, onLongClick = { fxCd.play(900) { playPause(ctx) } }) {
             Abs(l = 6, t = 0) { Txt("SPOTIFY", FAnton, 52, C.Ink, -0.01f, 1.0f) }
             if (bagHasCovers()) {
                 // what's in the bag right now, straight off the CD wall
@@ -301,10 +301,10 @@ fun Home2Screen(go: (Screen) -> Unit) {
     Box(Modifier.fillMaxSize()) {
         // Spotify
         val fxCd2 = rememberFx()
-        Tile(6, 40, 262, 150, C.Lime, onClick = { go(Screen.Albums) }, onLongClick = { fxCd2.play(900) { playPause(ctx) } }) {
+        Tile(6, 40, 262, 150, C.Lime, onClick = { go(Screen.Albums) }, onDoubleClick = { Apps.launch(ctx, Config.SPOTIFY) }, onLongClick = { fxCd2.play(900) { playPause(ctx) } }) {
             Abs(l = 6, t = 0) { Txt("SPOTIFY", FAnton, 74, C.Ink, -0.01f, 1.05f) }
             Abs(r = 8, t = 6) { Txt("音楽", FPixel, 14, C.Ink) }
-            Abs(l = 10, t = 84) { Txt("♪ CD WALL · HOLD = PLAY/PAUSE", FMono, 8, C.Ink, 0.12f) }
+            Abs(l = 10, t = 84) { Txt("♪ CD WALL · 2× = APP · HOLD = ⏯", FMono, 8, C.Ink, 0.12f) }
             if (bagHasCovers()) {
                 Abs(l = 10, b = 8) { BagStrip(size = 34, gap = 5) }
             } else {
