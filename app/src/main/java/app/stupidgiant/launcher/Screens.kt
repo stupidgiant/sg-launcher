@@ -65,6 +65,8 @@ import java.util.Locale
 enum class Screen { Rides, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
+/** Big totals: "3H 05M", or "45M" under an hour. */
+private fun hours(minutes: Int) = if (minutes < 60) "${minutes}M" else "%dH %02dM".format(minutes / 60, minutes % 60)
 
 @Composable
 fun HomeScreen(go: (Screen) -> Unit) {
@@ -688,12 +690,12 @@ fun IndexScreen(go: (Screen) -> Unit) {
 
         Tile(6, 694, 186, 66, C.Purple) {
             Abs(l = 10, t = 6) { Txt(if (week) "7 DAY TOTAL" else "TODAY TOTAL", FMono, 9, C.Paper, 0.12f) }
-            Abs(l = 8, t = 14) { Txt(hm(total), FAnton, 48, C.Paper, 0f, 1.1f) }
+            Abs(l = 8, t = 18) { Txt(hours(total), FAnton, 40, C.Paper, 0f, 1.1f) }
         }
         Tile(196, 694, 188, 66, C.Orange) {
             if (week) {
                 Abs(l = 10, t = 6) { Txt("A DAY, ON AVERAGE", FMono, 9, C.Ink, 0.12f) }
-                Abs(l = 8, t = 14) { Txt(hm(total / 7), FAnton, 48, C.Ink, 0f, 1.1f) }
+                Abs(l = 8, t = 18) { Txt(hours(total / 7), FAnton, 40, C.Ink, 0f, 1.1f) }
             } else {
                 Abs(l = 10, t = 8) { Txt("RED = OVER LIMIT", FArchivo, 16, C.Ink, 0.03f) }
                 Abs(l = 10, t = 34) { Txt("THE NUMBERS DO THE NUDGING.", FMono, 8, C.Ink, 0.1f) }
