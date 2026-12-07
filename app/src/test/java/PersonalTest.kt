@@ -40,3 +40,25 @@ class RefLinkTest {
         org.junit.Assert.assertEquals("#### REF\n- 10:00 [[A]]\n- 11:00 [[B]]\n\n#### To-do\n- [ ] x\n", out)
     }
 }
+
+class UsageTest {
+    private val R = android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED
+    private val P = android.app.usage.UsageEvents.Event.ACTIVITY_PAUSED
+    private val S = android.app.usage.UsageEvents.Event.ACTIVITY_STOPPED
+    private val OFF = android.app.usage.UsageEvents.Event.SCREEN_NON_INTERACTIVE
+    private fun ev(p: String, c: String, t: Int, at: Long) = app.stupidgiant.launcher.Usage.Ev(p, c, t, at)
+
+    @org.junit.Test fun countsOnlyTimeOnScreen() {
+        val out = app.stupidgiant.launcher.Usage.foreground(
+            start = 0, now = 1000,
+            events = sequenceOf(
+                ev("ig", "Main", P, 100),            // open since before the start: 100
+                ev("ig", "Main", S, 110),
+                ev("wa", "A", R, 200), ev("wa", "B", R, 250), ev("wa", "A", P, 260), ev("wa", "B", P, 300), // 100
+                ev("yt", "Main", R, 400), ev(" ", "", OFF, 450),   // screen off: 50
+                ev("yt", "Main", R, 900),                          // still open at now: 100
+            ),
+        )
+        org.junit.Assert.assertEquals(mapOf("ig" to 100L, "wa" to 100L, "yt" to 150L), out)
+    }
+}

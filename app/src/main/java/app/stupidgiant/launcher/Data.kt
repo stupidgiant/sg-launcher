@@ -3,6 +3,7 @@ package app.stupidgiant.launcher
 import android.app.AppOpsManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.ContentUris
@@ -276,19 +277,67 @@ object Usage {
     }
 
     /** package -> minutes in the foreground since midnight. */
-    fun todayMinutes(ctx: Context): Map<String, Int> {
-        val usm = ctx.getSystemService(UsageStatsManager::class.java)
-        val start = LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        return usm.queryAndAggregateUsageStats(start, System.currentTimeMillis())
-            .mapValues { (it.value.totalTimeInForeground / 60000L).toInt() }
-    }
+    fun todayMinutes(ctx: Context): Map<String, Int> =
+        minutesSince(ctx, LocalDate.now().atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
 
     /** package -> minutes in the foreground over the last 7 days, today included. */
-    fun weekMinutes(ctx: Context): Map<String, Int> {
+    fun weekMinutes(ctx: Context): Map<String, Int> =
+        minutesSince(ctx, LocalDate.now().minusDays(6).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())
+
+    /**
+     * Counted from the open / close events themselves, like Digital Wellbeing.
+     * The aggregated stats work in whole-day buckets, so "today" could pull in time from before midnight.
+     */
+    fun minutesSince(ctx: Context, start: Long): Map<String, Int> {
         val usm = ctx.getSystemService(UsageStatsManager::class.java)
-        val start = LocalDate.now().minusDays(6).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        return usm.queryAndAggregateUsageStats(start, System.currentTimeMillis())
-            .mapValues { (it.value.totalTimeInForeground / 60000L).toInt() }
+        val now = System.currentTimeMillis()
+        val ms = foreground(start, now, usm.queryEvents(start, now).let { ev ->
+            sequence {
+                while (ev.hasNextEvent()) {
+                    val e = UsageEvents.Event()
+                    ev.getNextEvent(e)
+                    yield(Ev(e.packageName, e.className ?: "", e.eventType, e.timeStamp))
+                }
+            }
+        })
+        return ms.mapValues { (it.value / 60000L).toInt() }.filterValues { it > 0 }
+    }
+
+    data class Ev(val pkg: String, val cls: String, val type: Int, val at: Long)
+
+    /** Milliseconds each app had an activity on screen, between start and now. Pure, so it can be tested. */
+    fun foreground(start: Long, now: Long, events: Sequence<Ev>): Map<String, Long> {
+        val total = HashMap<String, Long>()
+        val open = HashMap<String, MutableSet<String>>()   // package -> its activities on screen
+        val since = HashMap<String, Long>()                 // package -> when it came on screen
+        val seen = HashSet<String>()
+        fun add(pkg: String, ms: Long) { if (ms > 0) total[pkg] = (total[pkg] ?: 0L) + ms }
+        fun closeAll(at: Long) {
+            open.keys.toList().forEach { p -> since.remove(p)?.let { add(p, at - it) } }
+            open.clear()
+        }
+        for (e in events) {
+            when (e.type) {
+                UsageEvents.Event.ACTIVITY_RESUMED -> {
+                    seen += e.pkg
+                    val set = open.getOrPut(e.pkg) { mutableSetOf() }
+                    if (set.isEmpty()) since[e.pkg] = e.at
+                    set += e.cls
+                }
+                UsageEvents.Event.ACTIVITY_PAUSED, UsageEvents.Event.ACTIVITY_STOPPED -> {
+                    val set = open[e.pkg]
+                    when {
+                        set != null && set.remove(e.cls) && set.isEmpty() -> { open.remove(e.pkg); since.remove(e.pkg)?.let { add(e.pkg, e.at - it) } }
+                        // already on screen at the start: it was there since then
+                        e.pkg !in seen && e.type == UsageEvents.Event.ACTIVITY_PAUSED -> add(e.pkg, e.at - start)
+                    }
+                    seen += e.pkg
+                }
+                UsageEvents.Event.SCREEN_NON_INTERACTIVE, UsageEvents.Event.DEVICE_SHUTDOWN -> closeAll(e.at)
+            }
+        }
+        closeAll(now)
+        return total
     }
 }
 

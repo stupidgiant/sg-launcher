@@ -315,12 +315,9 @@ private fun round(c: Context, root: File?, today: LocalDate): Round {
     var apps = emptyList<Pair<String, Int>>()
     var total = 0
     if (Usage.granted(c)) {
-        val start = today.minusDays(6).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        val mins = c.getSystemService(UsageStatsManager::class.java)
-            .queryAndAggregateUsageStats(start, System.currentTimeMillis())
-            .filterKeys { it != c.packageName }
-            .mapValues { (it.value.totalTimeInForeground / 60000L).toInt() }
-            .filterValues { it > 0 }
+        // same apps as INDEX counts, so both totals agree
+        val launchable = Apps.list(c).map { it.pkg }.toSet()
+        val mins = Usage.weekMinutes(c).filterKeys { it != c.packageName && it in launchable }
         total = mins.values.sum()
         val pm = c.packageManager
         apps = mins.entries.sortedByDescending { it.value }.take(5).map { e ->
