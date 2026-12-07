@@ -17,6 +17,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -235,7 +236,7 @@ fun Root(requestPhotos: () -> Unit) {
         val i = PAGES.indexOf(screen)
         if (i >= 0 && pager.currentPage != i) {
             // between pages: glide; coming back from an app or another screen: just be there
-            if (last in PAGES) pager.animateScrollToPage(i) else pager.scrollToPage(i)
+            if (last in PAGES) pager.animateScrollToPage(i, animationSpec = tween(420, easing = Emph)) else pager.scrollToPage(i)
         }
         last = screen
     }
@@ -327,11 +328,16 @@ fun Root(requestPhotos: () -> Unit) {
                                 val t = targetState
                                 when {
                                     t == Screen.Drawer || t == Screen.Search ->
-                                        (slideInVertically(tween(360)) { if (t == Screen.Drawer) it * 770 / 844 else -it } + fadeIn(tween(240))) togetherWith fadeOut(tween(200))
+                                        (slideInVertically(tween(420, easing = Emph)) { if (t == Screen.Drawer) it * 770 / 844 else -it } + fadeIn(tween(260))) togetherWith
+                                            (fadeOut(tween(220)) + scaleOut(tween(420, easing = Emph), targetScale = 0.97f))
                                     i == Screen.Drawer || i == Screen.Search ->
-                                        fadeIn(tween(240)) togetherWith (slideOutVertically(tween(300)) { if (i == Screen.Drawer) it * 770 / 844 else -it } + fadeOut(tween(220)))
+                                        (fadeIn(tween(260)) + scaleIn(tween(420, easing = Emph), initialScale = 0.97f)) togetherWith
+                                            (slideOutVertically(tween(360, easing = Emph)) { if (i == Screen.Drawer) it * 770 / 844 else -it } + fadeOut(tween(240)))
+                                    t == Screen.Home ->
+                                        (fadeIn(tween(260)) + slideInHorizontally(tween(420, easing = Emph)) { -it / 12 }) togetherWith
+                                            (fadeOut(tween(200)) + slideOutHorizontally(tween(420, easing = Emph)) { it / 8 })
                                     else ->
-                                        (fadeIn(tween(220)) + scaleIn(tween(260), initialScale = 0.95f)) togetherWith fadeOut(tween(140))
+                                        (fadeIn(tween(260)) + scaleIn(tween(420, easing = Emph), initialScale = 0.95f)) togetherWith fadeOut(tween(180))
                                 }
                             },
                         ) { s ->
@@ -372,6 +378,7 @@ fun Root(requestPhotos: () -> Unit) {
                                 else -> Unit
                             }
                         }
+                        if (!compact && screen in PAGES) PageSeams({ pager.currentPage + pager.currentPageOffsetFraction }, PAGE_COLORS)
                         if (!compact) TransitionOverlay(if (screen in PAGES) Screen.Home else screen)
                         RideGateOverlay()
                     }
@@ -382,6 +389,7 @@ fun Root(requestPhotos: () -> Unit) {
 }
 
 private val PAGES = listOf(Screen.Today, Screen.Home, Screen.Home2)
+private val PAGE_COLORS = listOf(C.Lime, C.Orange, C.Cyan)
 
 /** Two fingers down at once, anywhere on Home: opens search. Watches without consuming, so taps and swipes are unaffected. */
 private fun Modifier.twoFingers(key: Any, onTwo: () -> Unit): Modifier =
