@@ -102,16 +102,18 @@ object Config {
     // Pinned page (swipe left on Home)
     val SPOTIFY = AppRef("Spotify", "com.spotify.music")
     val MAPS = AppRef("Maps", "com.google.android.apps.maps")
+    /** Offline maps, right half of the Maps tile. CoMaps / OsmAnd are tried if Organic Maps isn't installed. */
+    val OMAPS = AppRef("Organic Maps", "app.organicmaps", listOf("Organic Maps", "CoMaps", "OsmAnd"), more = listOf("app.comaps", "net.osmand", "net.osmand.plus"))
     val BALATRO = AppRef("Balatro", "com.playstack.balatro.android")
     val CHESS = AppRef("Chess", "com.chess", listOf("Lichess"))
     /** Put your own bank's package or name first if it isn't found. Falls back to the drawer. */
     val BANK = AppRef("Bank", null, listOf("BBVA", "Santander", "CaixaBank", "Revolut", "Wise", "N26", "Ficohsa", "Atlantida", "BAC", "Banpais", "Banco"))
 
     /** Tiles on the pinned page (used to know where to go back after swapping one). */
-    val PINNED_PAGE = listOf(MAIL, MAPS, BALATRO, CHESS, BANK)
+    val PINNED_PAGE = listOf(MAIL, MAPS, OMAPS, BALATRO, CHESS, BANK)
 
     /** Everything on Home or the pinned page. The drawer lists only apps NOT in here. */
-    val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAIL, MAPS, BALATRO, CHESS, BANK)
+    val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAIL, MAPS, OMAPS, BALATRO, CHESS, BANK)
 
     /**
      * Spotify CD wall. Both can also be pasted in on the wall itself the first time you open it.
