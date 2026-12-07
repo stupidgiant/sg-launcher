@@ -316,8 +316,8 @@ private fun round(c: Context, root: File?, today: LocalDate): Round {
     var total = 0
     if (Usage.granted(c)) {
         // same apps as INDEX counts, so both totals agree
-        val apps = Apps.list(c).map { it.pkg }.toSet()
-        val mins = Usage.weekMinutes(c).filterKeys { it != c.packageName && it in apps }
+        val launchable = Apps.list(c).map { it.pkg }.toSet()
+        val mins = Usage.weekMinutes(c).filterKeys { it != c.packageName && it in launchable }
         total = mins.values.sum()
         val pm = c.packageManager
         apps = mins.entries.sortedByDescending { it.value }.take(5).map { e ->
