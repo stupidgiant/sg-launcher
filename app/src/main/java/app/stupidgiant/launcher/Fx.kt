@@ -377,11 +377,6 @@ suspend fun openDailyNote(ctx: Context) {
     catch (_: Exception) { Apps.launch(ctx, Config.OBSIDIAN) }
 }
 
-fun directionsHome(ctx: Context) {
-    val uri = Uri.parse("https://www.google.com/maps/dir/?api=1&destination=Home&travelmode=transit")
-    try { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
-}
-
 fun composeMail(ctx: Context) {
     try { ctx.startActivity(Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
     catch (_: Exception) { Apps.launch(ctx, Config.MAIL) }
