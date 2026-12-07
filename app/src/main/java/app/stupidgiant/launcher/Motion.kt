@@ -3,6 +3,8 @@ package app.stupidgiant.launcher
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -44,6 +46,12 @@ object Motion {
 private fun ease(t: Float) = 1f - (1f - t.coerceIn(0f, 1f)).let { it * it * it }
 private fun seg(k: Float, a: Float, b: Float) = ((k - a) / (b - a)).coerceIn(0f, 1f)
 
+/** Material "emphasized" curve: quick start, long soft landing. Used for every screen move so they all feel alike. */
+val Emph = CubicBezierEasing(0.2f, 0f, 0f, 1f)
+
+/** Which way the colour travels across the screen. */
+enum class Dir { Up, Down, Left, Right }
+
 private fun colorFor(s: Screen): Color = when (s) {
     Screen.Drawer -> C.Orange
     Screen.Search -> C.Cyan
@@ -54,9 +62,30 @@ private fun colorFor(s: Screen): Color = when (s) {
     else -> C.Lime
 }
 
+/** The second, thinner stripe that rides just ahead of the main one. */
+private fun accentFor(c: Color): Color = when (c) {
+    C.Lime -> C.Magenta
+    C.Cyan -> C.Lime
+    C.Orange -> C.Cyan
+    C.Magenta -> C.Lime
+    else -> C.Lime
+}
+
+/** The way a screen arrives: drawer rises, search drops, going back sweeps right, anything else enters from the right. */
+private fun dirFor(from: Screen, to: Screen): Dir = when {
+    to == Screen.Drawer -> Dir.Up
+    to == Screen.Search -> Dir.Down
+    from == Screen.Drawer -> Dir.Down
+    from == Screen.Search -> Dir.Up
+    to == Screen.Home -> Dir.Right
+    else -> Dir.Left
+}
+
 /**
  * Drawn on top of every screen change: the tile you tapped grows to fill the screen in its own colour,
- * otherwise a block in the new screen's colour wipes across. Off in sleep mode.
+ * otherwise a band of colour sweeps across in the direction the screen is moving (up for the drawer,
+ * down for search, sideways for the rest), with a thinner accent stripe out front. The band is never
+ * wider than about half the screen, so the new screen shows through behind it. Off in sleep mode.
  */
 @Composable
 fun TransitionOverlay(target: Screen) {
@@ -65,20 +94,24 @@ fun TransitionOverlay(target: Screen) {
     val k = remember { Animatable(1f) }
     var from by remember { mutableStateOf<android.graphics.Rect?>(null) }
     var color by remember { mutableStateOf(C.Lime) }
-    var first by remember { mutableStateOf(true) }
+    var dir by remember { mutableStateOf(Dir.Left) }
+    var prev by remember { mutableStateOf(target) }
     LaunchedEffect(target) {
-        if (first) { first = false; return@LaunchedEffect }
-        if (sleep) return@LaunchedEffect
+        val before = prev
+        prev = target
+        if (before == target) return@LaunchedEffect
+        if (sleep) { k.snapTo(1f); return@LaunchedEffect }
         val r = Motion.rect?.takeIf { System.currentTimeMillis() - Motion.at < 700 && target != Screen.Home }
         Motion.rect = null
-        if (target == Screen.Search || (target == Screen.Drawer && r == null)) {
-            k.snapTo(1f)
-            return@LaunchedEffect
-        }
         from = r
-        color = if (r != null) Motion.color else colorFor(target)
+        dir = dirFor(before, target)
+        color = when {
+            r != null -> Motion.color
+            target == Screen.Home -> colorFor(before).let { if (it == C.Ink || it == C.Paper) C.Lime else it }
+            else -> colorFor(target)
+        }
         k.snapTo(0f)
-        k.animateTo(1f, tween(if (r != null) 460 else 380, easing = FastOutSlowInEasing))
+        k.animateTo(1f, tween(if (r != null) 460 else 420, easing = LinearEasing))
     }
     Canvas(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInWindow() }) {
         val t = k.value
@@ -86,18 +119,53 @@ fun TransitionOverlay(target: Screen) {
         val w = size.width; val h = size.height
         val r = from
         if (r != null) {
-            val g = ease(seg(t, 0f, 0.55f)); val fade = 1f - seg(t, 0.55f, 1f)
+            val g = Emph.transform(seg(t, 0f, 0.55f)); val fade = 1f - seg(t, 0.55f, 1f)
             val l = (r.left - origin.x) * (1 - g); val tp = (r.top - origin.y) * (1 - g)
             val rr = (r.right - origin.x) + (w - (r.right - origin.x)) * g
             val b = (r.bottom - origin.y) + (h - (r.bottom - origin.y)) * g
             drawRect(color.copy(alpha = fade), Offset(l, tp), Size(rr - l, b - tp))
         } else {
-            val l = ((t * 2 - 1) * w).coerceAtLeast(0f); val rr = (t * 2 * w).coerceAtMost(w)
-            if (rr > l) {
-                drawRect(color, Offset(l, 0f), Size(rr - l, h))
-                drawRect(C.Lime, Offset((rr - w * 0.012f).coerceAtLeast(0f), 0f), Size(w * 0.012f, h))
-            }
+            // front edge leaves first, back edge chases it: a band that stretches, then slips off the far side
+            val lead = Emph.transform(seg(t, 0f, 0.72f)) * 1.06f
+            val tail = Emph.transform(seg(t, 0.14f, 1f)) * 1.06f
+            val stripe = 0.035f
+            band(dir, tail, lead - stripe, color)
+            band(dir, lead - stripe, lead, accentFor(color))
         }
+    }
+}
+
+/** Fills the slice [a, b] (0 = where the sweep starts, 1 = far side) for a sweep going [d]. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.band(d: Dir, a: Float, b: Float, c: Color) {
+    val lo = a.coerceIn(0f, 1f); val hi = b.coerceIn(0f, 1f)
+    if (hi <= lo) return
+    val w = size.width; val h = size.height
+    when (d) {
+        Dir.Up -> drawRect(c, Offset(0f, h * (1 - hi)), Size(w, h * (hi - lo)))
+        Dir.Down -> drawRect(c, Offset(0f, h * lo), Size(w, h * (hi - lo)))
+        Dir.Left -> drawRect(c, Offset(w * (1 - hi), 0f), Size(w * (hi - lo), h))
+        Dir.Right -> drawRect(c, Offset(w * lo, 0f), Size(w * (hi - lo), h))
+    }
+}
+
+/**
+ * Between the side-by-side pages (Today, Home, Home 2): while you drag, a two-colour seam rides the
+ * edge between the pages, following your finger. It's thin at rest and widest halfway across.
+ */
+@Composable
+fun PageSeams(page: () -> Float, colors: List<Color>) {
+    if (LocalSleep.current) return
+    Canvas(Modifier.fillMaxSize()) {
+        val pos = page()
+        val i = kotlin.math.floor(pos).toInt()
+        val f = pos - i
+        if (f < 0.002f || f > 0.998f || i < 0 || i + 1 >= colors.size) return@Canvas
+        val w = size.width; val h = size.height
+        val x = (1f - f) * w
+        val s = kotlin.math.sin(Math.PI * f).toFloat()
+        val half = w * 0.045f * s
+        drawRect(colors[i], Offset(x - half, 0f), Size(half, h))
+        drawRect(colors[i + 1], Offset(x, 0f), Size(half, h))
     }
 }
 
