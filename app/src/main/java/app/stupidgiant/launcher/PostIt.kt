@@ -148,7 +148,7 @@ fun PostItCard() {
                 Abs(r = 10, t = 13) { Txt("ERRANDS · NUMBERS · THE THING YOU'LL FORGET", FMono, 7, ink, 0.08f) }
             }
         } else {
-            Box(Modifier.fillMaxWidth().padding(horizontal = 6.u(), vertical = 4.u()).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }) {
+            Box(Modifier.fillMaxWidth().padding(top = 6.u(), bottom = 2.u(), end = 4.u()).onSizeChanged { width = it.width.toFloat().coerceAtLeast(1f) }) {
                 // the shadow it leaves on the page while you pull it
                 Box(Modifier.matchParentSize().offset(4.u(), 4.u()).background(if (night) Color.Transparent else C.Ink.copy(alpha = 0.35f)))
                 Box(
@@ -229,7 +229,7 @@ fun PostItCard() {
 
         if (torn.isNotEmpty()) {
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 6.u()).pointerInput(Unit) { detectTapGestures { pile = !pile } },
+                Modifier.fillMaxWidth().padding(horizontal = 2.u()).pointerInput(Unit) { detectTapGestures { pile = !pile } },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Txt("${if (pile) "▼" else "▶"} TORN OFF · ${torn.size}", FMono, 8, if (night) YELLOW else C.Grey, 0.12f)
@@ -238,7 +238,7 @@ fun PostItCard() {
             }
             if (pile) torn.forEach { t ->
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 6.u()).background(paper.copy(alpha = if (night) 1f else 0.55f))
+                    Modifier.fillMaxWidth().background(paper.copy(alpha = if (night) 1f else 0.55f))
                         .then(if (night) Modifier.border(1.u(), YELLOW.copy(alpha = 0.6f)) else Modifier)
                         .padding(horizontal = 10.u(), vertical = 6.u()),
                     verticalAlignment = Alignment.CenterVertically,

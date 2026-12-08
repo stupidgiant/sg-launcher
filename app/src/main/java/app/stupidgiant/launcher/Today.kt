@@ -120,24 +120,37 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     val root = board.root
 
     val hidden = quiet(ctx)
+    if (TodayOrder.arranging.value) { ArrangeToday(modifier); return }
     LazyColumn(
-        modifier.fillMaxWidth().imePadding().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 10.u()),
+        modifier.fillMaxWidth().imePadding().padding(horizontal = 6.u()).padding(top = 40.u(), bottom = 10.u()),
         verticalArrangement = Arrangement.spacedBy(3.u()),
     ) {
         val open = board.today.filter { !it.done }
         val toSort = open.filter { it.text !in board.accepted } + board.old
-        item { PostItCard() }
-        item { Header(day, toSort.size, open.size, hidden, go) { toggleQuiet(ctx) } }
-        item {
-            Card("REF", B.Scan, "PHOTO · NOTE · SHARE TO SG") {
-                Btns {
-                    Btn("PHOTO", B.Scan, solid = true) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_PHOTO)) }
-                    Btn("NOTE", B.Scan) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_NOTE)) }
+        val order = TodayOrder.get(ctx)
+        // the three that always show, in your order
+        val top = mapOf<String, () -> Unit>(
+            "postit" to {
+                item(key = "postit") { PostItCard() }
+            },
+            "today" to {
+                item(key = "today") { Header(day, toSort.size, open.size, hidden, go) { toggleQuiet(ctx) } }
+            },
+            "ref" to {
+                item {
+                    Card("REF", B.Scan, "PHOTO · NOTE · SHARE TO SG") {
+                        Btns {
+                            Btn("PHOTO", B.Scan, solid = true) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_PHOTO)) }
+                            Btn("NOTE", B.Scan) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_NOTE)) }
+                        }
+                    }
                 }
-            }
-        }
+            },
+        )
+        fun showTop() = order.forEach { k -> top[k]?.invoke() }
 
         if (hidden) {
+            showTop()
             item {
                 Card("TO-DOS", C.Paper, "HIDDEN") {
                     Big("QUIET DAY")
@@ -152,6 +165,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
         }
 
         if (root == null) {
+            showTop()
             item {
                 Card("VAULT", C.Paper, "NOT FOUND") {
                     Para(
@@ -172,6 +186,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
         // doing it right now: everything else goes away
         val current = board.today.firstOrNull { !it.done && "$day|${it.text}" == doingNow }
         if (current != null) {
+            showTop()
             val col = B.of(current.block)
             item {
                 Card("DOING NOW", col, current.block.label) {
@@ -188,7 +203,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
 
         // the nudge: the one you keep moving
         val stuck = (open + board.old).filter { it.moved >= Config.NUDGE_AFTER }.maxByOrNull { it.moved }
-        if (stuck != null) item {
+        val nudge = { if (stuck != null) item {
             Card("PERSONAL", B.Personal, "MOVED ${stuck.moved} DAYS", tongue = 0.1f) {
                 Big("BRO, PLEASE.")
                 Para(Tasks.clean(stuck.text))
@@ -201,9 +216,9 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                     LineField("smaller first step", Tasks.clean(t.text)) { s -> io { Tasks.shrink(t, s) }; shrinking = null }
                 }
             }
-        }
+        } }
 
-        Block.entries.forEachIndexed { bi, b ->
+        fun block(bi: Int, b: Block) {
             val col = B.of(b)
             val mine = board.today.filter { it.block == b && it != stuck }
             val carried = board.old.filter { it.block == b && it != stuck }
@@ -211,7 +226,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
             val sort = mine.filter { !it.done && it.text !in board.accepted } + carried
             val doing = mine.filter { !it.done && it.text in board.accepted }
             val done = mine.filter { it.done }
-            item {
+            item(key = b.name) {
                 val count = when {
                     sort.isNotEmpty() -> "${sort.size} TO SORT"
                     doing.isNotEmpty() -> "${doing.size} OPEN"
@@ -274,42 +289,57 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
             }
         }
 
-        item {
-            Card("HABITS", B.Habits, "${Habits.LIST.count { Habits.done(it, board.habits[it.key]) }}/${Habits.LIST.size} DONE") {
-                val f = Vault.dailyFile(root, day)
-                Habits.LIST.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.u())) {
-                        pair.forEach { h ->
-                            val v = board.habits[h.key]
-                            val n = v?.toIntOrNull() ?: 0
-                            val on = Habits.done(h, v)
-                            HabitTile(h.label, if (h.count) "$n/${h.goal}" else if (on) "DONE" else "--", on || n > 0,
-                                onTap = { io { Vault.daily(root, day, create = true); Habits.set(f, h.key, if (h.count) "${n + 1}" else if (on) "" else "true") } },
-                                onHold = { io { if (h.count && n > 0) Habits.set(f, h.key, "${n - 1}") } },
-                            )
+        val habits = {
+            item(key = "habits") {
+                Card("HABITS", B.Habits, "${Habits.LIST.count { Habits.done(it, board.habits[it.key]) }}/${Habits.LIST.size} DONE") {
+                    val f = Vault.dailyFile(root, day)
+                    Habits.LIST.chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.u())) {
+                            pair.forEach { h ->
+                                val v = board.habits[h.key]
+                                val n = v?.toIntOrNull() ?: 0
+                                val on = Habits.done(h, v)
+                                HabitTile(h.label, if (h.count) "$n/${h.goal}" else if (on) "DONE" else "--", on || n > 0,
+                                    onTap = { io { Vault.daily(root, day, create = true); Habits.set(f, h.key, if (h.count) "${n + 1}" else if (on) "" else "true") } },
+                                    onHold = { io { if (h.count && n > 0) Habits.set(f, h.key, "${n - 1}") } },
+                                )
+                            }
+                            if (pair.size == 1) Box(Modifier.weight(1f))
                         }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
                     }
                 }
             }
         }
 
-        item {
-            Card("ADD", C.Paper, "TO TODAY'S NOTE") {
-                LineField("new task · #scan #content #personal", adding) { s ->
-                    if (s.isNotBlank()) io { Tasks.add(root, day, s); Triage.accept(ctx, day, s.trim()) }
-                    adding = ""
-                }
-                Btns {
-                    Btn("OPEN NOTE IN OBSIDIAN", C.Paper, solid = true) {
-                        val path = "${Vault.DAILY}/${day.year}/%02d/%s".format(day.monthValue, day)
-                        val uri = Uri.parse("obsidian://open?vault=" + Uri.encode(root.name) + "&file=" + Uri.encode(path))
-                        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                        catch (_: Exception) { Apps.launch(ctx, Config.OBSIDIAN) }
+        val add = {
+            item(key = "add") {
+                Card("ADD", C.Paper, "TO TODAY'S NOTE") {
+                    LineField("new task · #scan #content #personal", adding) { s ->
+                        if (s.isNotBlank()) io { Tasks.add(root, day, s); Triage.accept(ctx, day, s.trim()) }
+                        adding = ""
+                    }
+                    Btns {
+                        Btn("OPEN NOTE IN OBSIDIAN", C.Paper, solid = true) {
+                            val path = "${Vault.DAILY}/${day.year}/%02d/%s".format(day.monthValue, day)
+                            val uri = Uri.parse("obsidian://open?vault=" + Uri.encode(root.name) + "&file=" + Uri.encode(path))
+                            try { ctx.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            catch (_: Exception) { Apps.launch(ctx, Config.OBSIDIAN) }
+                        }
                     }
                 }
             }
         }
+
+        val all = top + mapOf(
+            "nudge" to nudge,
+            "personal" to { block(0, Block.PERSONAL) },
+            "content" to { block(1, Block.CONTENT) },
+            "scan" to { block(2, Block.SCAN) },
+            "habits" to habits,
+            "add" to add,
+        )
+        order.forEach { k -> all[k]?.invoke() }
+
     }
 }
 
