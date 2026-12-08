@@ -2,6 +2,10 @@ package app.stupidgiant.launcher
 
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -77,6 +81,9 @@ object Ledger {
     class Gate(val name: String, val open: () -> Unit)
     val gate = mutableStateOf<Gate?>(null)
 
+    /** Set from the LOG tab's RECEIPT button: SPEND opens the camera as soon as it shows. */
+    val scanNow = mutableStateOf(false)
+
     fun entries(c: Context): List<Expense> =
         personal(c).all
             .filterKeys { it.startsWith("bill/") }
@@ -94,14 +101,16 @@ object Ledger {
 
     fun ridesThisWeek(c: Context) = thisWeek(entries(c)).filter { it.ride }.sumOf { it.amount }
 
-    fun put(c: Context, ride: Boolean, label: String, amount: Long, old: Expense? = null) {
+    fun put(c: Context, ride: Boolean, label: String, amount: Long, old: Expense? = null): String {
         val j = JSONObject()
             .put("date", (old?.date ?: LocalDate.now()).toString())
             .put("ride", ride)
             .put("amount", amount)
             .put("label", label.trim().ifEmpty { if (ride) "Ride" else "Expense" })
-        save(c, old?.id ?: "bill/${System.currentTimeMillis()}", j.toString())
+        val id = old?.id ?: "bill/${System.currentTimeMillis()}"
+        save(c, id, j.toString())
         revision.intValue++
+        return id
     }
 
     fun remove(c: Context, e: Expense) {
@@ -138,6 +147,29 @@ fun SpendScreen(ridesOnly: Boolean, go: (Screen) -> Unit) {
     var draft by Ledger.draft
     val color = if (ridesOnly) C.Cyan else C.Orange
     BackHandler(enabled = draft != null) { draft = null }
+
+    // receipt: photo → read on the phone → added in euros → photo deleted → its row opens so you can fix it
+    val scope = rememberCoroutineScope()
+    var reading by remember { mutableStateOf(false) }
+    var photo by remember { mutableStateOf<java.io.File?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        val f = photo ?: return@rememberLauncherForActivityResult
+        if (!ok) { f.delete(); return@rememberLauncherForActivityResult }
+        reading = true
+        scope.launch {
+            val found = Receipt.read(c, f)
+            val e = found?.let { Receipt.add(c, it) }
+            reading = false
+            if (e != null) draft = Ledger.Draft(false, e)
+            else android.widget.Toast.makeText(c, "Couldn't find a total. Add it by hand.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
+    fun scanReceipt() {
+        val f = Receipt.photoFile(c)
+        photo = f
+        runCatching { camera.launch(androidx.core.content.FileProvider.getUriForFile(c, c.packageName + ".files", f)) }
+    }
+    LaunchedEffect(Ledger.scanNow.value) { if (Ledger.scanNow.value) { Ledger.scanNow.value = false; scanReceipt() } }
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, color) {
@@ -198,11 +230,16 @@ fun SpendScreen(ridesOnly: Boolean, go: (Screen) -> Unit) {
                 Abs(r = 12, t = 20) { Txt("ONE YOU ALREADY TOOK", FMono, 8, C.Ink, 0.1f) }
             }
         } else {
-            Tile(6, 704, 186, 56, C.Lime, onClick = { draft = Ledger.Draft(ride = false) }) {
-                Abs(l = 10, t = 6) { Txt("+ EXPENSE", FAnton, 30, C.Ink, 0f, 1.1f) }
+            Tile(6, 704, 134, 56, C.Lime, onClick = { draft = Ledger.Draft(ride = false) }) {
+                Abs(l = 10, t = 8) { Txt("+ EXPENSE", FAnton, 26, C.Ink, 0f, 1.1f) }
             }
-            Tile(196, 704, 188, 56, C.Cyan, onClick = { draft = Ledger.Draft(ride = true) }) {
-                Abs(l = 10, t = 6) { Txt("+ RIDE", FAnton, 30, C.Ink, 0f, 1.1f) }
+            Tile(144, 704, 96, 56, C.Cyan, onClick = { draft = Ledger.Draft(ride = true) }) {
+                Abs(l = 10, t = 8) { Txt("+ RIDE", FAnton, 26, C.Ink, 0f, 1.1f) }
+            }
+            Tile(244, 704, 140, 56, if (reading) C.Paper else C.Magenta, onClick = { if (!reading) scanReceipt() }) {
+                Abs(l = 10, t = 4) { Txt(if (reading) "READING…" else "RECEIPT", FAnton, 26, C.Ink, 0f, 1.1f) }
+                Abs(l = 10, b = 5) { Txt(if (reading) "ON THE PHONE" else "PHOTO → SPEND", FMono, 7, C.Ink, 0.1f) }
+                Abs(r = 8, t = 6) { Txt("領収", FPixel, 10, C.Ink) }
             }
         }
 

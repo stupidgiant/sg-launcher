@@ -765,11 +765,22 @@ fun FocusScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 16) { Txt(if (active) "OFF" else "ON", FAnton, 66, C.Red, 0f, 1.1f) }
         }
 
+        // how much of today is left: one glance
+        val (toMidnight, dayGone) = untilMidnight(tickNow)
         Tile(6, 680, 378, 76, C.Magenta) {
-            Abs(l = 10, t = 8) { Txt("NOTHING ELSE GETS IN.", FArchivo, 22, C.Ink, 0.03f) }
-            Abs(l = 10, t = 40) { Txt("THE REST OF THE PHONE WAITS.", FMono, 9, C.Ink, 0.1f) }
-            Abs(l = 10, t = 54) { Txt("NOTHING IS LOST, ONLY LATER.", FMono, 9, C.Ink, 0.1f) }
-            Abs(r = 10, b = 8) { Txt("静か", FPixel, 16, C.Ink) }
+            Abs(l = 10, t = 6) { Txt("TILL MIDNIGHT", FMono, 8, C.Ink, 0.14f) }
+            Abs(l = 8, t = 14) { Txt(hoursMinutes(toMidnight), FAnton, 34, C.Ink, 0f, 1.1f) }
+            Abs(r = 10, t = 6) { Txt("今日", FPixel, 13, C.Ink) }
+            // 24 cells, one per hour: gone = filled, now = part filled, left = outlined
+            Row(Modifier.align(Alignment.BottomStart).padding(start = 10.u(), end = 10.u(), bottom = 9.u()).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.u())) {
+                val hourNow = dayGone * 24
+                repeat(24) { i ->
+                    Box(Modifier.weight(1f).height(16.u()).border(1.u(), ink())) {
+                        val f = (hourNow - i).coerceIn(0f, 1f)
+                        if (f > 0f) Box(Modifier.fillMaxHeight().fillMaxWidth(f).background(ink().copy(alpha = if (f >= 1f) 0.45f else 1f)))
+                    }
+                }
+            }
         }
 
         Tile(6, 760, 378, 62, C.Paper, onClick = {

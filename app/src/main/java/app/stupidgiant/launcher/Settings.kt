@@ -83,6 +83,7 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
                 ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             },
             Row("ALARMS & REMINDERS", "FOCUS ENDS ON THE MINUTE", Perms.exactAlarms(ctx)) { open(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkg = true) },
+            Row("STANDBY WHILE CHARGING", "SCREEN SAVER > SG STANDBY · WHEN CHARGING", null) { open(Settings.ACTION_DREAM_SETTINGS) },
             Row("GREYED OUT?", "APP INFO > ⋮ > ALLOW RESTRICTED SETTINGS", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
         ) + if (Perms.xiaomi) listOf(
             // HyperOS kills background services hard: without these the WhatsApp count and the band buzz go quiet

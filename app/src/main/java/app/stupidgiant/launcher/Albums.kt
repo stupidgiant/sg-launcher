@@ -32,6 +32,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -232,7 +239,9 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val app = ctx.applicationContext
     val scope = rememberCoroutineScope()
-    val all by Spotify.albums.collectAsState()
+    val raw by Spotify.albums.collectAsState()
+    // the same record under two Spotify IDs (re-release, region, deluxe that kept the name) shows once
+    val all = remember(raw) { raw.distinctBy { it.artistId + "|" + albumKey(it.name) } }
     val status by Spotify.status.collectAsState()
     val signedIn by Spotify.signedIn.collectAsState()
     val now by Spotify.now.collectAsState()
@@ -275,7 +284,8 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     val artists = remember(all) { byArtist.values.map { it[0].artist to it[0].artistId }.sortedBy { it.first.lowercase() } }
     val shown = remember(all, filter, offline) {
         when (filter) {
-            null -> all.sortedBy { it.name.lowercase() }
+            // by artist, then their albums oldest first: what the letter rail jumps through
+            null -> all.sortedWith(compareBy<Album>({ sortName(it.artist) }, { it.year }))
             OFFLINE -> all.filter { it.id in offline }.sortedBy { it.name.lowercase() }
             else -> (byArtist[filter] ?: emptyList()).sortedBy { it.year }
         }
@@ -284,8 +294,10 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     BackHandler(enabled = shelf != null && menu == null) { shelf = null }
     BackHandler(enabled = menu != null) { menu = null }
 
+    val grid = rememberLazyGridState()
     Box(Modifier.fillMaxSize().background(C.Ink)) {
         LazyVerticalGrid(
+            state = grid,
             columns = GridCells.Fixed(6),
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 18.u(), end = 18.u(), top = 52.u(), bottom = 130.u()),
@@ -341,7 +353,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
                         Box(Modifier.height(10.u()))
                         Label(
                             "ALL ALBUMS",
-                            when (filter) { null -> "A—Z"; OFFLINE -> "${shown.size} PLAY WITH NO SIGNAL"; else -> "BY YEAR" },
+                            when (filter) { null -> "A—Z BY ARTIST · HOLD THE LETTERS ▶"; OFFLINE -> "${shown.size} PLAY WITH NO SIGNAL"; else -> "BY YEAR" },
                         )
                     }
                 }
@@ -360,6 +372,24 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
                     AlbumCell(a, now?.albumId == a.id, a.id in offline, onPlay = { play(a) }, onHold = { menu = a })
                 }
             }
+        }
+
+        // letter rail: hold and slide to jump to an artist
+        if (filter == null && shelf == null && menu == null && shown.size > 12) {
+            // where ALL ALBUMS starts in the grid: header, setup, wallet, artists, label, chips
+            val base = 1 +
+                (if (!configured || !signedIn || editing) 1 else 0) +
+                (if (configured && signedIn) 1 else 0) +
+                (if (stacks.isNotEmpty()) 1 + stacks.size else 0) + 2
+            val firstAt = remember(shown) {
+                val m = LinkedHashMap<Char, Int>()
+                shown.forEachIndexed { i, a -> m.getOrPut(letter(a.artist)) { i } }
+                m
+            }
+            LetterRail(
+                firstAt.keys.toList(),
+                Modifier.align(Alignment.CenterEnd).padding(end = 2.u(), top = 70.u(), bottom = 150.u()),
+            ) { ch -> firstAt[ch]?.let { scope.launch { grid.scrollToItem(base + it) } } }
         }
 
         val open = shelf
@@ -806,3 +836,58 @@ fun BagStrip(size: Int, gap: Int, max: Int = 5) {
 
 @Composable
 fun bagHasCovers(): Boolean = Spotify.bag.collectAsState().value.isNotEmpty()
+
+
+/** "The Strokes" files under S, like a record shop. */
+private fun sortName(artist: String) = artist.trim().lowercase().removePrefix("the ").removePrefix("los ").removePrefix("las ")
+private fun letter(artist: String): Char = sortName(artist).firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it else '#' } ?: '#'
+/** "Is This It (Remastered)" and "Is This It" are one CD. */
+private fun albumKey(name: String) = name.lowercase()
+    .replace(Regex("""\s*[(\[][^)\]]*(remaster|deluxe|edition|version|expanded|anniversary|bonus)[^)\]]*[)\]]"""), "")
+    .replace(Regex("""\s+-\s+.*(remaster|deluxe|edition|version).*$"""), "")
+    .trim()
+
+/**
+ * The letters down the right edge. Press anywhere on it and slide: a big letter shows where you are,
+ * it ticks on each new one, and the wall jumps to that artist.
+ */
+@Composable
+private fun LetterRail(letters: List<Char>, modifier: Modifier, jump: (Char) -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    var active by remember { mutableStateOf<Char?>(null) }
+    var h by remember { mutableStateOf(1) }
+    fun at(y: Float): Char = letters[((y / h) * letters.size).toInt().coerceIn(0, letters.size - 1)]
+    fun go(ch: Char) {
+        if (ch != active) { active = ch; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); jump(ch) }
+    }
+    Box(modifier) {
+        Column(
+            Modifier.width(22.u()).fillMaxHeight().background(if (active != null) C.Orange else Color(0x22FFFFFF))
+                .onSizeChanged { h = it.height.coerceAtLeast(1) }
+                .pointerInput(letters) {
+                    awaitEachGesture {
+                        val d = awaitFirstDown()
+                        go(at(d.position.y))
+                        do {
+                            val e = awaitPointerEvent()
+                            val c = e.changes.firstOrNull() ?: break
+                            if (!c.pressed) break
+                            go(at(c.position.y)); c.consume()
+                        } while (true)
+                        active = null
+                    }
+                },
+            verticalArrangement = Arrangement.SpaceEvenly,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            letters.forEach { ch -> T(ch.toString(), FMono, 9, if (ch == active) C.Paper else if (active != null) C.Ink else C.Grey) }
+        }
+        // the big letter, out to the left of your thumb
+        active?.let { ch ->
+            Box(
+                Modifier.align(Alignment.Center).offset(x = (-80).u()).size(84.u()).background(C.Orange),
+                contentAlignment = Alignment.Center,
+            ) { T(ch.toString(), FAnton, 64, C.Ink) }
+        }
+    }
+}

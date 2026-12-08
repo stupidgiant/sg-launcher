@@ -62,3 +62,25 @@ class UsageTest {
         org.junit.Assert.assertEquals(mapOf("ig" to 100L, "wa" to 100L, "yt" to 150L), out)
     }
 }
+
+class ReceiptTest {
+    private fun l(t: String, top: Int, left: Int = 0) = app.stupidgiant.launcher.Receipt.Line(t, top, top + 20, left)
+
+    @org.junit.Test fun polishReceiptTakesSumaNotTax() {
+        val f = app.stupidgiant.launcher.Receipt.parse(listOf(
+            l("ŻABKA POLSKA", 0), l("08.12.2026 12:31", 30),
+            l("Woda 1,5L", 60), l("3,49", 60, 300),
+            l("SUMA PTU", 120), l("1,12", 120, 300),
+            l("SUMA PLN", 150), l("14,97", 150, 300),
+        ))!!
+        org.junit.Assert.assertEquals(14.97, f.amount, 0.001)
+        org.junit.Assert.assertEquals("PLN", f.currency)
+        org.junit.Assert.assertEquals("Żabka Polska", f.shop)
+    }
+
+    @org.junit.Test fun noTotalWordFallsBackToBiggestAmount() {
+        val f = app.stupidgiant.launcher.Receipt.parse(listOf(l("Cafe Rio", 0), l("2 x 2.50", 30), l("5.00 €", 60)))!!
+        org.junit.Assert.assertEquals(5.0, f.amount, 0.001)
+        org.junit.Assert.assertEquals("EUR", f.currency)
+    }
+}

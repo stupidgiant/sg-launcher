@@ -16,6 +16,9 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.graphics.Color
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -357,20 +360,35 @@ fun SearchScreen(go: (Screen) -> Unit) {
     LaunchedEffect(Unit) { Rates.refresh(ctx) }
     val rates by Rates.tick
     val recent = remember { mutableStateOf(history(ctx)) }
+    var last by remember { mutableStateOf(lastAction(ctx)) }
     var results by remember(q) { mutableStateOf(emptyList<Hit>()) }
     LaunchedEffect(q, indexed, rates) {
         delay(60) // wait for the next keystroke before searching
         results = withContext(Dispatchers.Default) { runSearch(ctx, q) }
     }
-    val hits = if (q.isBlank()) recent.value.map { term ->
-        Hit("LAST", term, "EDIT OR PICK A DIFFERENT SOURCE") { q = term }
-    } else results
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // nothing typed: just the last search. Tap = put it back in the box, hold = do the same thing again
+    val hits = if (q.isBlank()) listOfNotNull(
+        last?.let { l -> Hit("LAST", l.q, "TAP = EDIT  ·  HOLD = ${l.kind} · ${l.title.take(24)} AGAIN") { q = l.q } }
+            ?: recent.value.firstOrNull()?.let { term -> Hit("LAST", term, "TAP = EDIT") { q = term } },
+    ) else results
     fun select(h: Hit) {
         if (q.isNotBlank() && h.kind != "ID") {
             recent.value = (listOf(q.trim()) + recent.value).distinct().take(8)
             save(ctx, "history", org.json.JSONArray(recent.value).toString())
+            last = LastAction(q.trim(), h.kind, h.title).also { saveLastAction(ctx, it) }
         }
         h.open(ctx)
+    }
+    fun repeatLast() {
+        val l = last ?: return
+        scope.launch {
+            val again = withContext(Dispatchers.Default) { runSearch(ctx, l.q) }
+            val h = again.firstOrNull { it.kind == l.kind && it.title == l.title }
+                ?: again.firstOrNull { it.kind == l.kind }
+                ?: again.firstOrNull()
+            h?.open(ctx)
+        }
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -421,21 +439,28 @@ fun SearchScreen(go: (Screen) -> Unit) {
         Tile(6, fieldY + 50, 378, listH, C.Paper) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
                 itemsIndexed(hits) { _, h ->
+                    // each source wears its colour: a solid chip with its code, and a wash over the whole row
+                    val col = if (h.kind == "LAST") C.Paper else sourceColor(group(h.kind))
+                    val night = LocalNight.current
                     Box(
-                        Modifier.fillMaxWidth().height(48.u())
-                            .pointerInput(h) { detectTapGestures(onTap = { select(h) }) },
+                        Modifier.fillMaxWidth().padding(vertical = 2.u()).height(46.u())
+                            .background(col.copy(alpha = if (night) 0.22f else 0.18f))
+                            .pointerInput(h) {
+                                detectTapGestures(
+                                    onTap = { select(h) },
+                                    onLongPress = { if (h.kind == "LAST") repeatLast() },
+                                )
+                            },
                     ) {
                         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(44.u())) {
-                                Box(Modifier.width(6.u()).height(28.u()).background(sourceColor(group(h.kind))))
-                                Abs(l=10,t=7) { Txt(h.kind,FMono,9,C.Ink) }
+                            Box(Modifier.width(46.u()).fillMaxHeight().background(if (h.kind == "LAST") C.Ink else col), contentAlignment = Alignment.Center) {
+                                Txt(if (h.kind == "LAST") "↺" else h.kind, FMono, if (h.kind == "LAST") 16 else 10, if (h.kind == "LAST") C.Paper else Color.Black, 0.06f)
                             }
-                            Box(Modifier.weight(1f)) {
-                                Abs(l = 0, t = 4) { Txt(h.title.take(34), FArchivo, 17, C.Ink, 0.02f) }
-                                Abs(l = 0, t = 27) { Txt(h.sub.take(52), FMono, 8, C.Dim, 0.04f) }
+                            Box(Modifier.weight(1f).padding(start = 10.u())) {
+                                Abs(l = 0, t = 3) { Txt(h.title.take(32), FArchivo, 17, C.Ink, 0.02f) }
+                                Abs(l = 0, t = 26) { Txt(h.sub.take(54), FMono, 8, C.Dim, 0.04f) }
                             }
                         }
-                        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
                     }
                 }
             }
@@ -464,3 +489,14 @@ fun keyboardUnits(): Float {
     val u = LocalU.current
     return with(density) { (imePx - navPx).coerceAtLeast(0).toDp().value } / u
 }
+
+/** The last search you acted on, and what you picked, so holding the recent row can do it again. */
+class LastAction(val q: String, val kind: String, val title: String)
+
+fun lastAction(c: Context): LastAction? = runCatching {
+    val j = org.json.JSONObject(get(c, "lastAction"))
+    LastAction(j.getString("q"), j.getString("kind"), j.getString("title"))
+}.getOrNull()
+
+fun saveLastAction(c: Context, l: LastAction) =
+    save(c, "lastAction", org.json.JSONObject().put("q", l.q).put("kind", l.kind).put("title", l.title).toString())

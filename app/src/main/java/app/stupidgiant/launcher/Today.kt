@@ -15,6 +15,9 @@ import android.provider.Settings
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -123,6 +126,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     ) {
         val open = board.today.filter { !it.done }
         val toSort = open.filter { it.text !in board.accepted } + board.old
+        item { PostItCard() }
         item { Header(day, toSort.size, open.size, hidden, go) { toggleQuiet(ctx) } }
         item {
             Card("REF", B.Scan, "PHOTO · NOTE · SHARE TO SG") {
@@ -446,22 +450,41 @@ private fun Item(text: String, tag: String?) {
 fun Btns(content: @Composable RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.u()), content = content)
 
+/** Cut-corner shape for the Marathon-style buttons: the top right is chopped off. */
+val CutCorner = androidx.compose.foundation.shape.GenericShape { size, _ ->
+    val cut = size.height * 0.32f
+    moveTo(0f, 0f); lineTo(size.width - cut, 0f); lineTo(size.width, cut)
+    lineTo(size.width, size.height); lineTo(0f, size.height); close()
+}
+
+/**
+ * A hub button: chopped corner, big condensed label, chevrons. Solid = a black slab with the label in the
+ * card's colour; plain = outlined. Pressing flips it to the other one for a beat.
+ */
 @Composable
 fun RowScope.Btn(t: String, color: Color, solid: Boolean = false, onClick: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val click by rememberUpdatedState(onClick)
+    var down by remember { mutableStateOf(false) }
+    val filled = solid != down
+    val press by animateFloatAsState(if (down) 0.95f else 1f, spring(dampingRatio = 0.45f), label = "btn")
+    val line = ink()
     Box(
-        Modifier.weight(1f).heightIn(min = 44.u())
-            .background(if (solid) C.Ink else Color.Transparent)
-            .border(2.u(), ink())
-            .pointerInput(t) { detectTapGestures(onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); click() }) },
-        contentAlignment = Alignment.Center,
+        Modifier.weight(1f).height(46.u())
+            .graphicsLayer { scaleX = press; scaleY = press }
+            .background(if (filled) C.Ink else Color.Transparent, CutCorner)
+            .border(2.u(), line, CutCorner)
+            .pointerInput(t) {
+                detectTapGestures(
+                    onPress = { down = true; tryAwaitRelease(); down = false },
+                    onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); click() },
+                )
+            },
     ) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.u()), verticalAlignment = Alignment.CenterVertically) {
-            Txt(t, FArchivo, 12, if (solid) color else C.Ink, 0.03f)
-            Box(Modifier.weight(1f))
-            Txt("+", FArchivo, 12, if (solid) color else C.Ink)
-        }
+        val fg = if (filled) (if (color == C.Paper) C.Paper else color) else C.Ink
+        Abs(l = 9, t = if (t.length > 9) 8 else 5) { Txt(t, FAnton, if (t.length > 9) 18 else 22, fg, 0.01f, 1.1f) }
+        Abs(r = 16, b = 6) { Txt("▶▶", FArchivo, 9, fg) }
+        Abs(l = 9, b = 3) { Box(Modifier.size(14.u(), 2.u()).background(fg)) }
     }
 }
 
