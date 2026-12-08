@@ -115,6 +115,7 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
             },
         )),
         Section("LOG", "記録", listOf(
+            Row("ARRANGE TODAY", "DRAG ITS SECTIONS · OR HOLD THE TODAY TAB", null) { hubTab.intValue = 0; TodayOrder.arranging.value = true; go(Screen.Today) },
             Row("LOG TAB", "JOURNAL · SPEND · EVERYDAY FOLDER · HIDE TO-DOS", null) { hubTab.intValue = LOG_TAB; go(Screen.Today) },
             Row("RIDES", "UBER + CABIFY · WEEKLY CAP", null) { go(Screen.Rides) },
             Row("SEARCH ORDER", "RANK SOURCES · CLEAR HISTORY", null) { go(Screen.Order) },

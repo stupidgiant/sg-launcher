@@ -96,7 +96,7 @@ private val TAB_KANJI = listOf("今日", "暦", "体", "週", "記録")
 private fun TabBar(tab: Int, pick: (Int) -> Unit) {
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.u(), end = 4.u(), bottom = 10.u(), top = 3.u()).height(50.u()),
+        Modifier.fillMaxWidth().padding(start = 6.u(), end = 6.u(), bottom = 10.u(), top = 3.u()).height(50.u()),
         horizontalArrangement = Arrangement.spacedBy(3.u()),
     ) {
         TABS.forEachIndexed { i, t ->
@@ -110,9 +110,18 @@ private fun TabBar(tab: Int, pick: (Int) -> Unit) {
                 Modifier.weight(w).fillMaxHeight()
                     .clip(if (on) CutCorner else androidx.compose.ui.graphics.RectangleShape)
                     .pointerInput(i) {
-                        detectTapGestures(onTap = {
-                            if (i != tab) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); pick(i) }
-                        })
+                        detectTapGestures(
+                            onTap = {
+                                if (i != tab) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); pick(i) }
+                            },
+                            // hold TODAY: rearrange its sections
+                            onLongPress = {
+                                if (i == 0) {
+                                    haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
+                                    pick(0); TodayOrder.arranging.value = true
+                                }
+                            },
+                        )
                     },
             ) {
                 Abs(l = 6, t = 4) { Txt("0${i + 1}", FPixel, 10, if (on) C.Ink else C.Grey) }
@@ -130,7 +139,7 @@ private fun TabBar(tab: Int, pick: (Int) -> Unit) {
 
 @Composable
 private fun Page(modifier: Modifier, header: @Composable () -> Unit, content: LazyListScope.() -> Unit) {
-    LazyColumn(modifier.fillMaxWidth().padding(horizontal = 4.u()).padding(top = 30.u(), bottom = 6.u()), verticalArrangement = Arrangement.spacedBy(3.u())) {
+    LazyColumn(modifier.fillMaxWidth().padding(horizontal = 6.u()).padding(top = 40.u(), bottom = 6.u()), verticalArrangement = Arrangement.spacedBy(3.u())) {
         item { header() }
         content()
     }

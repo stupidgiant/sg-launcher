@@ -118,12 +118,23 @@ fun SlotPickScreen(go: (Screen) -> Unit) {
 // ---------------------------------------------------------------------------------------------
 object Shade {
     fun open(c: Context) {
+        // the accessibility service (if on) can do it on any phone; else the old hidden call
+        LockService.instance?.let { if (it.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS)) return }
         try {
             val sb = c.getSystemService("statusbar")
             Class.forName("android.app.StatusBarManager").getMethod("expandNotificationsPanel").invoke(sb)
         } catch (e: Exception) {
             Toast.makeText(c, "This phone won't let the launcher open notifications", Toast.LENGTH_SHORT).show()
         }
+    }
+
+    /** The quick settings panel (Wi-Fi, Bluetooth, torch…). */
+    fun quick(c: Context) {
+        LockService.instance?.let { if (it.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS)) return }
+        try {
+            val sb = c.getSystemService("statusbar")
+            Class.forName("android.app.StatusBarManager").getMethod("expandSettingsPanel").invoke(sb)
+        } catch (e: Exception) { open(c) }
     }
 }
 
