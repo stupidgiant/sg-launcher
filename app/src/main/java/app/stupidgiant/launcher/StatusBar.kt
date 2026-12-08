@@ -51,6 +51,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -106,8 +109,32 @@ fun SgStatusBar(on: Boolean) {
     Block(C.Paper, Modifier.offset(71.u(), y.u()).size(64.u(), h.u()).pullDown { Shade.open(ctx) }, contentAlignment = Alignment.Center) {
         Txt(now.format(DateTimeFormatter.ofPattern("EEE dd", Locale.ENGLISH)).uppercase(), FMono, 9, C.Ink, 0.1f)
     }
-    if (waiting > 0) Block(C.Magenta, Modifier.offset(138.u(), y.u()).size(88.u(), h.u()).pullDown { Shade.open(ctx) }, contentAlignment = Alignment.Center) {
-        Txt("● $waiting WAITING", FMono, 9, C.Ink, 0.06f)
+    // keep clear of the camera hole: find where it sits in the launcher's own units
+    var origin by remember { mutableStateOf(Offset.Zero) }
+    Box(Modifier.size(1.u()).onGloballyPositioned { origin = it.positionInWindow() })
+    val unitPx = with(LocalDensity.current) { 1.u().toPx() }
+    val holes = view.rootWindowInsets?.displayCutout?.boundingRects.orEmpty()
+        .filter { (it.top - origin.y) / unitPx < y + h }
+        .map { ((it.left - origin.x) / unitPx) to ((it.right - origin.x) / unitPx) }
+    fun clear(x: Int, w: Int) = holes.none { (l, r) -> l < x + w + 3 && r > x - 3 }
+
+    if (waiting > 0) {
+        // the full tile after the date if the hole leaves room, else a short one just past the hole
+        val spots = listOf(138) + holes.map { (_, r) -> kotlin.math.ceil(r).toInt() + 4 }
+        val place = spots.firstNotNullOfOrNull { x ->
+            val room = 252 - x
+            when {
+                room >= 88 && clear(x, 88) -> x to 88
+                room >= 40 && clear(x, 40) -> x to 40
+                else -> null
+            }
+        }
+        if (place != null) {
+            val (x, w) = place
+            Block(C.Magenta, Modifier.offset(x.u(), y.u()).size(w.u(), h.u()).pullDown { Shade.open(ctx) }, contentAlignment = Alignment.Center) {
+                Txt(if (w >= 88) "● $waiting WAITING" else "● $waiting", FMono, 9, C.Ink, 0.06f)
+            }
+        }
     }
     Block(if (battery <= 15) C.Red else C.Cyan, Modifier.offset(256.u(), y.u()).size(128.u(), h.u()).pullDown { Shade.quick(ctx) }) {
         val inkC = ink()
