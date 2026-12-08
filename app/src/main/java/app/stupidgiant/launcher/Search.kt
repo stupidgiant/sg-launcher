@@ -439,12 +439,10 @@ fun SearchScreen(go: (Screen) -> Unit) {
         Tile(6, fieldY + 50, 378, listH, C.Paper) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
                 itemsIndexed(hits) { _, h ->
-                    // each source wears its colour: a solid chip with its code, and a wash over the whole row
-                    val col = if (h.kind == "LAST") C.Paper else sourceColor(group(h.kind))
-                    val night = LocalNight.current
+                    // white row, the source's colour line down the side and its code on a tag in the same colour
+                    val col = if (h.kind == "LAST") C.Ink else sourceColor(group(h.kind))
                     Box(
-                        Modifier.fillMaxWidth().padding(vertical = 2.u()).height(46.u())
-                            .background(col.copy(alpha = if (night) 0.22f else 0.18f))
+                        Modifier.fillMaxWidth().height(48.u())
                             .pointerInput(h) {
                                 detectTapGestures(
                                     onTap = { select(h) },
@@ -453,14 +451,18 @@ fun SearchScreen(go: (Screen) -> Unit) {
                             },
                     ) {
                         Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.width(46.u()).fillMaxHeight().background(if (h.kind == "LAST") C.Ink else col), contentAlignment = Alignment.Center) {
-                                Txt(if (h.kind == "LAST") "↺" else h.kind, FMono, if (h.kind == "LAST") 16 else 10, if (h.kind == "LAST") C.Paper else Color.Black, 0.06f)
+                            Box(Modifier.width(7.u()).height(34.u()).background(col))
+                            Box(Modifier.width(52.u()).padding(start = 6.u())) {
+                                Box(Modifier.background(col).padding(horizontal = 4.u(), vertical = 2.u())) {
+                                    Txt(if (h.kind == "LAST") "↺ LAST" else h.kind, FMono, 8, if (h.kind == "LAST") C.Paper else Color.Black, 0.06f)
+                                }
                             }
-                            Box(Modifier.weight(1f).padding(start = 10.u())) {
-                                Abs(l = 0, t = 3) { Txt(h.title.take(32), FArchivo, 17, C.Ink, 0.02f) }
-                                Abs(l = 0, t = 26) { Txt(h.sub.take(54), FMono, 8, C.Dim, 0.04f) }
+                            Box(Modifier.weight(1f)) {
+                                Abs(l = 0, t = 4) { Txt(h.title.take(32), FArchivo, 17, C.Ink, 0.02f) }
+                                Abs(l = 0, t = 27) { Txt(h.sub.take(52), FMono, 8, C.Dim, 0.04f) }
                             }
                         }
+                        Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(1.u()).background(ink()))
                     }
                 }
             }
