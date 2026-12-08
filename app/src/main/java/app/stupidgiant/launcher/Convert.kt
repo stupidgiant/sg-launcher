@@ -103,44 +103,79 @@ object Convert {
 
     // ---- currency ------------------------------------------------------------------------
 
-    private class Cur(val code: String, val sign: String, val words: List<String>)
-    private val CUR = listOf(
+    class Cur(val code: String, val sign: String, val words: List<String>)
+    /** Names and symbols people actually type. Any other ISO code the rates know ("100 isk") works too. */
+    val CUR = listOf(
         Cur("USD", "$", listOf("$", "usd", "us$", "dollar", "dollars", "dolar", "dolares", "dólar", "dólares", "dls")),
         Cur("EUR", "€", listOf("€", "eur", "euro", "euros")),
         Cur("HNL", "L", listOf("l", "lps", "lp", "hnl", "lempira", "lempiras")),
+        Cur("PLN", "zł", listOf("zł", "zl", "pln", "zloty", "zlotys", "złoty", "złotych", "zlotych", "esloti", "eslotis")),
+        Cur("GBP", "£", listOf("£", "gbp", "pound", "pounds", "libra", "libras", "quid")),
+        Cur("CHF", "CHF", listOf("chf", "franc", "francs", "franco", "francos")),
+        Cur("CZK", "Kč", listOf("kč", "kc", "czk", "koruna", "korun", "corona checa")),
+        Cur("HUF", "Ft", listOf("huf", "forint", "forints", "forintos")),
+        Cur("SEK", "kr", listOf("sek", "krona", "kronor")),
+        Cur("NOK", "kr", listOf("nok", "krone", "kroner")),
+        Cur("DKK", "kr", listOf("dkk")),
+        Cur("ISK", "kr", listOf("isk")),
+        Cur("RON", "lei", listOf("ron", "lei", "leu")),
+        Cur("TRY", "₺", listOf("₺", "try", "lira", "liras")),
+        Cur("JPY", "¥", listOf("¥", "jpy", "yen", "yenes")),
+        Cur("CNY", "¥", listOf("cny", "rmb", "yuan")),
+        Cur("KRW", "₩", listOf("₩", "krw", "won")),
+        Cur("THB", "฿", listOf("฿", "thb", "baht")),
+        Cur("MXN", "MX$", listOf("mxn", "peso mexicano", "pesos mexicanos", "mx$")),
+        Cur("GTQ", "Q", listOf("gtq", "quetzal", "quetzales")),
+        Cur("NIO", "C$", listOf("nio", "cordoba", "córdoba", "cordobas", "córdobas")),
+        Cur("CRC", "₡", listOf("₡", "crc", "colon", "colón", "colones")),
+        Cur("COP", "COL$", listOf("cop")),
+        Cur("BRL", "R$", listOf("r$", "brl", "real", "reais")),
+        Cur("CAD", "CA$", listOf("cad", "ca$")),
+        Cur("AUD", "A$", listOf("aud", "a$")),
+        Cur("MAD", "DH", listOf("mad", "dirham", "dirhams")),
     )
-    private fun cur(w: String?) = w?.trim()?.lowercase()?.let { x -> CUR.firstOrNull { x in it.words } }
 
-    private const val CW = """(\$|€|us\$|[a-zé]+)"""
-    private val curAfter = Regex("""^$NUM\s*$CW(?:\s*(?:to|in|into|en|a|->|=|>)\s*$CW)?$""", RegexOption.IGNORE_CASE)
-    private val curBefore = Regex("""^$CW\s*$NUM(?:\s*(?:to|in|into|en|a|->|=|>)\s*$CW)?$""", RegexOption.IGNORE_CASE)
-    private val curBare = Regex("""^$CW(?:\s*(?:to|in|into|en|a|->|=|>)\s*$CW)?$""", RegexOption.IGNORE_CASE)
+    /** A word to a currency code: a known name or symbol, else any 3-letter code the rates have. */
+    fun code(w: String?, rates: Rates.Snapshot): String? {
+        val x = w?.trim()?.lowercase() ?: return null
+        CUR.firstOrNull { x in it.words }?.let { return it.code }
+        return x.uppercase().takeIf { it.length == 3 && rates.has(it) }
+    }
+    private fun sign(code: String) = CUR.firstOrNull { it.code == code }?.sign ?: code
+
+    private const val CW = """(\$|€|£|¥|₩|฿|₺|₡|us\$|r\$|[\p{L}]+)"""
+    private const val TO = """(?:\s*(?:to|in|into|en|a|->|=|>)\s*$CW)?"""
+    private val curAfter = Regex("""^$NUM\s*$CW$TO$""", RegexOption.IGNORE_CASE)
+    private val curBefore = Regex("""^$CW\s*$NUM$TO$""", RegexOption.IGNORE_CASE)
+    private val curBare = Regex("""^$CW$TO$""", RegexOption.IGNORE_CASE)
 
     fun money(ctx: Context, q: String): List<Hit> {
         val s = q.trim()
-        var amount: Double? = null; var from: Cur? = null; var to: Cur? = null
+        val r = Rates.get(ctx)
+        var amount: Double? = null; var from: String? = null; var to: String? = null
         curAfter.find(s)?.let { m ->
-            amount = number(m.groupValues[1], m.groupValues[2].ifEmpty { null }); from = cur(m.groupValues[3])
-            to = m.groupValues[4].ifEmpty { null }?.let { cur(it) ?: return emptyList() }
+            amount = number(m.groupValues[1], m.groupValues[2].ifEmpty { null }); from = code(m.groupValues[3], r)
+            to = m.groupValues[4].ifEmpty { null }?.let { code(it, r) ?: return emptyList() }
         } ?: curBefore.find(s)?.let { m ->
-            from = cur(m.groupValues[1]); amount = number(m.groupValues[2], m.groupValues[3].ifEmpty { null })
-            to = m.groupValues[4].ifEmpty { null }?.let { cur(it) ?: return emptyList() }
+            from = code(m.groupValues[1], r); amount = number(m.groupValues[2], m.groupValues[3].ifEmpty { null })
+            to = m.groupValues[4].ifEmpty { null }?.let { code(it, r) ?: return emptyList() }
         } ?: curBare.find(s)?.let { m ->
-            // just "usd" or "euros to lempiras": one of it. A lone "l" or "$" is too easy to hit by accident.
+            // just "usd" or "zloty to euros": one of it. A lone "l" or "$" is too easy to hit by accident.
             if (m.groupValues[1].length < 3) return emptyList()
-            from = cur(m.groupValues[1]); amount = 1.0
-            to = m.groupValues[2].ifEmpty { null }?.let { cur(it) ?: return emptyList() }
+            from = code(m.groupValues[1], r); amount = 1.0
+            to = m.groupValues[2].ifEmpty { null }?.let { code(it, r) ?: return emptyList() }
         }
         val a = amount ?: return emptyList()
         val f = from ?: return emptyList()
-        val r = Rates.get(ctx)
         val stamp = r.label()
-        val targets = (if (to != null) listOf(to!!) else CUR.filter { it != f })
-        return targets.filter { it != f }.map { t ->
-            val v = a / r.perUsd(f.code) * r.perUsd(t.code)
-            val one = r.perUsd(t.code) / r.perUsd(f.code)
+        // no target typed: where you are (the network's country), then euros, dollars, lempiras
+        val targets = (if (to != null) listOf(to!!) else listOfNotNull(Rates.local(ctx), "EUR", "USD", "HNL"))
+            .distinct().filter { it != f && r.has(it) }
+        return targets.map { t ->
+            val v = r.convert(a, f, t)
+            val one = r.convert(1.0, f, t)
             val shown = "%,.2f".format(Locale.US, v)
-            copyHit("FX", "${t.sign} $shown", "${nice(a)} ${f.code} · 1 ${f.code} = ${nice(one)} ${t.code} · $stamp", "%.2f".format(Locale.US, v))
+            copyHit("FX", "${sign(t)} $shown", "${nice(a)} $f · 1 $f = ${nice(one)} $t · $stamp", "%.2f".format(Locale.US, v))
         }
     }
 
@@ -148,12 +183,14 @@ object Convert {
 }
 
 /**
- * USD → EUR / HNL, fetched at most every 6 hours and kept on the phone, so it works offline
+ * Every currency per 1 USD, fetched at most every 6 hours and kept on the phone, so it works offline
  * with the last rates it saw (the row says how old they are).
  */
 object Rates {
-    class Snapshot(val eur: Double, val hnl: Double, val at: Long, val seed: Boolean) {
-        fun perUsd(code: String) = when (code) { "EUR" -> eur; "HNL" -> hnl; else -> 1.0 }
+    class Snapshot(private val table: Map<String, Double>, val at: Long, val seed: Boolean) {
+        fun has(code: String) = code == "USD" || table.containsKey(code)
+        fun perUsd(code: String) = if (code == "USD") 1.0 else table[code] ?: Double.NaN
+        fun convert(v: Double, from: String, to: String) = v / perUsd(from) * perUsd(to)
         fun label(): String {
             if (seed) return "ROUGH RATE · GO ONLINE ONCE"
             val d = Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault())
@@ -162,8 +199,13 @@ object Rates {
         }
     }
 
-    // Only used before the first successful fetch: roughly Oct 2026 (1 USD ≈ 0.89 EUR ≈ 27 L).
-    private val SEED = Snapshot(0.89, 27.0, 0L, seed = true)
+    // Only used before the first successful fetch: rough late-2026 rates per 1 USD.
+    private val SEED_RATES = mapOf(
+        "EUR" to 0.89, "HNL" to 27.0, "PLN" to 3.8, "GBP" to 0.76, "CHF" to 0.82, "CZK" to 22.5, "HUF" to 360.0,
+        "SEK" to 10.0, "NOK" to 10.7, "DKK" to 6.65, "ISK" to 125.0, "RON" to 4.45, "BGN" to 1.74, "TRY" to 41.0,
+        "JPY" to 150.0, "CNY" to 7.2, "KRW" to 1400.0, "THB" to 33.0, "MXN" to 18.5, "GTQ" to 7.7, "NIO" to 36.7,
+        "CRC" to 505.0, "COP" to 4000.0, "BRL" to 5.4, "ARS" to 1400.0, "CAD" to 1.38, "AUD" to 1.52, "MAD" to 9.1,
+    )
 
     val tick = mutableIntStateOf(0)
     @Volatile private var running = false
@@ -171,23 +213,38 @@ object Rates {
     fun get(ctx: Context): Snapshot {
         val p = ctx.getSharedPreferences("rates", Context.MODE_PRIVATE)
         val at = p.getLong("at", 0L)
-        if (at == 0L) return SEED
-        return Snapshot(p.getFloat("eur", 0f).toDouble().takeIf { it > 0 } ?: SEED.eur,
-            p.getFloat("hnl", 0f).toDouble().takeIf { it > 0 } ?: SEED.hnl, at, seed = false)
+        if (at == 0L) return Snapshot(SEED_RATES, 0L, seed = true)
+        val all = HashMap(SEED_RATES)
+        // older builds only kept these two
+        p.getFloat("eur", 0f).toDouble().takeIf { it > 0 }?.let { all["EUR"] = it }
+        p.getFloat("hnl", 0f).toDouble().takeIf { it > 0 }?.let { all["HNL"] = it }
+        p.getString("all", null)?.let { js ->
+            runCatching { JSONObject(js).let { o -> o.keys().forEach { k -> all[k] = o.getDouble(k) } } }
+        }
+        return Snapshot(all, at, seed = false)
     }
+
+    /** The currency of the country the phone's network is in (works offline too), if it isn't obvious. */
+    fun local(ctx: Context): String? = runCatching {
+        val tm = ctx.getSystemService(android.telephony.TelephonyManager::class.java)
+        val cc = tm.networkCountryIso.ifEmpty { tm.simCountryIso }.uppercase()
+        java.util.Currency.getInstance(Locale("", cc)).currencyCode
+    }.getOrNull()
 
     /** Background refresh; bumps [tick] when new rates arrive so open search results redraw. */
     fun refresh(ctx: Context) {
         val p = ctx.getSharedPreferences("rates", Context.MODE_PRIVATE)
-        if (running || System.currentTimeMillis() - p.getLong("at", 0L) < 6 * 3_600_000L) return
+        val fresh = System.currentTimeMillis() - p.getLong("at", 0L) < 6 * 3_600_000L
+        if (running || (fresh && p.contains("all"))) return
         running = true
         val app = ctx.applicationContext
         Thread {
             try {
                 val got = fetchErApi() ?: fetchFawaz()
-                if (got != null) {
+                if (got != null && got.isNotEmpty()) {
+                    val o = JSONObject(); got.forEach { (k, v) -> o.put(k, v) }
                     app.getSharedPreferences("rates", Context.MODE_PRIVATE).edit()
-                        .putFloat("eur", got.first.toFloat()).putFloat("hnl", got.second.toFloat())
+                        .putString("all", o.toString())
                         .putLong("at", System.currentTimeMillis()).apply()
                     tick.intValue++
                 }
@@ -203,15 +260,15 @@ object Rates {
         return c.inputStream.bufferedReader().use { it.readText() }
     }
 
-    // free, no key, has HNL
-    private fun fetchErApi(): Pair<Double, Double>? = try {
+    // free, no key, ~160 currencies
+    private fun fetchErApi(): Map<String, Double>? = try {
         val r = JSONObject(get("https://open.er-api.com/v6/latest/USD")).getJSONObject("rates")
-        r.getDouble("EUR") to r.getDouble("HNL")
+        r.keys().asSequence().associateWith { r.getDouble(it) }
     } catch (_: Exception) { null }
 
-    // backup source, served from a CDN
-    private fun fetchFawaz(): Pair<Double, Double>? = try {
+    // backup source, served from a CDN (lowercase codes, crypto included: keep 3-letter ones)
+    private fun fetchFawaz(): Map<String, Double>? = try {
         val r = JSONObject(get("https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/usd.json")).getJSONObject("usd")
-        r.getDouble("eur") to r.getDouble("hnl")
+        r.keys().asSequence().filter { it.length == 3 }.associate { it.uppercase() to r.getDouble(it) }
     } catch (_: Exception) { null }
 }

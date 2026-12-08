@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import androidx.compose.ui.draw.clip
+import androidx.compose.animation.togetherWith
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import java.time.LocalDate
@@ -57,21 +59,70 @@ val hubTab = mutableIntStateOf(0)
 fun HubScreen(go: (Screen) -> Unit) {
     var tab by hubTab
     Column(Modifier.fillMaxSize()) {
-        val body = Modifier.weight(1f)
-        when (tab) {
-            0 -> TodayScreen(body, go)
-            1 -> CalPage(body)
-            2 -> BodyPage(body)
-            3 -> WeekPage(body, go)
-            else -> LogPage(body, go)
+        androidx.compose.animation.AnimatedContent(
+            targetState = tab,
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                // the new page comes in from the side of the tab you tapped
+                val dir = if (targetState > initialState) 1 else -1
+                (androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(260)) { it * dir / 3 } +
+                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(200))) togetherWith
+                    (androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(220)) { -it * dir / 4 } +
+                        androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(160)))
+            },
+            label = "hub",
+        ) { t ->
+            val body = Modifier.fillMaxSize()
+            when (t) {
+                0 -> TodayScreen(body, go)
+                1 -> CalPage(body)
+                2 -> BodyPage(body)
+                3 -> WeekPage(body, go)
+                else -> LogPage(body, go)
+            }
         }
-        Row(Modifier.fillMaxWidth().padding(start = 4.u(), end = 4.u(), bottom = 10.u()), horizontalArrangement = Arrangement.spacedBy(2.u())) {
-            TABS.forEachIndexed { i, t ->
-                Block(
-                    if (i == tab) C.Paper else B.Panel,
-                    Modifier.weight(1f).height(44.u()).pointerInput(i) { detectTapGestures(onTap = { tab = i }) },
-                    contentAlignment = Alignment.Center,
-                ) { Txt(t, FArchivo, 11, if (i == tab) C.Ink else C.Grey) }
+        TabBar(tab) { tab = it }
+    }
+}
+
+private val TAB_COLORS = listOf(C.Lime, C.Cyan, C.Orange, C.Magenta, B.Travel)
+private val TAB_KANJI = listOf("今日", "暦", "体", "週", "記録")
+
+/**
+ * Marathon-style tab bar: the open tab stretches out into a coloured slab with its number, name and kanji;
+ * the rest fold down to their number. Tapping one slides it open and the page follows from that side.
+ */
+@Composable
+private fun TabBar(tab: Int, pick: (Int) -> Unit) {
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Row(
+        Modifier.fillMaxWidth().padding(start = 4.u(), end = 4.u(), bottom = 10.u(), top = 3.u()).height(50.u()),
+        horizontalArrangement = Arrangement.spacedBy(3.u()),
+    ) {
+        TABS.forEachIndexed { i, t ->
+            val on = i == tab
+            val w by androidx.compose.animation.core.animateFloatAsState(
+                if (on) 3.2f else 1f,
+                androidx.compose.animation.core.spring(dampingRatio = 0.62f, stiffness = 380f), label = "tab",
+            )
+            Block(
+                if (on) TAB_COLORS[i] else B.Panel,
+                Modifier.weight(w).fillMaxHeight()
+                    .clip(if (on) CutCorner else androidx.compose.ui.graphics.RectangleShape)
+                    .pointerInput(i) {
+                        detectTapGestures(onTap = {
+                            if (i != tab) { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove); pick(i) }
+                        })
+                    },
+            ) {
+                Abs(l = 6, t = 4) { Txt("0${i + 1}", FPixel, 10, if (on) C.Ink else C.Grey) }
+                if (on) {
+                    Abs(l = 6, b = 1) { Txt(t, FAnton, 28, C.Ink, 0f, 1.1f) }
+                    Abs(r = 14, t = 5) { Txt(TAB_KANJI[i], FPixel, 11, C.Ink) }
+                    Abs(r = 6, b = 6) { Stripes(22, 14, TAB_COLORS[i], C.Ink, 4) }
+                } else {
+                    Abs(l = 6, b = 6) { Txt(t, FMono, 8, C.Grey, 0.08f) }
+                }
             }
         }
     }
@@ -441,7 +492,7 @@ private fun LogPage(modifier: Modifier, go: (Screen) -> Unit) {
                 }
                 Btns {
                     Btn("EXPENSE", B.Exercise, solid = true) { Ledger.draft.value = Ledger.Draft(ride = false); go(Screen.Spend) }
-                    Btn("RIDE", B.Exercise) { Ledger.draft.value = Ledger.Draft(ride = true); go(Screen.Spend) }
+                    Btn("RECEIPT", B.Exercise) { Ledger.draft.value = null; Ledger.scanNow.value = true; go(Screen.Spend) }
                     Btn("ALL", B.Exercise) { Ledger.draft.value = null; go(Screen.Spend) }
                 }
             }

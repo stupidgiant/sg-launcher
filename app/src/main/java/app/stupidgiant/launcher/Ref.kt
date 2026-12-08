@@ -149,13 +149,16 @@ object Refs {
      * Puts the link at the end of the daily note's own "#### REF" section (made at the bottom the first time),
      * so captures never land inside the To-do list, wherever that heading sits.
      */
-    fun linkUnderRef(note: String, line: String): String {
+    fun linkUnderRef(note: String, line: String): String = underHeading(note, "#### REF", line)
+
+    /** Same, for any heading (the post-it saves under "#### Post-it"). */
+    fun underHeading(note: String, heading: String, line: String): String {
         val lines = note.split("\n").toMutableList()
         if (lines.isNotEmpty() && lines.last().isEmpty()) lines.removeAt(lines.size - 1)
-        val head = lines.indexOfFirst { it.trim() == "#### REF" }
+        val head = lines.indexOfFirst { it.trim() == heading }
         if (head < 0) {
             if (lines.isNotEmpty() && lines.last().isNotBlank()) lines.add("")
-            lines.add("#### REF")
+            lines.add(heading)
             lines.add(line)
         } else {
             var end = head + 1

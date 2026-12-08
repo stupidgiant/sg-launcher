@@ -381,6 +381,7 @@ fun Root(requestPhotos: () -> Unit) {
                         if (!compact && screen in PAGES) PageSeams({ pager.currentPage + pager.currentPageOffsetFraction }, PAGE_COLORS)
                         if (!compact) TransitionOverlay(if (screen in PAGES) Screen.Home else screen)
                         RideGateOverlay()
+                        NightStatusBar(night && !compact)
                     }
                 }
             }

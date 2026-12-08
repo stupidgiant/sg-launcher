@@ -132,3 +132,23 @@ Photos and shares are saved straight away; typing a line or #tags afterwards is 
 - Each capture is its own note in `REF/YYYY/MM/` in the vault, linked from today's daily note.
 - The vault gets a 2048 px copy of each image. Camera originals stay in `Pictures/REF`.
 - Camera and note captures store the phone's location (asks once). Shared photos only use what the file itself says.
+
+## Post-it (top of Today)
+
+Tap to write, saves as you type. Pull it off sideways when the errand's done: it goes to **TORN OFF** (kept a week) where BACK puts it on top again and VAULT files it in today's daily note under `#### Post-it`. Hold the note to file it in the vault without tearing it.
+
+## Receipts
+
+SPEND > **RECEIPT** (or LOG > RECEIPT): take a photo, the total, shop and currency are read on the phone (ML Kit, offline), converted to euros and added. The photo is deleted straight away and the new row opens so you can fix it.
+
+## Currencies
+
+Any currency works: `100 pln`, `50 zł to eur`, `20 £`, `3000 huf`, or any ISO code. With no target you get where you are (the network's country), euros, dollars and lempiras.
+
+## Night status bar
+
+At night SG hides the system status bar while it's on screen and draws its own in orange (time, chats waiting, battery). Swipe down from the top for notifications as usual.
+
+## SG Standby
+
+Settings > STANDBY WHILE CHARGING, pick **SG Standby** and "while charging". Charging (wireless pad included) shows the time, time till midnight as 24 hour cells, and the Focus timer, in orange on black.
