@@ -106,3 +106,15 @@ class JournalNoteTest {
         org.junit.Assert.assertEquals("#### To-do\n- [ ] x\n\n#### Journal\nHi\n", out)
     }
 }
+
+class SpendNotesTest {
+    @org.junit.Test fun roundTripsAMonth() {
+        val rows = listOf(
+            app.stupidgiant.launcher.Expense("bill/1765281060000", java.time.LocalDate.of(2026, 12, 9), false, "Żabka · 14.97 PLN", 352),
+            app.stupidgiant.launcher.Expense("bill/1765290000000", java.time.LocalDate.of(2026, 12, 9), true, "Uber", 1240),
+        )
+        val note = app.stupidgiant.launcher.SpendNotes.render(java.time.YearMonth.of(2026, 12), rows)
+        org.junit.Assert.assertTrue(note.contains("total: 15.92"))
+        org.junit.Assert.assertEquals(rows.toSet(), app.stupidgiant.launcher.SpendNotes.parse(note).toSet())
+    }
+}

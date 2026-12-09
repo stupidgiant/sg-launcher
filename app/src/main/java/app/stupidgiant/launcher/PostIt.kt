@@ -57,58 +57,171 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
 
-/** A sticky note on top of Today: write it fast, glance at it, pull it off when the errand is done. */
+/**
+ * A sticky note on top of Today: write it fast, glance at it, pull it off when the errand is done.
+ *
+ * Each post-it is its own note in THE VAULT at Post-its/2026-12-09 12.31.md, stamped with when you
+ * started it (and when you tore it off). Tearing marks it torn rather than deleting it: the last week's
+ * show in the TORN OFF pile on Today, and all of them stay in the folder. Without the vault they live
+ * on the phone until it's reachable, then move in.
+ */
 object PostIt {
-    data class Torn(val text: String, val at: Long)
+    data class Torn(val text: String, val at: Long, val id: String = "")
 
+    const val FOLDER = "Post-its"
+    private val NAME = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm")
+    private val STAMP = java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
     private val note = mutableStateOf<String?>(null)
     private val torn = mutableStateOf<List<Torn>?>(null)
     private const val KEEP_DAYS = 7L
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private var pendingWrite: Runnable? = null
 
-    fun text(c: Context): String = note.value ?: get(c, "postit").also { note.value = it }
+    private fun dir(c: Context) = Vault.root(c)?.let { java.io.File(it, FOLDER) }
 
+    private class Note(val file: java.io.File, val meta: Map<String, String>, val body: String)
+
+    private fun read(f: java.io.File): Note? = runCatching {
+        val t = f.readText()
+        if (!t.startsWith("---")) return@runCatching Note(f, emptyMap(), t.trim())
+        val end = t.indexOf("\n---", 3)
+        val head = t.substring(3, end).lines().mapNotNull { l -> l.split(":", limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
+        Note(f, head, t.substring(end + 4).trim())
+    }.getOrNull()
+
+    private fun render(created: java.time.LocalDateTime, status: String, tornAt: java.time.LocalDateTime?, body: String) = buildString {
+        append("---\ntags:\n  - post-it\ncreated: ${created.format(STAMP)}\nstatus: $status\n")
+        if (tornAt != null) append("torn: ${tornAt.format(STAMP)}\n")
+        append("---\n\n").append(body.trim()).append("\n")
+    }
+
+    private fun notes(c: Context): List<Note> =
+        dir(c)?.listFiles { f -> f.isFile && f.name.endsWith(".md") }.orEmpty().mapNotNull { read(it) }
+
+    /** The one on top: the newest note marked on-top (or the phone's copy when there's no vault). */
+    private fun current(c: Context): Note? = notes(c).filter { it.meta["status"] == "on-top" }.maxByOrNull { it.meta["created"].orEmpty() }
+
+    fun text(c: Context): String = note.value ?: run {
+        migrate(c)
+        (current(c)?.body ?: get(c, "postit")).also { note.value = it }
+    }
+
+    /** Typing: kept in memory at once, written to the note a moment after you stop. */
     fun set(c: Context, t: String) {
         note.value = t
-        save(c, "postit", t)
+        val app = c.applicationContext
+        pendingWrite?.let { main.removeCallbacks(it) }
+        pendingWrite = Runnable { writeCurrent(app, t) }.also { main.postDelayed(it, 700) }
     }
 
-    /** Pulled-off notes, newest first. Kept a week, then they go for good. */
+    private fun writeCurrent(c: Context, t: String) {
+        val d = dir(c)
+        if (d == null) { save(c, "postit", t); return }
+        val cur = current(c)
+        when {
+            // emptied out: nothing worth keeping
+            t.isBlank() -> cur?.file?.delete()
+            cur != null -> cur.file.writeText(render(created(cur), "on-top", null, t))
+            else -> {
+                val now = java.time.LocalDateTime.now().withSecond(0).withNano(0)
+                d.mkdirs()
+                fresh(d, now).writeText(render(now, "on-top", null, t))
+            }
+        }
+        save(c, "postit", "")
+        Vault.tick.intValue++
+    }
+
+    private fun created(n: Note) = runCatching { java.time.LocalDateTime.parse(n.meta["created"], STAMP) }
+        .getOrDefault(java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(n.file.lastModified()), java.time.ZoneId.systemDefault()))
+
+    private fun fresh(d: java.io.File, at: java.time.LocalDateTime): java.io.File {
+        var f = java.io.File(d, at.format(NAME) + ".md"); var n = 2
+        while (f.exists()) f = java.io.File(d, at.format(NAME) + " ($n).md").also { n++ }
+        return f
+    }
+
+    /** Pulled-off notes from the last week, newest first. Older ones stay in the folder. */
     fun torn(c: Context): List<Torn> = torn.value ?: run {
-        val a = runCatching { JSONArray(get(c, "torn").ifEmpty { "[]" }) }.getOrElse { JSONArray() }
         val cut = System.currentTimeMillis() - KEEP_DAYS * 86_400_000L
-        List(a.length()) { a.getJSONObject(it).let { o -> Torn(o.getString("t"), o.getLong("at")) } }
-            .filter { it.at > cut }
-            .also { torn.value = it }
-    }
-
-    private fun setTorn(c: Context, list: List<Torn>) {
-        torn.value = list
-        save(c, "torn", JSONArray(list.map { JSONObject().put("t", it.text).put("at", it.at) }).toString())
+        val fromVault = notes(c).filter { it.meta["status"] == "torn" }.mapNotNull { n ->
+            val at = runCatching { java.time.LocalDateTime.parse(n.meta["torn"], STAMP).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli() }
+                .getOrDefault(n.file.lastModified())
+            Torn(n.body, at, n.file.name).takeIf { at > cut }
+        }
+        val a = runCatching { JSONArray(get(c, "torn").ifEmpty { "[]" }) }.getOrElse { JSONArray() }
+        val fromPhone = List(a.length()) { a.getJSONObject(it).let { o -> Torn(o.getString("t"), o.getLong("at")) } }.filter { it.at > cut }
+        (fromVault + fromPhone).sortedByDescending { it.at }.also { torn.value = it }
     }
 
     fun tear(c: Context) {
-        val t = text(c)
-        if (t.isNotBlank()) setTorn(c, (listOf(Torn(t, System.currentTimeMillis())) + torn(c)).take(30))
-        set(c, "")
+        pendingWrite?.let { main.removeCallbacks(it) }
+        val t = note.value ?: text(c)
+        if (t.isNotBlank()) {
+            val d = dir(c)
+            val now = java.time.LocalDateTime.now().withSecond(0).withNano(0)
+            if (d != null) {
+                val cur = current(c)
+                val f = cur?.file ?: fresh(d.also { it.mkdirs() }, now)
+                f.writeText(render(cur?.let { created(it) } ?: now, "torn", now, t))
+            } else {
+                val a = runCatching { JSONArray(get(c, "torn").ifEmpty { "[]" }) }.getOrElse { JSONArray() }
+                a.put(JSONObject().put("t", t).put("at", System.currentTimeMillis()))
+                save(c, "torn", a.toString())
+            }
+        }
+        note.value = ""; torn.value = null
+        save(c, "postit", "")
+        Vault.tick.intValue++
     }
 
-    /** Back on top. Whatever was there goes to the torn pile instead of being lost. */
+    /** Back on top. Whatever was there gets torn off first, so nothing is lost. */
     fun putBack(c: Context, t: Torn) {
-        val rest = torn(c) - t
-        val cur = text(c)
-        setTorn(c, if (cur.isNotBlank()) listOf(Torn(cur, System.currentTimeMillis())) + rest else rest)
-        set(c, t.text)
+        if ((note.value ?: text(c)).isNotBlank()) tear(c)
+        val d = dir(c)
+        if (d != null && t.id.isNotEmpty()) {
+            val n = read(java.io.File(d, t.id))
+            if (n != null) n.file.writeText(render(created(n), "on-top", null, n.body))
+        } else {
+            // a phone-only torn note: back as the text on top
+            val a = runCatching { JSONArray(get(c, "torn")) }.getOrElse { JSONArray() }
+            val keep = JSONArray(); for (i in 0 until a.length()) a.getJSONObject(i).let { if (it.getLong("at") != t.at) keep.put(it) }
+            save(c, "torn", keep.toString())
+            set(c, t.text)
+        }
+        note.value = t.text; torn.value = null
+        Vault.tick.intValue++
     }
 
-    fun forget(c: Context, t: Torn) = setTorn(c, torn(c) - t)
+    /** Post-its written while the vault wasn't reachable move into the folder. */
+    private fun migrate(c: Context) {
+        val d = dir(c) ?: return
+        val phone = get(c, "postit")
+        if (phone.isNotBlank() && current(c) == null) {
+            val now = java.time.LocalDateTime.now().withSecond(0).withNano(0)
+            d.mkdirs(); fresh(d, now).writeText(render(now, "on-top", null, phone))
+            save(c, "postit", "")
+        }
+        val a = runCatching { JSONArray(get(c, "torn").ifEmpty { "[]" }) }.getOrElse { JSONArray() }
+        if (a.length() > 0) {
+            d.mkdirs()
+            for (i in 0 until a.length()) {
+                val o = a.getJSONObject(i)
+                val at = java.time.LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(o.getLong("at")), java.time.ZoneId.systemDefault()).withSecond(0).withNano(0)
+                fresh(d, at).writeText(render(at, "torn", at, o.getString("t")))
+            }
+            save(c, "torn", "")
+        }
+    }
 
-    /** Into today's daily note in THE VAULT, under its own "#### Post-it" heading. */
+    /** A link to the post-it in today's daily note, under "#### Post-it". */
     suspend fun toVault(c: Context, t: String): Boolean = withContext(Dispatchers.IO) {
         val root = Vault.root(c) ?: return@withContext false
         val f = Vault.daily(root, LocalDate.now(), create = true) ?: return@withContext false
         val time = java.time.LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"))
-        val body = t.trim().lines().filter { it.isNotBlank() }
-        val line = "- $time " + body.first() + body.drop(1).joinToString("") { "\n  $it" }
+        val cur = current(c)
+        val line = if (cur != null) "- $time [[$FOLDER/${cur.file.name.removeSuffix(".md")}|post-it]] " + t.trim().lines().first().take(60)
+        else "- $time " + t.trim().lines().joinToString(" / ")
         runCatching { f.writeText(Refs.underHeading(f.readText(), "#### Post-it", line)) }.isSuccess
             .also { if (it) Vault.tick.intValue++ }
     }
@@ -185,7 +298,7 @@ fun PostItCard() {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     scope.launch {
                                         val ok = PostIt.toVault(c, text)
-                                        Toast.makeText(c, if (ok) "Saved to today's note" else "Vault not found: pick it in Settings", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(c, if (ok) "Added to today's note" else "Vault not found: pick it in Settings", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                             )
@@ -210,7 +323,7 @@ fun PostItCard() {
                         }
                         Box(Modifier.fillMaxWidth().padding(top = 8.u()).height(14.u())) {
                             Abs(l = 0, t = 2) {
-                                Txt(if (editing) "SAVES AS YOU TYPE" else "◀ PULL OFF ▶ · HOLD = TO VAULT", FMono, 7, ink, 0.1f)
+                                Txt(if (editing) "SAVES TO POST-ITS IN THE VAULT" else "◀ PULL OFF ▶ · HOLD = INTO TODAY'S NOTE", FMono, 7, ink, 0.1f)
                             }
                             if (editing) Box(
                                 Modifier.align(Alignment.CenterEnd).background(ink).pointerInput(Unit) { detectTapGestures { editing = false } },
@@ -234,7 +347,7 @@ fun PostItCard() {
             ) {
                 Txt("${if (pile) "▼" else "▶"} TORN OFF · ${torn.size}", FMono, 8, if (night) YELLOW else C.Grey, 0.12f)
                 Box(Modifier.width(8.u()))
-                Txt("KEPT A WEEK", FMono, 7, C.Dim, 0.1f)
+                Txt("LAST WEEK · ALL OF THEM IN POST-ITS", FMono, 7, C.Dim, 0.1f)
             }
             if (pile) torn.forEach { t ->
                 Row(
@@ -249,11 +362,10 @@ fun PostItCard() {
                     }
                     Slip("BACK", ink, paper) { PostIt.putBack(c, t); refresh(); editing = false }
                     Box(Modifier.width(4.u()))
-                    Slip("VAULT", ink, paper) {
+                    Slip("TODAY", ink, paper) {
                         scope.launch {
                             val ok = PostIt.toVault(c, t.text)
-                            if (ok) { PostIt.forget(c, t); refresh() }
-                            Toast.makeText(c, if (ok) "Saved to today's note" else "Vault not found", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(c, if (ok) "Added to today's note" else "Vault not found", Toast.LENGTH_SHORT).show()
                         }
                     }
                 }

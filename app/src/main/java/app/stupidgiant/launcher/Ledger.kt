@@ -58,7 +58,12 @@ data class Expense(
     val ride: Boolean,
     val label: String,
     val amount: Long,
-)
+) {
+    /** When it was logged, read off the id ("bill/<millis>"). */
+    val time: java.time.LocalTime?
+        get() = id.removePrefix("bill/").toLongOrNull()
+            ?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalTime().withSecond(0).withNano(0) }
+}
 
 internal fun monday(day: LocalDate) = day.minusDays(day.dayOfWeek.value - 1L)
 
@@ -84,8 +89,11 @@ object Ledger {
     /** Set from the LOG tab's RECEIPT button: SPEND opens the camera as soon as it shows. */
     val scanNow = mutableStateOf(false)
 
-    fun entries(c: Context): List<Expense> =
-        personal(c).all
+    /** Everything logged: the month notes in THE VAULT's Spending folder, plus anything still on the phone. */
+    fun entries(c: Context): List<Expense> {
+        val root = Vault.root(c)
+        if (root != null) migrate(c, root)
+        val phone = personal(c).all
             .filterKeys { it.startsWith("bill/") }
             .mapNotNull { (key, v) ->
                 runCatching {
@@ -93,7 +101,25 @@ object Ledger {
                     Expense(key, LocalDate.parse(j.getString("date")), j.getBoolean("ride"), j.getString("label"), j.getLong("amount"))
                 }.getOrNull()
             }
+        val vault = root?.let { SpendNotes.all(it) }.orEmpty()
+        return (vault + phone).distinctBy { it.id }
             .sortedWith(compareByDescending<Expense> { it.date }.thenByDescending { it.id })
+    }
+
+    // entries typed before the vault was reachable move into their month note, then leave the phone
+    private fun migrate(c: Context, root: java.io.File) {
+        val bills = personal(c).all.filterKeys { it.startsWith("bill/") }
+        if (bills.isEmpty()) return
+        val e = personal(c).edit()
+        bills.forEach { (key, v) ->
+            runCatching {
+                val j = JSONObject(v.toString())
+                SpendNotes.upsert(root, Expense(key, LocalDate.parse(j.getString("date")), j.getBoolean("ride"), j.getString("label"), j.getLong("amount")))
+                e.remove(key)
+            }
+        }
+        e.apply()
+    }
 
     fun limit(c: Context) = get(c, "rideLimit").toLongOrNull() ?: 0L
 
@@ -102,19 +128,20 @@ object Ledger {
     fun ridesThisWeek(c: Context) = thisWeek(entries(c)).filter { it.ride }.sumOf { it.amount }
 
     fun put(c: Context, ride: Boolean, label: String, amount: Long, old: Expense? = null): String {
-        val j = JSONObject()
-            .put("date", (old?.date ?: LocalDate.now()).toString())
-            .put("ride", ride)
-            .put("amount", amount)
-            .put("label", label.trim().ifEmpty { if (ride) "Ride" else "Expense" })
         val id = old?.id ?: "bill/${System.currentTimeMillis()}"
-        save(c, id, j.toString())
+        val e = Expense(id, old?.date ?: LocalDate.now(), ride, label.trim().ifEmpty { if (ride) "Ride" else "Expense" }, amount)
+        val root = Vault.root(c)
+        if (root == null || runCatching { SpendNotes.upsert(root, e) }.isFailure) {
+            val j = JSONObject().put("date", e.date.toString()).put("ride", ride).put("amount", amount).put("label", e.label)
+            save(c, id, j.toString())
+        } else personal(c).edit().remove(id).apply()
         revision.intValue++
         return id
     }
 
     fun remove(c: Context, e: Expense) {
         personal(c).edit().remove(e.id).apply()
+        Vault.root(c)?.let { runCatching { SpendNotes.delete(it, e) } }
         revision.intValue++
     }
 
@@ -176,7 +203,7 @@ fun SpendScreen(ridesOnly: Boolean, go: (Screen) -> Unit) {
             Abs(l = 8, t = 2) { DecodeTxt(if (ridesOnly) "RIDES" else "SPEND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt(if (ridesOnly) "[ 乗車 ]" else "[ 支出 ]", FPixel, 13, C.Ink) }
             Abs(r = 10, t = 30) { Txt(if (ridesOnly) "UBER · CABIFY · EUR" else "BY HAND · EUR", FMono, 8, C.Ink, 0.1f) }
-            Abs(r = 10, t = 44) { Txt("ON THIS PHONE", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 10, t = 44) { Txt("THE VAULT · SPENDING", FMono, 8, C.Ink, 0.1f) }
             Abs(l = 10, b = 6) { Txt("WEEK OF ${monday(today).format(DM)} · ${week.size} ${if (week.size == 1) "ENTRY" else "ENTRIES"}", FMono, 8, C.Ink, 0.1f) }
         }
 
@@ -301,7 +328,10 @@ private fun EntryRow(e: Expense, onTap: () -> Unit) {
             }
             Box(Modifier.weight(1f).height(52.u())) {
                 Abs(l = 0, t = 6) { Txt(e.label.uppercase().take(18), FArchivo, 17, C.Ink, 0.02f) }
-                Abs(l = 0, t = 30) { Txt(if (e.ride) "RIDE · TAP TO FIX" else "TAP TO FIX", FMono, 7, C.Dim, 0.1f) }
+                Abs(l = 0, t = 30) {
+                    val at = e.time?.format(DateTimeFormatter.ofPattern("HH:mm"))?.let { "$it · " }.orEmpty()
+                    Txt(at + if (e.ride) "RIDE · TAP TO FIX" else "TAP TO FIX", FMono, 7, C.Dim, 0.1f)
+                }
             }
             Txt("€" + money(e.amount), FAnton, 26, C.Ink, 0f, 1.1f)
         }
