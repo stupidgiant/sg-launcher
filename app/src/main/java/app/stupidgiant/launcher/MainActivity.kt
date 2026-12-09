@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        Backup.start(this)
         EverydayCounter.refresh(this)
         // an emergency unlock lasts one visit: back on the launcher, it locks again
         Doom.unlocked = null
