@@ -58,15 +58,92 @@ fun toggleQuiet(c: Context) {
     save(c, "quiet", hiddenTasks.value.toString())
 }
 
-/** One entry a day, on this phone only (not in THE VAULT). */
+/**
+ * One entry a day, kept in that day's note in THE VAULT: the space under "# Journal" (after its
+ * date line) and before the next heading, which is where the daily template puts it. Typing is
+ * written to the note a moment after you stop; edits made in Obsidian show up here. Without the
+ * vault it falls back to the phone (and the backup).
+ */
 object Journal {
     val revision = mutableIntStateOf(0)
-    fun read(c: Context, d: LocalDate) = get(c, "note$d")
-    fun write(c: Context, d: LocalDate, text: String) {
-        if (text.isBlank()) personal(c).edit().remove("note$d").apply() else save(c, "note$d", text)
-        revision.intValue++
+    private val pending = HashMap<LocalDate, String>()
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val flusher = Runnable { app?.let { flush(it) } }
+    private var app: Context? = null
+
+    fun read(c: Context, d: LocalDate): String {
+        synchronized(pending) { pending[d] }?.let { return it }
+        val root = Vault.root(c)
+        val f = root?.let { Vault.dailyFile(it, d) }
+        if (f != null && f.isFile) return runCatching { JournalNote.section(f.readText()) }.getOrDefault("")
+        return get(c, "note$d")
     }
+
+    fun write(c: Context, d: LocalDate, text: String) {
+        app = c.applicationContext
+        synchronized(pending) { pending[d] = text }
+        revision.intValue++
+        main.removeCallbacks(flusher)
+        main.postDelayed(flusher, 800)
+    }
+
+    /** Writes whatever is waiting into the notes (also called when JOURNAL closes). */
+    fun flush(c: Context) {
+        main.removeCallbacks(flusher)
+        val todo = synchronized(pending) { pending.toMap().also { pending.clear() } }
+        if (todo.isEmpty()) return
+        val ctx = c.applicationContext
+        Thread {
+            val root = Vault.root(ctx)
+            todo.forEach { (d, text) ->
+                val f = root?.let { Vault.daily(it, d, create = text.isNotBlank()) }
+                val ok = f != null && runCatching { f.writeText(JournalNote.put(f.readText(), text)) }.isSuccess
+                if (ok) personal(ctx).edit().remove("note$d").apply()
+                else if (text.isBlank()) personal(ctx).edit().remove("note$d").apply()
+                else save(ctx, "note$d", text)
+            }
+            if (root != null) Vault.tick.intValue++
+        }.start()
+    }
+
     fun words(t: String) = t.split(Regex("\\s+")).count { it.isNotBlank() }
+}
+
+/** Finding and replacing the journal part of a daily note. Pure, so it's tested without a phone. */
+object JournalNote {
+    private val HEADING = Regex("""^#{1,6}\s""")
+    private val LONG_DATE = Regex("""^(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday), .*\d{4}\s*$""")
+
+    /** [from, to) of the journal lines, or null when the note has no "# Journal" / "#### Journal". */
+    private fun span(lines: List<String>): Pair<Int, Int>? {
+        val h = lines.indexOfFirst { it.trim() == "# Journal" || it.trim() == "#### Journal" }
+        if (h < 0) return null
+        var from = h + 1
+        while (from < lines.size && (lines[from].trim() == "---" || LONG_DATE.matches(lines[from].trim()))) from++
+        var to = from
+        while (to < lines.size && !HEADING.containsMatchIn(lines[to])) to++
+        return from to to
+    }
+
+    fun section(note: String): String {
+        val lines = note.split("\n")
+        val (from, to) = span(lines) ?: return ""
+        return lines.subList(from, to).joinToString("\n").trim('\n', ' ')
+    }
+
+    fun put(note: String, text: String): String {
+        val lines = note.split("\n").toMutableList()
+        val body = text.trim('\n', ' ').split("\n")
+        val span = span(lines)
+        if (span == null) {
+            if (text.isBlank()) return note
+            while (lines.isNotEmpty() && lines.last().isBlank()) lines.removeAt(lines.size - 1)
+            return (lines + listOf("", "#### Journal") + body).joinToString("\n") + "\n"
+        }
+        val (from, to) = span
+        val keep = if (text.isBlank()) emptyList() else body + if (to < lines.size) listOf("") else emptyList()
+        return (lines.subList(0, from) + keep + lines.subList(to, lines.size)).joinToString("\n")
+    }
 }
 
 // ---- search sources ----
@@ -118,12 +195,13 @@ fun JournalScreen(go: (Screen) -> Unit) {
     val week = remember(date, rev) { (0L..6L).map { monday(date).plusDays(it) }.map { it to Journal.read(c, it).isNotBlank() } }
     val kbUnits = keyboardUnits()
     val keyboardUp = kbUnits > 40f
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { Journal.flush(c) } }
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, B.Travel) {
             Abs(l = 8, t = 2) { DecodeTxt("JOURNAL", FAnton, 80, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt("[ 日記 ]", FPixel, 13, C.Ink) }
-            Abs(l = 10, b = 6) { Txt("ONE A DAY · ON THIS PHONE · NOT IN THE VAULT", FMono, 8, C.Ink, 0.1f) }
+            Abs(l = 10, b = 6) { Txt("ONE A DAY · IN THAT DAY'S NOTE IN THE VAULT", FMono, 8, C.Ink, 0.1f) }
         }
 
         // day picker: back a day, the date (tap = calendar), forward a day

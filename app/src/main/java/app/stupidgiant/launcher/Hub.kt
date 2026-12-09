@@ -483,7 +483,7 @@ private fun LogPage(modifier: Modifier, go: (Screen) -> Unit) {
                     Stat("STREAK", "${streak(c, today)}D", B.Travel)
                 }
                 if (note.isNotBlank()) Para(note.lines().filter { it.isNotBlank() }.take(3).joinToString("\n").take(200))
-                else Para("Nothing written today. It stays on this phone, not in THE VAULT.")
+                else Para("Nothing written today. It goes in today's note in THE VAULT, under # Journal.")
                 Btns { Btn(if (note.isBlank()) "WRITE" else "KEEP WRITING", B.Travel, solid = true) { go(Screen.Journal) } }
             }
         }
@@ -521,7 +521,7 @@ private fun LogPage(modifier: Modifier, go: (Screen) -> Unit) {
 private fun streak(c: Context, today: LocalDate): Int {
     var d = if (Journal.read(c, today).isNotBlank()) today else today.minusDays(1)
     var n = 0
-    while (n < 999 && Journal.read(c, d).isNotBlank()) { n++; d = d.minusDays(1) }
+    while (n < 90 && Journal.read(c, d).isNotBlank()) { n++; d = d.minusDays(1) }
     return n
 }
 

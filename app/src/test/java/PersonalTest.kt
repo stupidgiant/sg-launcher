@@ -84,3 +84,25 @@ class ReceiptTest {
         org.junit.Assert.assertEquals("EUR", f.currency)
     }
 }
+
+class JournalNoteTest {
+    private val note = "---\ntags:\n  - daily/log\n---\n\n\n# Journal\n---\nWednesday, December 9th, 2026\n#### To-do\n- [ ] milk\n"
+
+    @org.junit.Test fun writesUnderJournalBeforeTheTodoList() {
+        val out = app.stupidgiant.launcher.JournalNote.put(note, "Went to Tallinn old town.\nCold.")
+        org.junit.Assert.assertEquals(
+            "---\ntags:\n  - daily/log\n---\n\n\n# Journal\n---\nWednesday, December 9th, 2026\nWent to Tallinn old town.\nCold.\n\n#### To-do\n- [ ] milk\n",
+            out,
+        )
+        org.junit.Assert.assertEquals("Went to Tallinn old town.\nCold.", app.stupidgiant.launcher.JournalNote.section(out))
+        // writing again replaces, doesn't stack
+        val again = app.stupidgiant.launcher.JournalNote.put(out, "Only this.")
+        org.junit.Assert.assertEquals("Only this.", app.stupidgiant.launcher.JournalNote.section(again))
+        org.junit.Assert.assertTrue(again.contains("#### To-do\n- [ ] milk"))
+    }
+
+    @org.junit.Test fun noteWithoutJournalHeadingGetsOne() {
+        val out = app.stupidgiant.launcher.JournalNote.put("#### To-do\n- [ ] x\n", "Hi")
+        org.junit.Assert.assertEquals("#### To-do\n- [ ] x\n\n#### Journal\nHi\n", out)
+    }
+}
