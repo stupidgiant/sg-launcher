@@ -152,3 +152,10 @@ At night SG hides the system status bar while it's on screen and draws its own i
 ## SG Standby
 
 Settings > STANDBY WHILE CHARGING, pick **SG Standby** and "while charging". Charging (wireless pad included) shows the time, time till midnight as 24 hour cells, and the Focus timer, in orange on black.
+
+## Where your things live in THE VAULT
+
+- **Journal**: in that day's daily note, under `# Journal` (after the date line, before `#### To-do`).
+- **Spending**: `Spending/2026-12.md`, one note per month: a table of date, time, what, €, expense/ride, with the month's totals in the frontmatter. Edit it in Obsidian and the launcher follows.
+- **Post-its**: `Post-its/2026-12-09 12.31.md`, one note each, with `created`, `status` (on-top / torn) and `torn` times. Tearing one off never deletes it.
+- **Launcher settings** (tiles, hidden apps, limits, orders, Spotify setup): `SG/backup/sg-backup.json`, restored after a reinstall.
