@@ -177,19 +177,34 @@ object Refs {
 /** The capture sheet: opened from Today, or by sharing anything to SG. Saves first, asks for words after. */
 class RefActivity : ComponentActivity() {
     private var ref by mutableStateOf<Refs.Ref?>(null)
-    private var shot: Uri? = null
+    /** The photo the camera is writing into. State, so the sheet shows "waiting" instead of a blank screen. */
+    private var shot by mutableStateOf<Uri?>(null)
+    /** Left for the camera and not back yet: if Android never delivers its answer, we go and look ourselves. */
+    private var away = false
     private var status by mutableStateOf("SAVING")
     private var where by mutableStateOf("")
 
-    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        val uri = shot
+    private val camera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok -> landed(ok) }
+
+    /**
+     * The camera is done. Some camera apps (Xiaomi's among them) answer "cancelled" or nothing at all
+     * even after saving the photo, so the file itself decides: if it has bytes, it's a photo.
+     */
+    private fun landed(ok: Boolean) {
+        val uri = shot ?: pending(this) ?: run { finish(); return }
         shot = null
-        if (ok && uri != null) capture("camera", listOf(uri), "")
+        away = false
+        pending(this, null)
+        if (ok || hasBytes(uri)) capture("camera", listOf(uri), "")
         else {
-            uri?.let { runCatching { contentResolver.delete(it, null, null) } }
+            runCatching { contentResolver.delete(uri, null, null) }
             finish()
         }
     }
+
+    private fun hasBytes(uri: Uri) = runCatching {
+        contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize > 0 } ?: false
+    }.getOrDefault(false)
 
     private val locationPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         locate()
@@ -203,7 +218,9 @@ class RefActivity : ComponentActivity() {
             CompositionLocalProvider(LocalU provides u, LocalDensity provides Density(d.density, 1f)) { Sheet() }
         }
         // the camera is still open and Android rebuilt us: wait for its answer
-        savedInstanceState?.getString("shot")?.let { shot = Uri.parse(it); return }
+        (savedInstanceState?.getString("shot")?.let(Uri::parse) ?: pending(this).takeIf { savedInstanceState != null })?.let {
+            shot = it; away = true; return
+        }
         if (savedInstanceState != null) { finish(); return }
         when (intent.action) {
             ACTION_PHOTO -> openCamera()
@@ -226,7 +243,17 @@ class RefActivity : ComponentActivity() {
         val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
         if (uri == null) { fail("Couldn't make a file for the photo"); return }
         shot = uri
-        try { camera.launch(uri) } catch (_: Exception) { contentResolver.delete(uri, null, null); fail("No camera app found") }
+        pending(this, uri)
+        try { camera.launch(uri); away = true } catch (_: Exception) {
+            shot = null; pending(this, null)
+            contentResolver.delete(uri, null, null); fail("No camera app found")
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // back from the camera: its answer normally arrives just before this. If it didn't, look at the file.
+        if (away) window.decorView.postDelayed({ if (away && shot != null && !isFinishing) landed(false) }, 700)
     }
 
     @Suppress("DEPRECATION")
@@ -328,7 +355,17 @@ class RefActivity : ComponentActivity() {
             Modifier.fillMaxSize().background(C.Ink).systemBarsPadding().imePadding().padding(4.u()),
             verticalArrangement = Arrangement.Bottom,
         ) {
-            if (shot == null && ref != null) Card("REF", B.Scan, status) {
+            if (shot != null) Card("REF", B.Scan, "WAITING FOR CAMERA") {
+                Btns {
+                    Btn("CHECK PHOTO", B.Scan, solid = true) { landed(false) }
+                    Btn("CANCEL", B.Scan) {
+                        val u = shot; shot = null; away = false; pending(this@RefActivity, null)
+                        u?.let { runCatching { contentResolver.delete(it, null, null) } }
+                        finish()
+                    }
+                }
+            }
+            else if (ref != null) Card("REF", B.Scan, status) {
                 if (where.isNotEmpty()) Para(where)
                 LineField("what is it? #streetlamp #pole", "", autoFocus = true, keep = true, onChange = { words = it }) { finish() }
                 Btns {
@@ -344,6 +381,10 @@ class RefActivity : ComponentActivity() {
     }
 
     companion object {
+        /** The photo in flight, kept outside the activity so it survives Android killing the whole app. */
+        fun pending(c: Context): Uri? = c.getSharedPreferences("ref", Context.MODE_PRIVATE).getString("shot", null)?.let(Uri::parse)
+        fun pending(c: Context, uri: Uri?) { c.getSharedPreferences("ref", Context.MODE_PRIVATE).edit().putString("shot", uri?.toString()).commit() }
+
         const val ACTION_PHOTO = "app.stupidgiant.launcher.REF_PHOTO"
         const val ACTION_NOTE = "app.stupidgiant.launcher.REF_NOTE"
     }

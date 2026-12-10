@@ -140,8 +140,8 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                 item {
                     Card("REF", B.Scan, "PHOTO · NOTE · SHARE TO SG") {
                         Btns {
-                            Btn("PHOTO", B.Scan, solid = true) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_PHOTO)) }
-                            Btn("NOTE", B.Scan) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_NOTE)) }
+                            Btn("PHOTO", B.Scan, solid = true) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_PHOTO).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            Btn("NOTE", B.Scan) { ctx.startActivity(Intent(ctx, RefActivity::class.java).setAction(RefActivity.ACTION_NOTE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                         }
                     }
                 }
