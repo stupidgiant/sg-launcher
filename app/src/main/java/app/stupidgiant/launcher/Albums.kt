@@ -1,5 +1,7 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.togetherWith
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.activity.compose.BackHandler
@@ -919,7 +921,19 @@ private fun LetterRail(letters: List<Char>, modifier: Modifier, label: (Char) ->
         val ch = at(y)
         if (ch != active) { active = ch; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); jump(ch) }
     }
-    val shown by animateFloatAsState(if (active != null) 1f else 0f, tween(if (active != null) 120 else 260), label = "rail")
+    // springs, not timers: the card eases out of the rail and settles, and eases back in when you let go
+    val shown by animateFloatAsState(
+        if (active != null) 1f else 0f,
+        if (active != null) spring(dampingRatio = 0.72f, stiffness = 420f) else spring(dampingRatio = 1f, stiffness = 520f),
+        label = "rail",
+    )
+    // the card glides after your thumb instead of snapping to it
+    var lastY by remember { mutableStateOf(0f) }
+    fy?.let { lastY = it }
+    val glideY by animateFloatAsState(lastY, spring(dampingRatio = 0.85f, stiffness = 650f), label = "railY")
+    // keep the last letter on the card while it fades away
+    var last by remember { mutableStateOf<Char?>(null) }
+    active?.let { last = it }
     val lift = 22.u()
     val density = androidx.compose.ui.platform.LocalDensity.current
     Box(modifier.width(34.u())) {
@@ -965,20 +979,47 @@ private fun LetterRail(letters: List<Char>, modifier: Modifier, label: (Char) ->
         }
         // the letter and the artist it lands on, floating beside your thumb
         if (shown > 0.01f) {
-            val ch = active
-            val y = with(density) { ((fy ?: (h / 2f)) - (h / 2f)).toDp() }
+            val ch = last
+            val y = with(density) { (glideY - h / 2f).toDp() }
             Column(
                 Modifier.align(Alignment.Center).offset(x = (-118).u(), y = y)
-                    .graphicsLayer { alpha = shown; scaleX = 0.9f + 0.1f * shown; scaleY = 0.9f + 0.1f * shown }
+                    .graphicsLayer {
+                        val k = shown.coerceIn(0f, 1.2f)
+                        alpha = k.coerceIn(0f, 1f)
+                        // grows out of the rail: starts small, off to the right, by your thumb
+                        translationX = (1f - k) * 70.dp.toPx()
+                        scaleX = 0.55f + 0.45f * k
+                        scaleY = 0.55f + 0.45f * k
+                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0.5f)
+                    }
                     .width(128.u())
                     .background(Color(0xEB0E0E0E), RoundedCornerShape(18.u()))
                     .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.u()))
                     .padding(vertical = 14.u(), horizontal = 14.u()),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                T((ch ?: ' ').toString(), FAnton, 72, C.Paper, lh = 1f)
-                Box(Modifier.padding(vertical = 6.u()).width(28.u()).height(1.dp).background(C.Lime))
-                T(ch?.let(label)?.uppercase() ?: "", FMono, 9, C.Lime, 0.08f)
+                androidx.compose.animation.AnimatedContent(
+                    ch,
+                    transitionSpec = {
+                        // moving down the alphabet the new letter comes up from below, and the other way round
+                        val down = (targetState ?: ' ') > (initialState ?: ' ')
+                        (androidx.compose.animation.fadeIn(tween(140)) +
+                            androidx.compose.animation.slideInVertically(spring(dampingRatio = 0.8f, stiffness = 700f)) { if (down) it / 3 else -it / 3 })
+                            .togetherWith(
+                                androidx.compose.animation.fadeOut(tween(90)) +
+                                    androidx.compose.animation.slideOutVertically(tween(120)) { if (down) -it / 3 else it / 3 },
+                            )
+                            .using(androidx.compose.animation.SizeTransform(clip = true))
+                    },
+                    contentAlignment = Alignment.Center,
+                    label = "railLetter",
+                ) { c ->
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        T((c ?: ' ').toString(), FAnton, 72, C.Paper, lh = 1f)
+                        Box(Modifier.padding(vertical = 6.u()).width(28.u()).height(1.dp).background(C.Lime))
+                        T(c?.let(label)?.uppercase() ?: "", FMono, 9, C.Lime, 0.08f)
+                    }
+                }
             }
         }
     }
