@@ -263,12 +263,12 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     var editing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Album?>(null) }
     // no signal: the wall says so, shows what can still play, and greys out the rest
-    val online by produceState(Net.online(app)) {
+    val online by produceState(Signal.online(app)) {
         val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
         val cb = object : android.net.ConnectivityManager.NetworkCallback() {
-            override fun onCapabilitiesChanged(n: android.net.Network, caps: android.net.NetworkCapabilities) { value = Net.online(app) }
-            override fun onLost(n: android.net.Network) { value = Net.online(app) }
-            override fun onAvailable(n: android.net.Network) { value = Net.online(app) }
+            override fun onCapabilitiesChanged(n: android.net.Network, caps: android.net.NetworkCapabilities) { value = Signal.online(app) }
+            override fun onLost(n: android.net.Network) { value = Signal.online(app) }
+            override fun onAvailable(n: android.net.Network) { value = Signal.online(app) }
         }
         try { cm?.registerDefaultNetworkCallback(cb) } catch (_: Exception) {}
         awaitDispose { try { cm?.unregisterNetworkCallback(cb) } catch (_: Exception) {} }

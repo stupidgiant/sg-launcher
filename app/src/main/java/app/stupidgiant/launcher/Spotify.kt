@@ -407,7 +407,7 @@ object Spotify {
         val body = JSONObject().put("context_uri", "spotify:album:${a.id}").toString()
         // 1. the Spotify app on this phone, straight through its media session: instant, and works with no signal
         if (SpotifyMedia.play(c, a.id) && started(c, a)) return@withContext
-        val online = Net.online(c)
+        val online = Signal.online(c)
         if (online && tryPlay(c, body)) return@withContext
         // 2. Spotify isn't running: wake it on the album, start it, then come straight back to the wall
         withContext(Dispatchers.Main) { openInSpotify(c, a.id) }
@@ -589,7 +589,7 @@ object SpotifyMedia {
 }
 
 /** Is there a working connection right now (not just Wi-Fi with no internet behind it)? */
-object Net {
+object Signal {
     fun online(c: Context): Boolean {
         val cm = c.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
