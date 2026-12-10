@@ -51,6 +51,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -170,8 +171,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private var stoppedSinceResume = false
+
     override fun onResume() {
         super.onResume()
+        stoppedSinceResume = false
         Backup.start(this)
         EverydayCounter.refresh(this)
         // an emergency unlock lasts one visit: back on the launcher, it locks again
@@ -194,15 +198,27 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        Ui.leftAt = System.currentTimeMillis()
+        Ui.leftFromWall = Ui.onWall
+        stoppedSinceResume = true
         try { Widgets.host.stopListening() } catch (_: Exception) {}
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // onStop only runs when the launcher really left the screen, not for a Home press on top of it
+        val wentAway = !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED) || stoppedSinceResume
         when {
             handleSpotify(intent) -> Unit
             intent.action == Buzz.OPEN_TODAY -> Ui.todayTick.intValue++
             intent.action == Pause.ACTION -> intent.getStringExtra("pkg")?.let { Pause.show(it) }
+            intent.action == Spotify.OPEN_WALL -> Ui.albumsTick.intValue++
+            // Home from another app you opened off the CD wall (Spotify, mostly) lands back on the wall;
+            // Home again, or Home while you're looking at the launcher, goes to the home screen as usual
+            wentAway && Ui.leftFromWall && System.currentTimeMillis() - Ui.leftAt < 30 * 60_000L -> {
+                Ui.leftFromWall = false
+                Ui.albumsTick.intValue++
+            }
             else -> Ui.homeTick.intValue++
         }
     }
@@ -223,6 +239,7 @@ fun Root(requestPhotos: () -> Unit) {
         }
     }
     LaunchedEffect(Ui.homeTick.intValue) { screen = Screen.Home }
+    SideEffect { Ui.onWall = screen == Screen.Albums }
     LaunchedEffect(Pause.tick.intValue) { if (Pause.tick.intValue > 0 && Pause.pkg.value != null) screen = Screen.Pause }
     LaunchedEffect(Ui.goSettings.intValue) { if (Ui.goSettings.intValue > 0) screen = Screen.Setup }
     LaunchedEffect(Widgets.addedTick.intValue) { if (Widgets.addedTick.intValue > 0) screen = Screen.Widgets }

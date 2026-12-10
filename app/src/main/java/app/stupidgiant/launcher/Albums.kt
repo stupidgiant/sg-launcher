@@ -1,5 +1,7 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -56,11 +58,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -257,6 +262,22 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     var shelf by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf<Album?>(null) }
+    // no signal: the wall says so, shows what can still play, and greys out the rest
+    val online by produceState(Signal.online(app)) {
+        val cm = app.getSystemService(android.net.ConnectivityManager::class.java)
+        val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(n: android.net.Network, caps: android.net.NetworkCapabilities) { value = Signal.online(app) }
+            override fun onLost(n: android.net.Network) { value = Signal.online(app) }
+            override fun onAvailable(n: android.net.Network) { value = Signal.online(app) }
+        }
+        try { cm?.registerDefaultNetworkCallback(cb) } catch (_: Exception) {}
+        awaitDispose { try { cm?.unregisterNetworkCallback(cb) } catch (_: Exception) {} }
+    }
+    var autoOffline by remember { mutableStateOf(false) }
+    LaunchedEffect(online) {
+        if (!online && filter == null) { filter = OFFLINE; autoOffline = true }
+        if (online && autoOffline) { if (filter == OFFLINE) filter = null; autoOffline = false }
+    }
 
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) { Spotify.init(app) }
@@ -268,7 +289,8 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (true) {
                 Spotify.refreshNow(app)
-                delay(10_000)
+                // the phone's own Spotify is cheap to ask, so follow it closely; the web API less often
+                delay(if (SpotifyMedia.controller(app) != null) 2_000 else 10_000)
             }
         }
     }
@@ -306,7 +328,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Header(
-                    all.size, status,
+                    all.size, if (online) status else "NO SIGNAL · ${offline.size} READY TO PLAY",
                     onSync = { if (signedIn) scope.launch { Spotify.sync(app) } },
                     onSetup = { editing = true },
                 )
@@ -342,7 +364,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
             if (stacks.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) { Label("ARTISTS", "TAP = FAVOURITE · SWIPE = ALL") }
                 items(stacks, key = { "s" + it.artistId }, span = { GridItemSpan(3) }) { s ->
-                    StackTile(s, s.fav.id in offline, onPlay = { play(s.fav) }, onOpen = { shelf = s.artistId })
+                    StackTile(s, s.fav.id in offline, dim = !online && s.albums.none { it.id in offline }, onPlay = { play(s.fav) }, onOpen = { shelf = s.artistId })
                 }
             }
 
@@ -369,7 +391,7 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
                     }
                 }
                 items(shown, key = { "a" + it.id }, span = { GridItemSpan(2) }) { a ->
-                    AlbumCell(a, now?.albumId == a.id, a.id in offline, onPlay = { play(a) }, onHold = { menu = a })
+                    AlbumCell(a, now?.albumId == a.id, a.id in offline, dim = !online && a.id !in offline, onPlay = { play(a) }, onHold = { menu = a })
                 }
             }
         }
@@ -388,7 +410,8 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
             }
             LetterRail(
                 firstAt.keys.toList(),
-                Modifier.align(Alignment.CenterEnd).padding(end = 2.u(), top = 70.u(), bottom = 150.u()),
+                Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(top = 70.u(), bottom = 150.u()),
+                label = { ch -> firstAt[ch]?.let { shown.getOrNull(it)?.artist } ?: "" },
             ) { ch -> firstAt[ch]?.let { scope.launch { grid.scrollToItem(base + it) } } }
         }
 
@@ -462,7 +485,7 @@ private fun Label(left: String, right: String) {
 }
 
 @Composable
-private fun StackTile(s: Stack, favOffline: Boolean, onPlay: () -> Unit, onOpen: () -> Unit) {
+private fun StackTile(s: Stack, favOffline: Boolean, dim: Boolean = false, onPlay: () -> Unit, onOpen: () -> Unit) {
     // one case per album, the favourite in front; the rest fan out behind it
     val behind = s.albums.filter { it.id != s.fav.id }
     val n = behind.size
@@ -470,6 +493,7 @@ private fun StackTile(s: Stack, favOffline: Boolean, onPlay: () -> Unit, onOpen:
     var dx by remember { mutableStateOf(0f) }
     Column(
         Modifier
+            .alpha(if (dim) 0.28f else 1f)
             .pointerInput(s.artistId) {
                 detectHorizontalDragGestures(
                     onDragStart = { dx = 0f },
@@ -517,8 +541,8 @@ private fun Chips(artists: List<Pair<String, String>>, filter: String?, pick: (S
 }
 
 @Composable
-private fun AlbumCell(a: Album, playing: Boolean, offline: Boolean, onPlay: () -> Unit, onHold: () -> Unit) {
-    Column(Modifier.pointerInput(a.id) { detectTapGestures(onTap = { onPlay() }, onLongPress = { onHold() }) }) {
+private fun AlbumCell(a: Album, playing: Boolean, offline: Boolean, dim: Boolean = false, onPlay: () -> Unit, onHold: () -> Unit) {
+    Column(Modifier.alpha(if (dim) 0.28f else 1f).pointerInput(a.id) { detectTapGestures(onTap = { onPlay() }, onLongPress = { onHold() }) }) {
         CdCase(a, Modifier.fillMaxWidth(), selected = playing, offline = offline)
         Box(Modifier.height(8.u()))
         T(a.name, FArchivo, 11, C.Paper, lines = 2)
@@ -568,18 +592,42 @@ private fun Shelf(
 }
 
 @Composable
-private fun Disc(spinning: Boolean, modifier: Modifier) {
+private fun Disc(spinning: Boolean, art: ImageBitmap?, modifier: Modifier) {
     val t = rememberInfiniteTransition(label = "disc")
     val angle by t.animateFloat(0f, 360f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "spin")
     Canvas(modifier.rotate(if (spinning) angle else 0f)) {
         val r = size.minDimension / 2
-        drawCircle(
-            Brush.sweepGradient(
-                listOf(Color(0xFFE8E8E8), Color(0xFFA7ADB3), Color(0xFFEEEEFF), Color(0xFF9AA0A6), Color(0xFFE8E8E8)),
-            ),
-            r,
-        )
-        drawCircle(Color(0xFFD9D9D9), r * 0.16f)
+        val c = center
+        if (art != null) {
+            // the cover printed on the disc, like a picture CD
+            val clip = androidx.compose.ui.graphics.Path().apply {
+                addOval(androidx.compose.ui.geometry.Rect(c, r))
+            }
+            clipPath(clip) {
+                drawImage(
+                    art,
+                    dstOffset = androidx.compose.ui.unit.IntOffset((c.x - r).toInt(), (c.y - r).toInt()),
+                    dstSize = androidx.compose.ui.unit.IntSize((r * 2).toInt(), (r * 2).toInt()),
+                )
+            }
+            // a faint rainbow sheen over the print, so it still reads as a disc
+            drawCircle(
+                Brush.sweepGradient(
+                    listOf(Color(0x00FFFFFF), Color(0x33FFFFFF), Color(0x00FFFFFF), Color(0x26B0E0FF), Color(0x00FFFFFF)),
+                ),
+                r,
+            )
+            drawCircle(Color(0x33000000), r, style = androidx.compose.ui.graphics.drawscope.Stroke(r * 0.04f))
+        } else {
+            drawCircle(
+                Brush.sweepGradient(
+                    listOf(Color(0xFFE8E8E8), Color(0xFFA7ADB3), Color(0xFFEEEEFF), Color(0xFF9AA0A6), Color(0xFFE8E8E8)),
+                ),
+                r,
+            )
+        }
+        // clear hub, then the hole
+        drawCircle(Color(0xCCD9D9D9), r * 0.2f)
         drawCircle(C.Ink, r * 0.09f)
     }
 }
@@ -593,7 +641,13 @@ private fun NowBar(now: NowPlaying?, modifier: Modifier, onToggle: () -> Unit, o
             .padding(horizontal = 14.u()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Disc(now?.playing == true, Modifier.size(48.u()))
+        val ctx = LocalContext.current
+        val tick by Spotify.coverTick.collectAsState()
+        val id = now?.albumId
+        val own by produceState(id?.let { Covers.cached(it) }, id, tick) {
+            value = if (id == null) null else Covers.cached(id) ?: withContext(Dispatchers.IO) { Covers.load(ctx, id) }
+        }
+        Disc(now?.playing == true, own ?: now?.art, Modifier.size(52.u()))
         Box(Modifier.width(12.u()))
         Column(Modifier.weight(1f)) {
             T(
@@ -852,42 +906,80 @@ private fun albumKey(name: String) = name.lowercase()
  * it ticks on each new one, and the wall jumps to that artist.
  */
 @Composable
-private fun LetterRail(letters: List<Char>, modifier: Modifier, jump: (Char) -> Unit) {
+private fun LetterRail(letters: List<Char>, modifier: Modifier, label: (Char) -> String, jump: (Char) -> Unit) {
     val haptic = LocalHapticFeedback.current
     var active by remember { mutableStateOf<Char?>(null) }
+    // where the thumb is on the rail, in px; null when you're not touching it
+    var fy by remember { mutableStateOf<Float?>(null) }
     var h by remember { mutableStateOf(1) }
-    fun at(y: Float): Char = letters[((y / h) * letters.size).toInt().coerceIn(0, letters.size - 1)]
-    fun go(ch: Char) {
+    val n = letters.size.coerceAtLeast(1)
+    fun at(y: Float): Char = letters[((y / h) * n).toInt().coerceIn(0, n - 1)]
+    fun go(y: Float) {
+        fy = y.coerceIn(0f, h.toFloat())
+        val ch = at(y)
         if (ch != active) { active = ch; haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); jump(ch) }
     }
-    Box(modifier) {
+    val shown by animateFloatAsState(if (active != null) 1f else 0f, tween(if (active != null) 120 else 260), label = "rail")
+    val lift = 22.u()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    Box(modifier.width(34.u())) {
         Column(
-            Modifier.width(22.u()).fillMaxHeight().background(if (active != null) C.Orange else Color(0x22FFFFFF))
+            Modifier.fillMaxSize()
                 .onSizeChanged { h = it.height.coerceAtLeast(1) }
                 .pointerInput(letters) {
                     awaitEachGesture {
                         val d = awaitFirstDown()
-                        go(at(d.position.y))
+                        go(d.position.y)
                         do {
                             val e = awaitPointerEvent()
                             val c = e.changes.firstOrNull() ?: break
                             if (!c.pressed) break
-                            go(at(c.position.y)); c.consume()
+                            go(c.position.y); c.consume()
                         } while (true)
                         active = null
+                        fy = null
                     }
                 },
             verticalArrangement = Arrangement.SpaceEvenly,
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.End,
         ) {
-            letters.forEach { ch -> T(ch.toString(), FMono, 9, if (ch == active) C.Paper else if (active != null) C.Ink else C.Grey) }
+            letters.forEachIndexed { i, ch ->
+                // the letters near your thumb swell and lean out toward it, the rest stay small and quiet
+                val cy = (i + 0.5f) * h / n
+                val p = fy?.let { (1f - kotlin.math.abs(it - cy) / (h / n * 3.2f)).coerceIn(0f, 1f) } ?: 0f
+                val ease = p * p * (3 - 2 * p)
+                val color = when {
+                    ch == active -> C.Lime
+                    active != null -> androidx.compose.ui.graphics.lerp(Color(0xFF5A5A5A), C.Paper, ease)
+                    else -> Color(0xFF7A7A7A)
+                }
+                Box(
+                    Modifier.padding(end = 8.u())
+                        .graphicsLayer {
+                            translationX = -lift.toPx() * ease
+                            scaleX = 1f + 0.9f * ease
+                            scaleY = 1f + 0.9f * ease
+                        },
+                ) { T(ch.toString(), FArchivo, 8, color) }
+            }
         }
-        // the big letter, out to the left of your thumb
-        active?.let { ch ->
-            Box(
-                Modifier.align(Alignment.Center).offset(x = (-80).u()).size(84.u()).background(C.Orange),
-                contentAlignment = Alignment.Center,
-            ) { T(ch.toString(), FAnton, 64, C.Ink) }
+        // the letter and the artist it lands on, floating beside your thumb
+        if (shown > 0.01f) {
+            val ch = active
+            val y = with(density) { ((fy ?: (h / 2f)) - (h / 2f)).toDp() }
+            Column(
+                Modifier.align(Alignment.Center).offset(x = (-118).u(), y = y)
+                    .graphicsLayer { alpha = shown; scaleX = 0.9f + 0.1f * shown; scaleY = 0.9f + 0.1f * shown }
+                    .width(128.u())
+                    .background(Color(0xEB0E0E0E), RoundedCornerShape(18.u()))
+                    .border(1.dp, Color(0x22FFFFFF), RoundedCornerShape(18.u()))
+                    .padding(vertical = 14.u(), horizontal = 14.u()),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                T((ch ?: ' ').toString(), FAnton, 72, C.Paper, lh = 1f)
+                Box(Modifier.padding(vertical = 6.u()).width(28.u()).height(1.dp).background(C.Lime))
+                T(ch?.let(label)?.uppercase() ?: "", FMono, 9, C.Lime, 0.08f)
+            }
         }
     }
 }

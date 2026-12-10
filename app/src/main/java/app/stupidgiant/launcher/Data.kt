@@ -144,6 +144,11 @@ object Ui {
     val homeTick = mutableIntStateOf(0)
     /** Goes up when the Spotify login comes back, to show the CD wall. */
     val albumsTick = mutableIntStateOf(0)
+    /** True while the CD wall is the screen showing (kept up to date by Root). */
+    @Volatile var onWall = false
+    /** When the launcher last went to the background, and whether the CD wall was up then. */
+    @Volatile var leftAt = 0L
+    @Volatile var leftFromWall = false
     val idsTick = mutableIntStateOf(0)
     /** Which tile is being swapped to another app. */
     val slotTarget = androidx.compose.runtime.mutableStateOf<AppRef?>(null)

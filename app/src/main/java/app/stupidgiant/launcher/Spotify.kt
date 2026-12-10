@@ -35,7 +35,11 @@ data class Album(
     val cover: String?,
 )
 
-data class NowPlaying(val title: String, val artist: String, val albumId: String?, val playing: Boolean)
+data class NowPlaying(
+    val title: String, val artist: String, val albumId: String?, val playing: Boolean,
+    /** The cover Spotify itself hands over (works offline); the wall falls back to its own covers. */
+    val art: ImageBitmap? = null,
+)
 
 /**
  * Spotify, through the Web API only (no SDK): PKCE login in the browser, the collection
@@ -395,14 +399,47 @@ object Spotify {
      * Plays the album from the start on this phone. If Spotify isn't running yet the phone isn't
      * a "device" the API can see, so we open the album in Spotify and keep trying for a few seconds.
      */
+    /** Sent back to the launcher once Spotify had to be woken up, so you land on the wall again. */
+    const val OPEN_WALL = "app.stupidgiant.launcher.OPEN_WALL"
+
     suspend fun play(c: Context, a: Album) = withContext(Dispatchers.IO) {
         now.value = NowPlaying(a.name, a.artist, a.id, true)
         val body = JSONObject().put("context_uri", "spotify:album:${a.id}").toString()
-        if (tryPlay(c, body)) return@withContext
+        // 1. the Spotify app on this phone, straight through its media session: instant, and works with no signal
+        if (SpotifyMedia.play(c, a.id) && started(c, a)) return@withContext
+        val online = Signal.online(c)
+        if (online && tryPlay(c, body)) return@withContext
+        // 2. Spotify isn't running: wake it on the album, start it, then come straight back to the wall
         withContext(Dispatchers.Main) { openInSpotify(c, a.id) }
-        repeat(5) {
-            delay(1500)
-            if (tryPlay(c, body)) return@withContext
+        repeat(6) {
+            delay(1200)
+            if ((SpotifyMedia.play(c, a.id) && started(c, a)) || (online && tryPlay(c, body))) {
+                backToWall(c)
+                return@withContext
+            }
+        }
+    }
+
+    /** Did the Spotify app actually move to [a]? (Some versions ignore play-from-link.) */
+    private suspend fun started(c: Context, a: Album): Boolean {
+        repeat(8) {
+            delay(250)
+            val n = SpotifyMedia.now(c, albums.value)
+            if (n != null && n.playing && (n.albumId == a.id || n.title.equals(a.name, true))) {
+                now.value = n.copy(albumId = a.id)
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun backToWall(c: Context) {
+        try {
+            c.startActivity(
+                Intent(c, MainActivity::class.java).setAction(OPEN_WALL)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            )
+        } catch (_: Exception) {
         }
     }
 
@@ -429,6 +466,8 @@ object Spotify {
     }
 
     suspend fun refreshNow(c: Context) = withContext(Dispatchers.IO) {
+        // the Spotify app on this phone knows best, and needs no connection
+        SpotifyMedia.now(c, albums.value)?.let { now.value = it; return@withContext }
         if (!signedIn.value) return@withContext
         try {
             val r = api(c, "GET", "/me/player/currently-playing")
@@ -449,6 +488,10 @@ object Spotify {
 
     suspend fun toggle(c: Context) = withContext(Dispatchers.IO) {
         val n = now.value ?: return@withContext
+        if (SpotifyMedia.toggle(c, n.playing)) {
+            now.value = n.copy(playing = !n.playing)
+            return@withContext
+        }
         val path = if (n.playing) "/me/player/pause" else "/me/player/play"
         try {
             if (api(c, "PUT", path, "{}").code in 200..299) now.value = n.copy(playing = !n.playing)
@@ -490,5 +533,67 @@ object Covers {
         } catch (e: Exception) {
             false
         }
+    }
+}
+
+/**
+ * Spotify's own media session on the phone, read through the notification listener (the same
+ * permission the unread counts use). It needs no internet: play/pause, what's playing and its
+ * cover all come straight from the Spotify app, so the wall keeps working with no signal.
+ */
+object SpotifyMedia {
+    private const val PKG = "com.spotify.music"
+
+    fun controller(c: Context): android.media.session.MediaController? {
+        if (!SignalListener.enabled(c)) return null
+        return try {
+            val m = c.getSystemService(android.media.session.MediaSessionManager::class.java)
+            m.getActiveSessions(android.content.ComponentName(c, SignalListener::class.java)).firstOrNull { it.packageName == PKG }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** What the Spotify app says is on, with its cover. [albumId] is matched against the collection. */
+    fun now(c: Context, collection: List<Album>): NowPlaying? {
+        val mc = controller(c) ?: return null
+        val md = mc.metadata ?: return null
+        val album = md.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+        val artist = md.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST)?.takeIf { it.isNotBlank() }
+            ?: md.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        if (album.isBlank() && artist.isBlank()) return null
+        val art = md.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART)
+            ?: md.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART)
+        val playing = mc.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING
+        val id = collection.firstOrNull { it.name.equals(album, true) && artist.contains(it.artist, true) }?.id
+            ?: collection.firstOrNull { it.name.equals(album, true) }?.id
+        return NowPlaying(album, artist, id, playing, art?.asImageBitmap())
+    }
+
+    /** Ask the Spotify app itself to play an album. Works offline for downloaded albums. */
+    fun play(c: Context, albumId: String): Boolean {
+        val mc = controller(c) ?: return false
+        return try {
+            mc.transportControls.playFromUri(Uri.parse("spotify:album:$albumId"), null)
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    fun toggle(c: Context, playing: Boolean): Boolean {
+        val mc = controller(c) ?: return false
+        if (playing) mc.transportControls.pause() else mc.transportControls.play()
+        return true
+    }
+}
+
+/** Is there a working connection right now (not just Wi-Fi with no internet behind it)? */
+object Signal {
+    fun online(c: Context): Boolean {
+        val cm = c.getSystemService(android.net.ConnectivityManager::class.java) ?: return true
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 }
