@@ -78,6 +78,9 @@ fun ClockModule(now: LocalDateTime, date: String) {
         if (mode != 0) { delay(if (mode == 1) 5_000L else 7_000L); mode = 0 }
     }
 
+    // the forecast: the saved one at once, a fresh one every half hour (nothing happens offline)
+    LaunchedEffect(now.hour, now.minute / 30) { Weather.restore(ctx); Weather.refresh(ctx) }
+
     val here = ZoneId.systemDefault()
     val hereNow = now.atZone(here)
     val inHonduras = here.id == HONDURAS.id || hereNow.offset.totalSeconds == -6 * 3600
@@ -136,6 +139,7 @@ fun ClockModule(now: LocalDateTime, date: String) {
         // the bottom rail: date, then the day as 24 cells (filled = hours gone)
         Abs(l = 10, b = 8) { Txt(if (peek) t.format(DateTimeFormatter.ofPattern("EEE dd.MM", Locale.ENGLISH)).uppercase() + " · ${city(zone)}" else date, FMono, 9, fg, 0.1f) }
         DayBar(t.hour, t.minute, fg)
+        if (!peek) WeatherRail(t.hour, fg)
 
         // a hazard notch on the left edge, Marathon style
         if (!sleep) Abs(l = 0, t = 0) { Stripes(6, 150, bg, fg, 6) }
@@ -164,9 +168,9 @@ private fun Digits(d: String, color: Color, sleep: Boolean) {
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.DayBar(hour: Int, minute: Int, color: Color) {
     val c = if (LocalNight.current) LocalAccent.current else color
-    Canvas(Modifier.offset(170.u(), 128.u()).size(200.u(), 12.u())) {
+    Canvas(Modifier.offset(214.u(), 128.u()).size(156.u(), 12.u())) {
         val n = 24
-        val gap = 2f * size.width / 200f
+        val gap = 2f * size.width / 156f
         val w = (size.width - gap * (n - 1)) / n
         for (i in 0 until n) {
             val x = i * (w + gap)

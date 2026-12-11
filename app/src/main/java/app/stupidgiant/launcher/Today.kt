@@ -137,6 +137,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                 item(key = "today") { Header(day, toSort.size, open.size, hidden, go) { toggleQuiet(ctx) } }
             },
             "ref" to {
+                item(key = "idea") { IdeaCard() }
                 item {
                     Card("REF", B.Scan, "PHOTO · NOTE · SHARE TO SG") {
                         Btns {

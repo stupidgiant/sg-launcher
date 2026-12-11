@@ -4,6 +4,8 @@ A launcher (now on the Xiaomi 15T Pro, first built for the Galaxy S23+) built fr
 
 - **Home** – clock, Signal (with a people-waiting count, never message text), your latest Everyday render and day counter, Camera, EZ GO, Obsidian, Index, Focus, battery.
 - **Index** – every app as a spec-sheet row with today's screen time. Rows turn red when over the limit set in `Config.kt`.
+- **Weather** – the temperature now, the day's high/low and hourly curve sit on the clock tile's bottom rail (Open-Meteo; uses the location in today's daily note; the last forecast is kept for offline).
+- **Idea bucket** – the IDEA card on Today turns a typed idea into a note in `07 - Content` from the vault's content template (Status: Idea).
 - **Focus** – Do Not Disturb plus a big countdown.
 - **Setup** – long-press the lime clock tile. One-time permissions.
 
