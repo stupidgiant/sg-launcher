@@ -33,6 +33,8 @@ data class Album(
     val artistId: String,
     val year: String,
     val cover: String?,
+    /** When it went into the collection playlist (ISO time from Spotify); "" if unknown. */
+    val added: String = "",
 )
 
 data class NowPlaying(
@@ -271,6 +273,7 @@ object Spotify {
                     artistId = ar?.optString("id") ?: "",
                     year = al.optString("release_date").take(4),
                     cover = pickImage(al.optJSONArray("images")),
+                    added = entry.optString("added_at"),
                 )
             }
             val next = j.optString("next", "")
@@ -346,7 +349,7 @@ object Spotify {
         for (a in list) {
             arr.put(
                 JSONObject().put("id", a.id).put("name", a.name).put("artist", a.artist)
-                    .put("artistId", a.artistId).put("year", a.year).put("cover", a.cover ?: ""),
+                    .put("artistId", a.artistId).put("year", a.year).put("cover", a.cover ?: "").put("added", a.added),
             )
         }
         cacheFile(c, name).writeText(arr.toString())
@@ -358,7 +361,7 @@ object Spotify {
             val o = arr.getJSONObject(it)
             Album(
                 o.getString("id"), o.optString("name"), o.optString("artist"), o.optString("artistId"),
-                o.optString("year"), o.optString("cover").ifEmpty { null },
+                o.optString("year"), o.optString("cover").ifEmpty { null }, o.optString("added"),
             )
         }
     } catch (e: Exception) {
