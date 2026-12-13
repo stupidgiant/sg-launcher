@@ -118,3 +118,100 @@ class SpendNotesTest {
         org.junit.Assert.assertEquals(rows.toSet(), app.stupidgiant.launcher.SpendNotes.parse(note).toSet())
     }
 }
+
+class BankTest {
+    private val credit = """
+ Logo BAC Credomatic
+BAC Credomatic Informa:
+
+MASTERCARD 0000
+
+Estimado cliente, notificamos que se ha realizado la siguiente
+transacción con su tarjeta. A continuación el detalle de la misma.
+
+Detalles del movimiento:
+
+Comercio
+
+Monto
+
+MUSTIKA PEREMARKET ISE
+
+EUR 24.22
+
+Horario
+
+2026/12/12-12:38:26
+
+Tipo de compra
+
+Estado
+
+Tarjeta Presente
+
+Aprobada
+"""
+    private val debitDeclined = """
+BAC informa
+
+Estimado cliente, notificamos que se ha realizado la siguiente
+transacción con su tarjeta de Débito a nombre
+
+JUAN PEREZ
+
+Detalles del movimiento:
+
+Comercio
+
+Monto
+
+V-Munamagi
+
+EUR 46
+
+Horario
+
+2026/12/11-06:01:06
+
+Tipo de Compra
+
+Estado
+
+Tarjeta Presente
+
+Denegada por fondos insuficientes
+"""
+
+    @org.junit.Test fun readsACreditCardEmail() {
+        val t = app.stupidgiant.launcher.Bank.parse(credit)!!
+        org.junit.Assert.assertEquals("MASTERCARD 0000", t.card)
+        org.junit.Assert.assertEquals("MUSTIKA PEREMARKET ISE", t.merchant)
+        org.junit.Assert.assertEquals(24.22, t.amount, 0.001)
+        org.junit.Assert.assertEquals("EUR", t.currency)
+        org.junit.Assert.assertEquals(java.time.Instant.parse("2026-12-12T18:38:26Z"), t.at)
+        org.junit.Assert.assertTrue(t.approved)
+    }
+
+    @org.junit.Test fun declinedDebitIsNotApproved() {
+        val t = app.stupidgiant.launcher.Bank.parse(debitDeclined)!!
+        org.junit.Assert.assertEquals("DEBIT", t.card)
+        org.junit.Assert.assertEquals(46.0, t.amount, 0.001)
+        org.junit.Assert.assertFalse(t.approved)
+    }
+
+    @org.junit.Test fun lempirasAndRides() {
+        val t = app.stupidgiant.launcher.Bank.parse(credit.replace("EUR 24.22", "L 1,250.00").replace("MUSTIKA PEREMARKET ISE", "UBR* PENDING.UBER.COM"))!!
+        org.junit.Assert.assertEquals("HNL", t.currency)
+        org.junit.Assert.assertEquals(1250.0, t.amount, 0.001)
+        org.junit.Assert.assertEquals("Uber", app.stupidgiant.launcher.Bank.ride(t.merchant))
+        org.junit.Assert.assertNull(app.stupidgiant.launcher.Bank.ride("UBER EATS"))
+        org.junit.Assert.assertNull(app.stupidgiant.launcher.Bank.parse("Código BAC se activó con éxito"))
+    }
+
+    @org.junit.Test fun cardRowsRoundTrip() {
+        val rows = listOf(app.stupidgiant.launcher.Expense("bill/1797100706123", java.time.LocalDate.of(2026, 12, 12), false, "MUSTIKA PEREMARKET ISE", 2422, card = true))
+        val note = app.stupidgiant.launcher.SpendNotes.render(java.time.YearMonth.of(2026, 12), rows)
+        org.junit.Assert.assertTrue(note.contains("expense · card"))
+        org.junit.Assert.assertEquals(rows, app.stupidgiant.launcher.SpendNotes.parse(note))
+    }
+}

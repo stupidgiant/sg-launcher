@@ -6,6 +6,7 @@ A launcher (now on the Xiaomi 15T Pro, first built for the Galaxy S23+) built fr
 - **Index** – every app as a spec-sheet row with today's screen time. Rows turn red when over the limit set in `Config.kt`.
 - **Weather** – the temperature now, the day's high/low and hourly curve sit on the clock tile's bottom rail (Open-Meteo; uses the location in today's daily note; the last forecast is kept for offline).
 - **Idea bucket** – the IDEA card on Today turns a typed idea into a note in `07 - Content` from the vault's content template (Status: Idea).
+- **BAC card feed** – every approved BAC Honduras card movement lands in SPEND by itself (see below).
 - **Focus** – Do Not Disturb plus a big countdown.
 - **Setup** – long-press the lime clock tile. One-time permissions.
 
@@ -161,3 +162,20 @@ Settings > STANDBY WHILE CHARGING, pick **SG Standby** and "while charging". Cha
 - **Spending**: `Spending/2026-12.md`, one note per month: a table of date, time, what, €, expense/ride, with the month's totals in the frontmatter. Edit it in Obsidian and the launcher follows.
 - **Post-its**: `Post-its/2026-12-09 12.31.md`, one note each, with `created`, `status` (on-top / torn) and `torn` times. Tearing one off never deletes it.
 - **Launcher settings** (tiles, hidden apps, limits, orders, Spotify setup): `SG/backup/sg-backup.json`, restored after a reinstall.
+
+## BAC card feed
+
+BAC Honduras emails every card movement. `tools/bac-feed.gs` is a tiny Google Apps Script that runs in the Gmail account
+that gets them (alejo.caste) and hands those emails to SG; SG reads them and adds the approved ones to SPEND.
+
+1. script.google.com → New project → paste `tools/bac-feed.gs` → Save.
+2. Deploy → New deployment → **Web app**, Execute as **Me**, access **Anyone** → Deploy → allow Gmail (read only).
+3. Run the function `link`; copy the link from the log onto the phone's clipboard.
+4. SG: Settings → LOG → **BAC CARD FEED** → tap. It links and reads this month's emails.
+
+After that it checks every 10 minutes while Home or SPEND is open (nothing happens offline; it catches up later).
+
+- Euros go in as they are; lempiras or dollars are converted to euros with the last rates, and the label keeps the original (`STORE · 500.00 HNL`).
+- Declined movements are skipped. Uber / Cabify / Bolt charges become rides.
+- If you already logged it by hand (a ride estimate from the gate, or an expense of the same amount that day), that row takes the card amount and keeps your words.
+- In the vault the Type column says `expense · card` / `ride · card`. Removing a card row on the phone keeps it removed.
