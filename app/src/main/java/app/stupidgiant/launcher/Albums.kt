@@ -911,7 +911,7 @@ private fun HoldMenu(
                     T(a.name, FAnton, 22, C.Paper, lines = 2, lh = 1f)
                     Box(Modifier.height(4.u()))
                     T("${a.artist} · ${a.year}", FMono, 10, C.Grey)
-                    addedLabel(a).takeIf { it.isNotEmpty() }?.let { T("IN THE COLLECTION SINCE $it", FMono, 9, C.Lime, 0.06f) }
+                    addedLabel(a).takeIf { it.isNotEmpty() }?.let { T("ADDED TO THE COLLECTION · $it", FMono, 9, C.Lime, 0.06f) }
                 }
             }
             Box(Modifier.height(12.u()))
