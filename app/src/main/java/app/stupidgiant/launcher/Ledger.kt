@@ -58,6 +58,8 @@ data class Expense(
     val ride: Boolean,
     val label: String,
     val amount: Long,
+    /** Came in from a BAC card email, not typed in. */
+    val card: Boolean = false,
 ) {
     /** When it was logged, read off the id ("bill/<millis>"). */
     val time: java.time.LocalTime?
@@ -98,7 +100,7 @@ object Ledger {
             .mapNotNull { (key, v) ->
                 runCatching {
                     val j = JSONObject(v.toString())
-                    Expense(key, LocalDate.parse(j.getString("date")), j.getBoolean("ride"), j.getString("label"), j.getLong("amount"))
+                    Expense(key, LocalDate.parse(j.getString("date")), j.getBoolean("ride"), j.getString("label"), j.getLong("amount"), j.optBoolean("card"))
                 }.getOrNull()
             }
         val vault = root?.let { SpendNotes.all(it) }.orEmpty()
@@ -114,7 +116,7 @@ object Ledger {
         bills.forEach { (key, v) ->
             runCatching {
                 val j = JSONObject(v.toString())
-                SpendNotes.upsert(root, Expense(key, LocalDate.parse(j.getString("date")), j.getBoolean("ride"), j.getString("label"), j.getLong("amount")))
+                SpendNotes.upsert(root, Expense(key, LocalDate.parse(j.getString("date")), j.getBoolean("ride"), j.getString("label"), j.getLong("amount"), j.optBoolean("card")))
                 e.remove(key)
             }
         }
@@ -129,14 +131,42 @@ object Ledger {
 
     fun put(c: Context, ride: Boolean, label: String, amount: Long, old: Expense? = null): String {
         val id = old?.id ?: "bill/${System.currentTimeMillis()}"
-        val e = Expense(id, old?.date ?: LocalDate.now(), ride, label.trim().ifEmpty { if (ride) "Ride" else "Expense" }, amount)
+        val e = Expense(id, old?.date ?: LocalDate.now(), ride, label.trim().ifEmpty { if (ride) "Ride" else "Expense" }, amount, old?.card ?: false)
+        store(c, e)
+        return id
+    }
+
+    /** Writes one entry to its month note (or the phone when the vault can't be reached). */
+    private fun store(c: Context, e: Expense) {
         val root = Vault.root(c)
         if (root == null || runCatching { SpendNotes.upsert(root, e) }.isFailure) {
-            val j = JSONObject().put("date", e.date.toString()).put("ride", ride).put("amount", amount).put("label", e.label)
-            save(c, id, j.toString())
-        } else personal(c).edit().remove(id).apply()
+            val j = JSONObject().put("date", e.date.toString()).put("ride", e.ride).put("amount", e.amount).put("label", e.label).put("card", e.card)
+            save(c, e.id, j.toString())
+        } else personal(c).edit().remove(e.id).apply()
         revision.intValue++
-        return id
+    }
+
+    /**
+     * A card movement from BAC. If you already logged it by hand (a ride estimate from the gate in the
+     * last 12 hours, or an expense of the same amount that day), that row takes the card's amount and
+     * keeps your words instead of a second row appearing. Returns false if it was already there.
+     */
+    fun putCard(c: Context, t: Bank.Txn, id: String): Boolean {
+        val all = entries(c)
+        if (all.any { it.id == id }) return false
+        val (label, amount) = Bank.toEntry(c, t) ?: return false
+        val zone = java.time.ZoneId.systemDefault()
+        val date = t.at.atZone(zone).toLocalDate()
+        val ride = Bank.ride(t.merchant) != null
+        val atMs = t.at.toEpochMilli()
+        val twin = all.filter { !it.card && it.ride == ride }.firstOrNull { h ->
+            val hMs = h.id.removePrefix("bill/").toLongOrNull()
+            if (ride) hMs != null && atMs - hMs in -30 * 60_000L..12 * 3_600_000L
+            else h.date == date && h.amount == amount
+        }
+        if (twin != null) remove(c, twin)
+        store(c, Expense(id, date, ride, twin?.label ?: label, amount, card = true))
+        return true
     }
 
     fun remove(c: Context, e: Expense) {
@@ -174,6 +204,8 @@ fun SpendScreen(ridesOnly: Boolean, go: (Screen) -> Unit) {
     var draft by Ledger.draft
     val color = if (ridesOnly) C.Cyan else C.Orange
     BackHandler(enabled = draft != null) { draft = null }
+    // new BAC card emails, if the feed is set up (at most every 10 minutes; nothing happens offline)
+    LaunchedEffect(Unit) { Bank.sync(c) }
 
     // receipt: photo → read on the phone → added in euros → photo deleted → its row opens so you can fix it
     val scope = rememberCoroutineScope()
@@ -202,7 +234,7 @@ fun SpendScreen(ridesOnly: Boolean, go: (Screen) -> Unit) {
         Tile(6, 40, 378, 100, color) {
             Abs(l = 8, t = 2) { DecodeTxt(if (ridesOnly) "RIDES" else "SPEND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt(if (ridesOnly) "[ 乗車 ]" else "[ 支出 ]", FPixel, 13, C.Ink) }
-            Abs(r = 10, t = 30) { Txt(if (ridesOnly) "UBER · CABIFY · EUR" else "BY HAND · EUR", FMono, 8, C.Ink, 0.1f) }
+            Abs(r = 10, t = 30) { Txt(if (ridesOnly) "UBER · CABIFY · EUR" else if (Bank.configured(c)) "BY HAND + BAC · EUR" else "BY HAND · EUR", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 10, t = 44) { Txt("THE VAULT · SPENDING", FMono, 8, C.Ink, 0.1f) }
             Abs(l = 10, b = 6) { Txt("WEEK OF ${monday(today).format(DM)} · ${week.size} ${if (week.size == 1) "ENTRY" else "ENTRIES"}", FMono, 8, C.Ink, 0.1f) }
         }
@@ -330,7 +362,7 @@ private fun EntryRow(e: Expense, onTap: () -> Unit) {
                 Abs(l = 0, t = 6) { Txt(e.label.uppercase().take(18), FArchivo, 17, C.Ink, 0.02f) }
                 Abs(l = 0, t = 30) {
                     val at = e.time?.format(DateTimeFormatter.ofPattern("HH:mm"))?.let { "$it · " }.orEmpty()
-                    Txt(at + if (e.ride) "RIDE · TAP TO FIX" else "TAP TO FIX", FMono, 7, C.Dim, 0.1f)
+                    Txt(at + (if (e.card) "CARD · " else "") + if (e.ride) "RIDE · TAP TO FIX" else "TAP TO FIX", FMono, 7, C.Dim, 0.1f)
                 }
             }
             Txt("€" + money(e.amount), FAnton, 26, C.Ink, 0f, 1.1f)

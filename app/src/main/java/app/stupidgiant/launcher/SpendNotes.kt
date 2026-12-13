@@ -9,7 +9,7 @@ import java.util.Locale
 
 /**
  * SPEND in THE VAULT: one note per month at Spending/2026-12.md, a table you can read and edit in
- * Obsidian (date, time, what, euros, expense or ride), with the month's totals in the frontmatter.
+ * Obsidian (date, time, what, euros, expense or ride, and "· card" when it came from a BAC email), with the month's totals in the frontmatter.
  * The last column is the entry's id, so a fix made on the phone lands on the right row.
  */
 object SpendNotes {
@@ -57,7 +57,7 @@ object SpendNotes {
             append("| Date | Time | What | € | Type | id |\n| --- | --- | --- | ---: | --- | --- |\n")
             sorted.forEach { e ->
                 val what = e.label.replace("|", "/").replace("\n", " ")
-                append("| ${e.date} | ${e.time?.format(HM) ?: ""} | $what | ${money(e.amount)} | ${if (e.ride) "ride" else "expense"} | ${e.id.removePrefix("bill/")} |\n")
+                append("| ${e.date} | ${e.time?.format(HM) ?: ""} | $what | ${money(e.amount)} | ${if (e.ride) "ride" else "expense"}${if (e.card) " · card" else ""} | ${e.id.removePrefix("bill/")} |\n")
             }
         }
     }
@@ -68,6 +68,7 @@ object SpendNotes {
         val date = runCatching { LocalDate.parse(cells[0]) }.getOrNull() ?: return@mapNotNull null
         val amount = cents(cells[3].removePrefix("€").replace(" ", "")) ?: return@mapNotNull null
         val id = cells[5].ifEmpty { "${date}-${cells[2].hashCode()}" }
-        Expense("bill/$id", date, cells[4].equals("ride", ignoreCase = true), cells[2], amount)
+        val type = cells[4].lowercase()
+        Expense("bill/$id", date, "ride" in type, cells[2], amount, card = "card" in type)
     }
 }

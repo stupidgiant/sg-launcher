@@ -79,7 +79,7 @@ fun ClockModule(now: LocalDateTime, date: String) {
     }
 
     // the forecast: the saved one at once, a fresh one every half hour (nothing happens offline)
-    LaunchedEffect(now.hour, now.minute / 30) { Weather.restore(ctx); Weather.refresh(ctx) }
+    LaunchedEffect(now.hour, now.minute / 30) { Weather.restore(ctx); Weather.refresh(ctx); Bank.sync(ctx) }
 
     val here = ZoneId.systemDefault()
     val hereNow = now.atZone(here)

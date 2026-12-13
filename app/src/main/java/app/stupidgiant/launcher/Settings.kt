@@ -58,7 +58,7 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
     val ctx = LocalContext.current
     // re-checks whenever you come back from a system settings page
     val tick by rememberNow()
-    if (tick.year < 0) return
+    if (tick.year < 0 || Bank.revision.intValue < 0) return
     fun open(action: String, pkg: Boolean = false) {
         val i = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (pkg) i.data = Uri.parse("package:" + ctx.packageName)
@@ -119,6 +119,21 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
             Row("ARRANGE TODAY", "DRAG ITS SECTIONS · OR HOLD THE TODAY TAB", null) { hubTab.intValue = 0; TodayOrder.arranging.value = true; go(Screen.Today) },
             Row("LOG TAB", "JOURNAL · SPEND · EVERYDAY FOLDER · HIDE TO-DOS", null) { hubTab.intValue = LOG_TAB; go(Screen.Today) },
             Row("RIDES", "UBER + CABIFY · WEEKLY CAP", null) { go(Screen.Rides) },
+            Row("BAC CARD FEED", Bank.status(ctx), null) {
+                val clip = runCatching {
+                    ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()
+                }.getOrNull().orEmpty()
+                val linked = Bank.setUrl(ctx, clip)
+                if (!linked && !Bank.configured(ctx)) {
+                    Toast.makeText(ctx, "Copy the link from the BAC script first (tools/bac-feed.gs)", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(ctx, if (linked) "Linked · reading BAC emails" else "Reading BAC emails", Toast.LENGTH_SHORT).show()
+                    Bank.sync(ctx, force = true) { n ->
+                        val msg = if (n == null) "BAC: " + Bank.status(ctx).lowercase() else "BAC: $n new"
+                        Toast.makeText(ctx, msg, Toast.LENGTH_LONG).show()
+                    }
+                }
+            },
             Row("SEARCH ORDER", "RANK SOURCES · CLEAR HISTORY", null) { go(Screen.Order) },
         )),
         Section("ABOUT", "情報", listOf(
