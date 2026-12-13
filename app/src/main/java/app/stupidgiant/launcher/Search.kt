@@ -240,6 +240,19 @@ fun openPlay(ctx: Context, q: String) {
     }
 }
 
+/** True when [typed] is one slip away from the start of [word]: a missing, extra, wrong or swapped letter. */
+fun typo(typed: String, word: String): Boolean {
+    var i = 0
+    while (i < typed.length && i < word.length && typed[i] == word[i]) i++
+    if (i == 0 || i == typed.length) return false // the first letter has to be right
+    val t = typed.substring(i)
+    val w = word.substring(i)
+    return w.startsWith(t.substring(1)) || // extra letter
+        (w.isNotEmpty() && w.drop(1).startsWith(t.drop(1))) || // wrong letter
+        w.drop(1).startsWith(t) || // missing letter
+        (t.length > 1 && w.length > 1 && t[0] == w[1] && t[1] == w[0] && w.drop(2).startsWith(t.drop(2))) // swapped
+}
+
 private fun runSearch(ctx: Context, q: String): List<Hit> {
     val query = q.trim()
     if (query.isEmpty()) return emptyList()
@@ -252,6 +265,9 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
             Toast.makeText(c, "Copied $r", Toast.LENGTH_SHORT).show()
         })
     }
+
+    // "alarm", "timer 10", "torch": do it straight away
+    actionsFor(query).forEach { a -> out.add(Hit("DO", a.title, a.sub) { c -> runAction(c, a) }) }
 
     // quick conversions: "87k min", "100 usd", "L 500 to eur"
     out.addAll(Convert.hits(ctx, query))
@@ -272,6 +288,9 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
             l.startsWith(low) -> 0
             l.split(' ', '-', '.').any { it.startsWith(low) } -> 1
             l.contains(low) -> 2
+            // initials ("gm" = Google Maps), then one typo ("spotfy")
+            low.length >= 2 && l.split(' ', '-', '.').mapNotNull { it.firstOrNull() }.joinToString("").startsWith(low) -> 3
+            low.length >= 4 && l.split(' ', '-', '.').any { typo(low, it) } -> 4
             else -> return@mapNotNull null
         }
         rank to a
@@ -421,7 +440,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()).focusRequester(fr),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (q.isEmpty()) Txt("[ APP · FILE · 2+2 · 87K MIN · 50 USD ]", FArchivo, 16, C.Ink, 0.04f)
+                        if (q.isEmpty()) Txt("[ APP · FILE · ALARM · TIMER 10 · 2+2 ]", FArchivo, 16, C.Ink, 0.04f)
                         inner()
                     }
                 },
