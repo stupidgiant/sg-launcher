@@ -151,6 +151,7 @@ object JournalNote {
 private val sources =
     linkedMapOf(
         "ID" to ("Papers" to 0xFF8294AD),
+        "DO" to ("Actions" to 0xFFE8432E),
         "SG" to ("Launcher" to 0xFFFF7635),
         "=" to ("Calculate / convert" to 0xFFFFCA24),
         "APP" to ("Apps" to 0xFFBBDE18),
@@ -173,8 +174,12 @@ fun group(kind: String) =
 
 fun sourceColor(kind: String) = Color(sources[kind]?.second ?: 0xFF888888)
 
-fun sourceOrder(c: Context) =
-    (get(c, "order").split(",").filter { it in sources } + sources.keys).distinct()
+fun sourceOrder(c: Context): List<String> {
+    val saved = get(c, "order").split(",").filter { it in sources }
+    // actions go on top of an order saved before they existed
+    val first = if ("DO" in saved) emptyList() else listOf("DO")
+    return (first + saved + sources.keys).distinct()
+}
 
 fun history(c: Context): List<String> {
     val a = runCatching { JSONArray(get(c, "history").ifEmpty { "[]" }) }.getOrElse { JSONArray() }

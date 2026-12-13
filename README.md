@@ -124,6 +124,8 @@ Swipe left of Home to the hub and tap **LOG**. Everything here stays in the laun
 
 ## Find
 
+Search also does things: `alarm`, `alarm 7:30`, `timer 10`, `1h 30m timer`, `torch`, `camera`, `gallery`, `calculator`, `calendar`, or a phone number (Spanish words work too). Press Go to run the top result. App names forgive one typo and match initials (`gm` = Google Maps).
+
 Tap the FIND header (or Settings > LOG > SEARCH ORDER) to rank where results come from and clear recent searches. With nothing typed, FIND shows your recent searches. INDEX ranks apps by time used today (needs Usage Access).
 
 ## REF capture
