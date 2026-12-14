@@ -4,6 +4,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
+import androidx.compose.foundation.gestures.verticalDrag
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -330,7 +335,23 @@ fun Home2Screen(go: (Screen) -> Unit) {
             Abs(l = 6, t = 6) { VTxt("BANK", FAnton, 60, C.Ink, 0f, 0.95f) }
             Abs(r = 8, t = 8) { VTxt("銀行 · LOOK ONLY", FMono, 7, C.Ink, 0.12f) }
             Abs(r = 8, b = 6) { Txt("05", FAnton, 26, C.Ink, 0f, 1.1f) }
+            Abs(l = 8, b = 8) { Txt("↑ PAYPAL", FMono, 7, C.Ink, 0.1f) }
             DialFx(fxDial.v)
+            // swipe up: PayPal. Only upward swipes are taken; down still pulls the shade.
+            val hapticBank = LocalHapticFeedback.current
+            Box(Modifier.fillMaxSize().pointerInput(Unit) {
+                val min = 40.dp.toPx()
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val start = awaitVerticalTouchSlopOrCancellation(down.id) { c, over -> if (over < 0) c.consume() } ?: return@awaitEachGesture
+                    var dy = start.position.y - down.position.y
+                    val ok = verticalDrag(start.id) { c -> c.consume(); dy = c.position.y - down.position.y }
+                    if (ok && -dy > min) {
+                        hapticBank.performHapticFeedback(HapticFeedbackType.LongPress)
+                        open(Config.PAYPAL)
+                    }
+                }
+            })
         }
 
         // Maps: tap = Google Maps, hold = directions home, hold + drag left / right = Google / Organic Maps

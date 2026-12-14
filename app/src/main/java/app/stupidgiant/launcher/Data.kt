@@ -114,12 +114,14 @@ object Config {
     val CHESS = AppRef("Chess", "com.chess", listOf("Lichess"))
     /** Put your own bank's package or name first if it isn't found. Falls back to the drawer. */
     val BANK = AppRef("Bank", null, listOf("BBVA", "Santander", "CaixaBank", "Revolut", "Wise", "N26", "Ficohsa", "Atlantida", "BAC", "Banpais", "Banco"))
+    /** Swipe up on the Bank tile. */
+    val PAYPAL = AppRef("PayPal", "com.paypal.android.p2pmobile", listOf("PayPal"))
 
     /** Tiles on the pinned page (used to know where to go back after swapping one). */
-    val PINNED_PAGE = listOf(MAIL, MAPS, OMAPS, BALATRO, CHESS, BANK)
+    val PINNED_PAGE = listOf(MAIL, MAPS, OMAPS, BALATRO, CHESS, BANK, PAYPAL)
 
     /** Everything on Home or the pinned page. The drawer lists only apps NOT in here. */
-    val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAIL, MAPS, OMAPS, BALATRO, CHESS, BANK)
+    val PINNED = listOf(CAMERA, CHAT, EZGO, OBSIDIAN, GALLERY, SPOTIFY, MAIL, MAPS, OMAPS, BALATRO, CHESS, BANK, PAYPAL)
 
     /**
      * Spotify CD wall. Both can also be pasted in on the wall itself the first time you open it.
