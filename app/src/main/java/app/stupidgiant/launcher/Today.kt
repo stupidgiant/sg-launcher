@@ -116,7 +116,9 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     var doingNow by remember { mutableStateOf(Doing.get(ctx)) }
     fun focus(text: String?) { Doing.set(ctx, day, text); doingNow = text?.let { "$day|$it" } }
 
-    fun io(block: () -> Unit) { Thread { try { block() } catch (_: Exception) {} }.start() }
+    // Never silent: a task that can't be changed says so, instead of the button seeming to do nothing.
+    fun say(m: String) { android.os.Handler(android.os.Looper.getMainLooper()).post { android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show() } }
+    fun io(block: () -> Unit) { Thread { try { block() } catch (e: Exception) { say("Couldn't save: ${e.message ?: e.javaClass.simpleName}") } }.start() }
     val root = board.root
 
     val hidden = quiet(ctx)
@@ -203,18 +205,23 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
         }
 
         // the nudge: the one you keep moving
-        val stuck = (open + board.old).filter { it.moved >= Config.NUDGE_AFTER }.maxByOrNull { it.moved }
+        // once you said yes to it (DO IT, hold, TODAY) it stops nagging and shows with the rest
+        val stuck = (open + board.old).filter { it.moved >= Config.NUDGE_AFTER && it.text !in board.accepted }.maxByOrNull { it.moved }
         val nudge = { if (stuck != null) item {
             Card("PERSONAL", B.Personal, "MOVED ${stuck.moved} DAYS", tongue = 0.1f) {
                 Big("BRO, PLEASE.")
                 Para(Tasks.clean(stuck.text))
                 Btns {
-                    Btn("DO IT", B.Personal, solid = true) { io { Tasks.pull(root, stuck, day); Triage.accept(ctx, day, if (stuck.date == day) stuck.text else stuck.text.withMovedPlusOne()) } }
+                    Btn("DO IT", B.Personal, solid = true) {
+                        val text = if (stuck.date == day) stuck.text else stuck.text.withMovedPlusOne()
+                        io { Tasks.pull(root, stuck, day); Triage.accept(ctx, day, text) }
+                        focus(text) // the same as holding it: this is what you are doing now
+                    }
                     Btn("SHRINK", B.Personal) { shrinking = stuck }
-                    Btn("DROP", B.Personal) { io { Tasks.drop(stuck) } }
+                    Btn("DROP", B.Personal) { io { if (!Tasks.drop(stuck)) say("Couldn't find that task in the note") } }
                 }
                 shrinking?.takeIf { it == stuck }?.let { t ->
-                    LineField("smaller first step", Tasks.clean(t.text)) { s -> io { Tasks.shrink(t, s) }; shrinking = null }
+                    LineField("smaller first step", Tasks.clean(t.text)) { s -> io { if (!Tasks.shrink(t, s)) say("Couldn't find that task in the note") }; shrinking = null }
                 }
             }
         } }

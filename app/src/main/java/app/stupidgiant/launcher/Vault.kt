@@ -208,10 +208,12 @@ object Tasks {
     private fun edit(f: File, change: (MutableList<String>) -> Boolean): Boolean {
         if (!f.exists()) return false
         val text = f.readText()
-        val nl = if (text.endsWith("\n")) "\n" else ""
-        val lines = text.removeSuffix("\n").split("\n").toMutableList()
+        // a note saved on the laptop can have Windows line ends; reading splits those off, so editing must too
+        val eol = if ("\r\n" in text) "\r\n" else "\n"
+        val nl = if (text.endsWith("\n")) eol else ""
+        val lines = text.removeSuffix("\n").removeSuffix("\r").split(eol).toMutableList()
         if (!change(lines)) return false
-        f.writeText(lines.joinToString("\n") + nl)
+        f.writeText(lines.joinToString(eol) + nl)
         Vault.bump()
         return true
     }
