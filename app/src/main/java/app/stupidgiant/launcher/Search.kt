@@ -283,16 +283,19 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
     val apps = Apps.list(ctx).filter { it.pkg !in hidden }
     val low = query.lowercase()
     val appHits = apps.mapNotNull { a ->
-        val l = a.label.lowercase()
-        val rank = when {
-            l.startsWith(low) -> 0
-            l.split(' ', '-', '.').any { it.startsWith(low) } -> 1
-            l.contains(low) -> 2
-            // initials ("gm" = Google Maps), then one typo ("spotfy")
-            low.length >= 2 && l.split(' ', '-', '.').mapNotNull { it.firstOrNull() }.joinToString("").startsWith(low) -> 3
-            low.length >= 4 && l.split(' ', '-', '.').any { typo(low, it) } -> 4
-            else -> return@mapNotNull null
-        }
+        // an app can answer to more than one name ("phone link" is the Link to Windows app)
+        val rank = (listOf(a.label) + (APP_NAMES[a.pkg] ?: emptyList())).mapNotNull { name ->
+            val l = name.lowercase()
+            when {
+                l.startsWith(low) -> 0
+                l.split(' ', '-', '.').any { it.startsWith(low) } -> 1
+                l.contains(low) -> 2
+                // initials ("gm" = Google Maps), then one typo ("spotfy")
+                low.length >= 2 && l.split(' ', '-', '.').mapNotNull { it.firstOrNull() }.joinToString("").startsWith(low) -> 3
+                low.length >= 4 && l.split(' ', '-', '.').any { typo(low, it) } -> 4
+                else -> null
+            }
+        }.minOrNull() ?: return@mapNotNull null
         rank to a
     }.sortedBy { it.first }.take(6)
     appHits.forEach { (_, a) -> out.add(Hit("APP", a.label.uppercase(), a.pkg) { c -> Apps.launchPkg(c, a.pkg) }) }
@@ -510,6 +513,11 @@ fun keyboardUnits(): Float {
     val u = LocalU.current
     return with(density) { (imePx - navPx).coerceAtLeast(0).toDp().value } / u
 }
+
+/** Other names people look an app up by, when its label on the phone is not the name they know it by. */
+private val APP_NAMES = mapOf(
+    "com.microsoft.appmanager" to listOf("Phone Link", "Microsoft Phone Link", "Your Phone"), // labelled "Link to Windows"
+)
 
 /** The last search you acted on, and what you picked, so holding the recent row can do it again. */
 class LastAction(val q: String, val kind: String, val title: String)
