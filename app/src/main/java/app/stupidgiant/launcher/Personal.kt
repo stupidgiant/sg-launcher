@@ -146,6 +146,43 @@ object JournalNote {
     }
 }
 
+/**
+ * The journal as a log: one line per entry, "- 14:32 what happened", the same shape the post-it
+ * lines already take in the daily note. Pure, so it's tested without a phone.
+ */
+object JournalLines {
+    data class Entry(val time: String?, val text: String)
+
+    private val STAMPED = Regex("""^\s*(?:[-*]\s+)?(\d{1,2}:\d{2})\s+(.*)$""")
+    private val BARE = Regex("""^- \d{2}:\d{2} ?$""")
+
+    fun stamp(at: java.time.LocalTime) = "- %02d:%02d ".format(at.hour, at.minute)
+
+    fun entries(note: String): List<Entry> = note.lines().filter { it.isNotBlank() }.map { l ->
+        STAMPED.matchEntire(l)?.let { Entry(it.groupValues[1].padStart(5, '0'), it.groupValues[2].trim()) }
+            ?: Entry(null, l.trim().removePrefix("- "))
+    }
+
+    /** [text] as a new stamped line at the end of [note]. */
+    fun add(note: String, text: String, at: java.time.LocalTime): String {
+        val line = stamp(at) + text.trim().lines().joinToString(" / ")
+        return if (note.isBlank()) line else note.trimEnd() + "\n" + line
+    }
+
+    /**
+     * What typing does to today's journal: the first words of the day get the hour, and Enter at
+     * the end starts the next stamped line (Enter on a bare stamp ends the list instead).
+     */
+    fun onType(old: String, new: String, at: java.time.LocalTime): String {
+        if (old.isBlank() && new.isNotBlank() && !STAMPED.matches(new.lines().first())) return stamp(at) + new.trimStart()
+        if (new == old + "\n" && old.isNotBlank()) {
+            val last = old.substringAfterLast('\n')
+            return if (BARE.matches(last)) old.dropLast(last.length) + "\n" else new + stamp(at)
+        }
+        return new
+    }
+}
+
 // ---- search sources ----
 
 private val sources =
@@ -240,13 +277,19 @@ fun JournalScreen(go: (Screen) -> Unit) {
         val pageH = if (keyboardUp) (844f - 220f - kbUnits - 8f).toInt().coerceAtLeast(120) else 540
         Tile(6, 220, 378, pageH, C.Paper) {
             key(date) {
-                var text by remember { mutableStateOf(Journal.read(c, date)) }
-                Abs(l = 12, t = 8) { Txt("${Journal.words(text)} WORDS · SAVES AS YOU TYPE", FMono, 8, C.Dim, 0.1f) }
+                var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(Journal.read(c, date))) }
+                val text = field.text
+                Abs(l = 12, t = 8) { Txt("${Journal.words(text)} WORDS · ENTER STAMPS THE HOUR", FMono, 8, C.Dim, 0.1f) }
                 Abs(r = 12, t = 6) { Txt("書く", FPixel, 11, C.Ink) }
                 Box(Modifier.padding(top = 24.u()).fillMaxWidth().height(2.u()).background(ink()))
                 BasicTextField(
-                    value = text,
-                    onValueChange = { text = it; Journal.write(c, date, it) },
+                    value = field,
+                    onValueChange = { v ->
+                        // today's entries get the hour; older days are left as they are
+                        val s = if (date == today) JournalLines.onType(field.text, v.text, java.time.LocalTime.now()) else v.text
+                        field = if (s != v.text) androidx.compose.ui.text.input.TextFieldValue(s, androidx.compose.ui.text.TextRange(s.length)) else v
+                        Journal.write(c, date, s)
+                    },
                     textStyle = TextStyle(fontFamily = FMono, fontSize = (14 * LocalU.current).sp, lineHeight = (21 * LocalU.current).sp, color = ink()),
                     cursorBrush = SolidColor(ink()),
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),

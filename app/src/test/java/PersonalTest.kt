@@ -215,3 +215,32 @@ Denegada por fondos insuficientes
         org.junit.Assert.assertEquals(rows, app.stupidgiant.launcher.SpendNotes.parse(note))
     }
 }
+
+class JournalLinesTest {
+    private val at = java.time.LocalTime.of(14, 32)
+
+    @org.junit.Test fun firstWordsGetTheHour() {
+        org.junit.Assert.assertEquals("- 14:32 hello", app.stupidgiant.launcher.JournalLines.onType("", "hello", at))
+    }
+
+    @org.junit.Test fun enterStartsTheNextStampedLine() {
+        val old = "- 14:30 a"
+        org.junit.Assert.assertEquals("- 14:30 a\n- 14:32 ", app.stupidgiant.launcher.JournalLines.onType(old, old + "\n", at))
+    }
+
+    @org.junit.Test fun enterOnABareStampEndsTheList() {
+        val old = "- 14:30 a\n- 14:31 "
+        org.junit.Assert.assertEquals("- 14:30 a\n", app.stupidgiant.launcher.JournalLines.onType(old, old + "\n", at))
+    }
+
+    @org.junit.Test fun linesSplitIntoHourAndText() {
+        val e = app.stupidgiant.launcher.JournalLines.entries("- 9:05 coffee\nplain line\n")
+        org.junit.Assert.assertEquals("09:05", e[0].time)
+        org.junit.Assert.assertEquals("coffee", e[0].text)
+        org.junit.Assert.assertNull(e[1].time)
+    }
+
+    @org.junit.Test fun addAppendsAStampedLine() {
+        org.junit.Assert.assertEquals("- 14:30 a\n- 14:32 b", app.stupidgiant.launcher.JournalLines.add("- 14:30 a\n", "b", at))
+    }
+}

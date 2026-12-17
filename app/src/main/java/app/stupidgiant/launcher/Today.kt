@@ -97,6 +97,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val now by rememberNow()
     val day = now.toLocalDate()
+    val clock = "%02d:%02d".format(now.hour, now.minute)
     val tick = Vault.tick.intValue
     val board by produceState(Board(null), tick, day) {
         value = withContext(Dispatchers.IO) {
@@ -136,7 +137,10 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                 item(key = "postit") { PostItCard() }
             },
             "today" to {
-                item(key = "today") { Header(day, toSort.size, open.size, hidden, go) { toggleQuiet(ctx) } }
+                item(key = "today") { Header(day, clock, toSort.size, open.size, hidden, go) { toggleQuiet(ctx) } }
+            },
+            "journal" to {
+                item(key = "journal") { JournalCard(day, go) }
             },
             "ref" to {
                 item(key = "idea") { IdeaCard() }
@@ -240,7 +244,11 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                     doing.isNotEmpty() -> "${doing.size} OPEN"
                     else -> "CLEAR"
                 } + if (b == Block.CONTENT && board.postedWeek > 0) " · ${board.postedWeek} POSTED/WK" else ""
-                Card(b.label, col, count, tongue = listOf(0.62f, 0.12f, 0.5f)[bi]) {
+                val foldKey = "blk${b.name}"
+                Card(
+                    b.label, col, count, tongue = listOf(0.62f, 0.12f, 0.5f)[bi],
+                    onHeader = { Folds.toggle(ctx, foldKey, false) }, open = Folds.open(ctx, foldKey, false),
+                ) {
                     if (sort.isEmpty() && doing.isEmpty() && done.isEmpty() && ideas.isEmpty()) Para("Nothing here today.")
                     sort.forEach { t ->
                         SwipeLater(
@@ -351,6 +359,50 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     }
 }
 
+/** Today's log on Today: each line with the hour it was written, a field to add one, tap the header to fold. */
+@Composable
+private fun JournalCard(day: LocalDate, go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val rev = Journal.revision.intValue
+    val tick = Vault.tick.intValue
+    val note = remember(rev, tick, day) { Journal.read(ctx, day) }
+    val entries = remember(note) { JournalLines.entries(note) }
+    var adding by remember { mutableStateOf("") }
+    val count = if (entries.isEmpty()) "EMPTY" else "${entries.size} · LAST ${entries.last().time ?: "--:--"}"
+    Card(
+        "JOURNAL", B.Travel, count, tongue = 0.15f,
+        onHeader = { Folds.toggle(ctx, "journal", true) }, open = Folds.open(ctx, "journal", true),
+    ) {
+        if (entries.isEmpty()) Para("Nothing logged yet today.")
+        entries.takeLast(6).forEach { e ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.u())) {
+                Box(Modifier.width(38.u())) { Txt(e.time ?: "--:--", FMono, 10, if (e.time != null) C.Ink else C.Dim, 0.04f) }
+                Box(Modifier.weight(1f)) { Para(e.text) }
+            }
+        }
+        if (entries.size > 6) Para("+${entries.size - 6} earlier today")
+        LineField("log something · gets the hour", adding) { s ->
+            if (s.isNotBlank()) { Journal.write(ctx, day, JournalLines.add(Journal.read(ctx, day), s, java.time.LocalTime.now())); Journal.flush(ctx) }
+            adding = ""
+        }
+        Btns { Btn("OPEN JOURNAL", B.Travel, solid = true) { go(Screen.Journal) } }
+    }
+}
+
+/** Which Today cards are folded open, kept across launches. */
+object Folds {
+    private val state = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+
+    fun open(c: android.content.Context, key: String, default: Boolean): Boolean =
+        state[key] ?: get(c, "fold_$key").let { if (it.isEmpty()) default else it == "1" }
+
+    fun toggle(c: android.content.Context, key: String, default: Boolean) {
+        val next = !open(c, key, default)
+        state[key] = next
+        save(c, "fold_$key", if (next) "1" else "0")
+    }
+}
+
 /** Edit a task in place: new words, or delete it. */
 @Composable
 private fun Editor(t: Task, color: Color, io: (() -> Unit) -> Unit, close: () -> Unit) {
@@ -381,13 +433,13 @@ private fun String.withMovedPlusOne(): String {
 // ---- pieces --------------------------------------------------------------
 
 @Composable
-private fun Header(day: LocalDate, toSort: Int, open: Int, hidden: Boolean, go: (Screen) -> Unit, hide: () -> Unit) {
+private fun Header(day: LocalDate, clock: String, toSort: Int, open: Int, hidden: Boolean, go: (Screen) -> Unit, hide: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     Row(Modifier.fillMaxWidth().height(96.u()), horizontalArrangement = Arrangement.spacedBy(3.u())) {
         Block(C.Paper, Modifier.weight(1f).height(96.u()).pointerInput(Unit) {
             detectTapGestures(onTap = { go(Screen.Home) }, onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); hide() })
         }) {
-            Abs(l = 8, t = 6) { Txt("${day.format(DAY_FMT).uppercase()} · ${Config.BUZZ_AT}", FMono, 9, C.Ink, 0.1f) }
+            Abs(l = 8, t = 6) { Txt("${day.format(DAY_FMT).uppercase()} · $clock", FMono, 9, C.Ink, 0.1f) }
             Abs(l = 6, t = 14) { Txt("TODAY", FAnton, 58, C.Ink, -0.01f, 1.05f) }
             Abs(l = 8, b = 6) { Txt(if (hidden) "SG // 23-S · HOLD = SHOW" else "SG // 23-S · ◀ HOME · HOLD = HIDE", FMono, 8, C.Ink, 0.1f) }
         }
@@ -407,7 +459,12 @@ private fun Header(day: LocalDate, toSort: Int, open: Int, hidden: Boolean, go: 
 
 /** A block: coloured header strip, then its contents, with a stepped tab biting into the next block. */
 @Composable
-fun Card(name: String, color: Color, count: String, tongue: Float? = null, content: @Composable () -> Unit) {
+fun Card(
+    name: String, color: Color, count: String, tongue: Float? = null,
+    // a card that folds: tap the header to open or close it
+    onHeader: (() -> Unit)? = null, open: Boolean? = null,
+    content: @Composable () -> Unit,
+) {
     // at night: black with an outline in the card's colour, and the card's ink turns that colour
     val night = LocalNight.current
     val accent = nightAccent(color)
@@ -420,12 +477,15 @@ fun Card(name: String, color: Color, count: String, tongue: Float? = null, conte
                     .padding(start = 8.u(), end = 8.u(), top = 6.u(), bottom = 8.u()),
                 verticalArrangement = Arrangement.spacedBy(5.u()),
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Txt(name, FArchivo, 16, C.Ink, 0.02f)
+                Row(
+                    Modifier.fillMaxWidth().then(if (onHeader != null) Modifier.pointerInput(Unit) { detectTapGestures { onHeader() } } else Modifier),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Txt(if (open == null) name else (if (open) "▼ " else "▶ ") + name, FArchivo, 16, C.Ink, 0.02f)
                     Box(Modifier.weight(1f).padding(horizontal = 8.u()).height(8.u())) { Dashes(ink()) }
                     Box(Modifier.border(2.u(), ink()).padding(horizontal = 6.u(), vertical = 1.u())) { Txt(count, FMono, 9, C.Ink, 0.08f) }
                 }
-                content()
+                if (open != false) content()
             }
             if (tongue != null) Tongue(if (night) accent else color, tongue)
         }

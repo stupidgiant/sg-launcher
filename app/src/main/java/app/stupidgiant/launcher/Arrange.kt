@@ -38,14 +38,18 @@ import kotlin.math.roundToInt
 
 /** The order of Today's sections, yours to change: hold the TODAY tab (or Settings > ARRANGE TODAY). */
 object TodayOrder {
-    val DEFAULT = listOf("postit", "today", "ref", "nudge", "personal", "content", "scan", "habits", "add")
+    val DEFAULT = listOf("postit", "today", "ref", "journal", "nudge", "personal", "content", "scan", "habits", "add")
     private val state = mutableStateOf<List<String>?>(null)
     /** True while the arrange board is open on Today. */
     val arranging = mutableStateOf(false)
 
     fun get(c: Context): List<String> = state.value ?: run {
         val saved = get(c, "todayOrder").split(",").filter { it in DEFAULT }
-        (saved + DEFAULT).distinct().also { state.value = it }
+        // a saved order from before the journal card: it joins right under REF
+        val withJournal = if (saved.isNotEmpty() && "journal" !in saved) {
+            saved.toMutableList().apply { add(indexOf("ref").let { if (it < 0) size else it + 1 }, "journal") }
+        } else saved
+        (withJournal + DEFAULT).distinct().also { state.value = it }
     }
 
     fun set(c: Context, order: List<String>) {
@@ -57,6 +61,7 @@ object TodayOrder {
         "postit" -> "POST-IT"
         "today" -> "TODAY"
         "ref" -> "REF"
+        "journal" -> "JOURNAL"
         "nudge" -> "BRO, PLEASE"
         "personal" -> "PERSONAL"
         "content" -> "CONTENT"
@@ -69,6 +74,7 @@ object TodayOrder {
         "postit" -> "THE STICKY NOTE"
         "today" -> "DATE · TO SORT · TRIAGE"
         "ref" -> "PHOTO · NOTE"
+        "journal" -> "TODAY'S LOG · EVERY LINE STAMPED WITH THE HOUR"
         "nudge" -> "THE TASK YOU KEEP MOVING (ONLY WHEN THERE IS ONE)"
         "personal", "content", "scan" -> "TASKS · #${k.uppercase()}"
         "habits" -> "TAP TO COUNT"
@@ -79,6 +85,7 @@ object TodayOrder {
         "postit" -> Color(0xFFFFE45C)
         "today", "add" -> C.Paper
         "ref" -> B.Scan
+        "journal" -> B.Travel
         "nudge", "personal" -> B.Personal
         "content" -> B.of(Block.CONTENT)
         "scan" -> B.of(Block.SCAN)
