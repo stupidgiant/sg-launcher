@@ -1,5 +1,9 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyColumn
@@ -305,13 +309,26 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
     val playingArtist = remember(now, all) { all.firstOrNull { it.id == now?.albumId }?.artistId }
 
     val pager = rememberPagerState { 2 }
+    var signH by remember { mutableFloatStateOf(0f) }
+    var hide by remember { mutableFloatStateOf(0f) }
+    val fold = remember {
+        object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
+                if (available.y == 0f) return Offset.Zero
+                val old = hide
+                hide = (hide - available.y).coerceIn(0f, signH)
+                return Offset(0f, old - hide)
+            }
+        }
+    }
     BackHandler(enabled = menu != null) { menu = null }
     BackHandler(enabled = shelf != null && menu == null) { shelf = null }
     BackHandler(enabled = searching && shelf == null && menu == null) { query = "" }
 
     Box(Modifier.fillMaxSize().background(C.Ink)) {
-        Column(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().nestedScroll(fold)) {
             Top(
+                hide = hide, onSignHeight = { signH = it },
                 albums = all.size, artists = artists.size, status = status,
                 query = query, onQuery = { query = it },
                 page = pager.currentPage + pager.currentPageOffsetFraction,
@@ -395,8 +412,20 @@ fun AlbumsScreen(go: (Screen) -> Unit) {
 private fun Top(
     albums: Int, artists: Int, status: String, query: String, onQuery: (String) -> Unit,
     page: Float, onTab: (Int) -> Unit, onSync: () -> Unit, onSetup: () -> Unit,
+    hide: Float = 0f, onSignHeight: (Float) -> Unit = {},
 ) {
     Column(Modifier.fillMaxWidth().padding(start = 18.u(), end = 18.u(), top = 44.u())) {
+      // the sign folds away as you scroll down the crates (search and tabs stay), and comes back when you scroll up
+      Column(
+        Modifier.fillMaxWidth().clipToBounds()
+            .layout { m, c ->
+                val p = m.measure(c.copy(minHeight = 0, maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+                onSignHeight(p.height.toFloat())
+                val shown = (p.height - hide.toInt()).coerceIn(0, p.height)
+                layout(p.width, shown) { p.placeRelative(0, shown - p.height) }
+            }
+            .graphicsLayer { alpha = 1f - (hide / 180.dp.toPx()).coerceIn(0f, 1f) },
+      ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             T("STUPIDGIANT · PRIVATE STOCK", FMono, 9, C.Grey, 0.16f, modifier = Modifier.weight(1f))
             Box(
@@ -433,6 +462,7 @@ private fun Top(
             )
         }
         Box(Modifier.height(14.u()))
+      }
         SearchField(query, onQuery, albums)
         Box(Modifier.height(14.u()))
         Tabs(page, albums, artists, onTab)
@@ -781,40 +811,64 @@ private fun Disc(spinning: Boolean, art: ImageBitmap?, modifier: Modifier) {
 
 @Composable
 private fun NowBar(now: NowPlaying?, modifier: Modifier, onToggle: () -> Unit, onOpen: () -> Unit) {
-    Row(
-        modifier.fillMaxWidth().height(72.u())
-            .background(C.Paper, RoundedCornerShape(14.u()))
-            .pointerInput(Unit) { detectTapGestures(onTap = { onOpen() }) }
-            .padding(horizontal = 14.u()),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        val ctx = LocalContext.current
-        val tick by Spotify.coverTick.collectAsState()
-        val id = now?.albumId
-        val own by produceState(id?.let { Covers.cached(it) }, id, tick) {
-            value = if (id == null) null else Covers.cached(id) ?: withContext(Dispatchers.IO) { Covers.load(ctx, id) }
-        }
-        Disc(now?.playing == true, own ?: now?.art, Modifier.size(52.u()))
-        Box(Modifier.width(12.u()))
-        Column(Modifier.weight(1f)) {
-            T(
-                when {
-                    now == null -> "NOTHING PLAYING"
-                    now.playing -> "NOW PLAYING"
-                    else -> "PAUSED"
-                },
-                FMono, 10, C.Dim,
-            )
-            T(now?.title ?: "Pick a CD", FArchivo, 15, C.Ink)
-            if (now != null) T(now.artist, FArchivo, 12, Color(0xFF444444))
-        }
-        if (now != null) {
-            Box(
-                Modifier.size(44.u()).background(C.Ink, CircleShape)
-                    .pointerInput(Unit) { detectTapGestures(onTap = { onToggle() }) },
-                contentAlignment = Alignment.Center,
-            ) {
-                T(if (now.playing) "❚❚" else "▶", FArchivo, 14, C.Lime)
+    val ctx = LocalContext.current
+    val tick by Spotify.coverTick.collectAsState()
+    val id = now?.albumId
+    val own by produceState(id?.let { Covers.cached(it) }, id, tick) {
+        value = if (id == null) null else Covers.cached(id) ?: withContext(Dispatchers.IO) { Covers.load(ctx, id) }
+    }
+    val art = own ?: now?.art
+    // just a CD spinning in the corner; tap it and it opens into the bar, tap the CD in the bar to fold it back
+    var open by rememberSaveable { mutableStateOf(false) }
+    Box(modifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
+        androidx.compose.animation.AnimatedContent(
+            open,
+            transitionSpec = {
+                (androidx.compose.animation.fadeIn(tween(160)) + androidx.compose.animation.scaleIn(spring(dampingRatio = 0.8f, stiffness = 600f), initialScale = 0.85f))
+                    .togetherWith(androidx.compose.animation.fadeOut(tween(110)))
+                    .using(androidx.compose.animation.SizeTransform(clip = false) { _, _ -> spring(dampingRatio = 0.85f, stiffness = 520f) })
+            },
+            contentAlignment = Alignment.BottomEnd,
+            label = "nowbar",
+        ) { isOpen ->
+            if (!isOpen) {
+                Box(
+                    Modifier.padding(end = 4.u(), bottom = 2.u()).size(78.u())
+                        .shadow(14.dp, CircleShape, ambientColor = Color.Black, spotColor = Color.Black)
+                        .pointerInput(Unit) { detectTapGestures(onTap = { open = true }) },
+                ) { Disc(now?.playing == true, art, Modifier.fillMaxSize()) }
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().height(76.u())
+                        .background(C.Paper, RoundedCornerShape(38.u()))
+                        .pointerInput(Unit) { detectTapGestures(onTap = { onOpen() }) }
+                        .padding(start = 6.u(), end = 14.u()),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.size(64.u()).pointerInput(Unit) { detectTapGestures(onTap = { open = false }) },
+                    ) { Disc(now?.playing == true, art, Modifier.fillMaxSize()) }
+                    Box(Modifier.width(12.u()))
+                    Column(Modifier.weight(1f)) {
+                        T(
+                            when {
+                                now == null -> "NOTHING PLAYING"
+                                now.playing -> "NOW PLAYING"
+                                else -> "PAUSED"
+                            },
+                            FMono, 10, C.Dim,
+                        )
+                        T(now?.title ?: "Pick a CD", FArchivo, 15, C.Ink)
+                        if (now != null) T(now.artist, FArchivo, 12, Color(0xFF444444))
+                    }
+                    if (now != null) {
+                        Box(
+                            Modifier.size(46.u()).background(C.Ink, CircleShape)
+                                .pointerInput(Unit) { detectTapGestures(onTap = { onToggle() }) },
+                            contentAlignment = Alignment.Center,
+                        ) { T(if (now.playing) "❚❚" else "▶", FArchivo, 14, C.Lime) }
+                    }
+                }
             }
         }
     }
