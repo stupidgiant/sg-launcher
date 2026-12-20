@@ -336,7 +336,7 @@ fun Root(requestPhotos: () -> Unit) {
                         val gestures = if (compact) Modifier.fillMaxSize() else Modifier.fillMaxSize()
                             .pointerInput(Unit) { detectTapGestures(onDoubleTap = { LockService.lock(ctx) }) }
                             .twoFingers(Unit) { screen = Screen.Search }
-                            .vertical(onUp = { screen = Screen.Drawer }, onDown = { Shade.open(ctx) })
+                            .vertical(onUp = { screen = Screen.Drawer }, onDown = { screen = Screen.Panel })
                         AnimatedContent(
                             targetState = if (screen in PAGES) Screen.Home else screen,
                             modifier = Modifier.fillMaxSize(),
@@ -345,10 +345,10 @@ fun Root(requestPhotos: () -> Unit) {
                                 val i = initialState
                                 val t = targetState
                                 when {
-                                    t == Screen.Drawer || t == Screen.Search ->
+                                    t == Screen.Drawer || t == Screen.Search || t == Screen.Panel ->
                                         (slideInVertically(tween(420, easing = Emph)) { if (t == Screen.Drawer) it * 770 / 844 else -it } + fadeIn(tween(260))) togetherWith
                                             (fadeOut(tween(220)) + scaleOut(tween(420, easing = Emph), targetScale = 0.97f))
-                                    i == Screen.Drawer || i == Screen.Search ->
+                                    i == Screen.Drawer || i == Screen.Search || i == Screen.Panel ->
                                         (fadeIn(tween(260)) + scaleIn(tween(420, easing = Emph), initialScale = 0.97f)) togetherWith
                                             (slideOutVertically(tween(360, easing = Emph)) { if (i == Screen.Drawer) it * 770 / 844 else -it } + fadeOut(tween(240)))
                                     t == Screen.Home ->
@@ -385,6 +385,7 @@ fun Root(requestPhotos: () -> Unit) {
                                 Screen.Focus -> FocusScreen { screen = it }
                                 Screen.Setup -> SettingsScreen({ screen = it }, requestPhotos)
                                 Screen.Albums -> AlbumsScreen { screen = it }
+                                Screen.Panel -> PanelScreen { screen = it }
                                 Screen.WidgetPick -> WidgetPickScreen { screen = it }
                                 Screen.SlotPick -> SlotPickScreen { screen = it }
                                 Screen.Mode -> ModeScreen { screen = it }

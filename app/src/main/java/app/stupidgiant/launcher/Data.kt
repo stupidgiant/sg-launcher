@@ -352,17 +352,27 @@ object Usage {
 class SignalListener : NotificationListenerService() {
     companion object {
         val waiting = MutableStateFlow(0)
+        /** Everything the panel shows: live, dismissable notifications, newest first. */
+        val items = MutableStateFlow<List<StatusBarNotification>>(emptyList())
+        @Volatile var instance: SignalListener? = null
 
         fun enabled(ctx: Context): Boolean =
             NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
     }
 
-    override fun onListenerConnected() = refresh()
+    override fun onListenerConnected() { instance = this; refresh() }
+    override fun onListenerDisconnected() { if (instance === this) instance = null }
     override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
 
     private fun refresh() {
         val active = try { activeNotifications } catch (e: Exception) { null } ?: return
+        items.value = active
+            .filter {
+                it.packageName != packageName && !it.isOngoing &&
+                    (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
+            }
+            .sortedByDescending { it.postTime }
         waiting.value = active
             .filter {
                 it.packageName in Config.CHAT_PKGS &&
