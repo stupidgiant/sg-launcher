@@ -1,5 +1,9 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.aspectRatio
 import android.app.ActivityOptions
@@ -407,7 +411,7 @@ private fun PanelFrame(go: (Screen) -> Unit, content: androidx.compose.foundatio
     BackHandler { go(Screen.Home) }
     Box(Modifier.fillMaxSize().background(Color(0xFF050505))) {
         LazyColumn(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxSize().imePadding(),
             contentPadding = PaddingValues(start = 12.u(), end = 12.u(), top = 46.u(), bottom = 110.u()),
             verticalArrangement = Arrangement.spacedBy(10.u()),
             content = content,
@@ -605,10 +609,15 @@ private fun Thread(sbn: StatusBarNotification, onClose: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var snooze by remember { mutableStateOf(false) }
     fun send(t: String) { if (t.isNotBlank() && Notifs.reply(c, sbn, t.trim())) { text = ""; onClose() } }
+    // slides up from the bottom when it opens
+    val rise = remember { Animatable(1f) }
+    LaunchedEffect(Unit) { rise.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 420f)) }
 
-    Box(Modifier.fillMaxSize().background(Color(0xE6000000)).tap { onClose() }) {
+    // imePadding: the sheet rides up on top of the keyboard instead of hiding behind it
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000).copy(alpha = 0.9f * (1f - rise.value))).tap { onClose() }.imePadding()) {
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .graphicsLayer { translationY = rise.value * size.height * 1.1f }
                 .padding(start = 10.u(), end = 10.u(), bottom = 24.u())
                 .clip(RoundedCornerShape(22.u())).background(Screen0)
                 .border(1.dp, Color(0xFF262626), RoundedCornerShape(22.u()))
@@ -630,8 +639,11 @@ private fun Thread(sbn: StatusBarNotification, onClose: () -> Unit) {
                 }
                 P(k.kanji, FPixel, 30, k.ink)
             }
-            // the thread
-            Column(Modifier.fillMaxWidth().dotGrid().padding(14.u())) {
+            // the thread: scrolls inside if it's long, so the reply box always fits above the keyboard
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 300.u()).dotGrid()
+                    .verticalScroll(rememberScrollState(Int.MAX_VALUE)).padding(14.u()),
+            ) {
                 msgs.takeLast(8).forEach { (who, body, at) ->
                     Row(Modifier.padding(vertical = 3.u())) {
                         P(at, FMono, 9, Color(0xFF555555), modifier = Modifier.width(38.u()).padding(top = 3.u()))
