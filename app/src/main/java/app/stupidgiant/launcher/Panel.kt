@@ -457,6 +457,7 @@ fun InboxScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         PanelFrame(go) {
+            item { Players() }
             item {
                 Row(Modifier.fillMaxWidth().padding(bottom = 2.u()), verticalAlignment = Alignment.Bottom) {
                     P("MESSAGES", FAnton, 40, C.Paper, 0.01f, lh = 1f)
@@ -1226,4 +1227,189 @@ private fun Chip(label: String, on: Boolean, accent: Color, onTap: () -> Unit) {
             .tap(label) { onTap() }
             .padding(horizontal = 11.u(), vertical = 6.u()),
     ) { P(label, FPixel, 12, if (on) Screen0 else Color(0xFFD0D0D0), 0.04f) }
+}
+
+/* ---- the player: whatever's playing (Spotify, YouTube…) ---- */
+
+private fun sessions(c: Context): List<android.media.session.MediaController> {
+    if (!SignalListener.enabled(c)) return emptyList()
+    return try {
+        c.getSystemService(android.media.session.MediaSessionManager::class.java)
+            .getActiveSessions(android.content.ComponentName(c, SignalListener::class.java))
+            .filter { it.metadata != null && it.playbackState != null && it.playbackState?.state != android.media.session.PlaybackState.STATE_NONE }
+            .distinctBy { it.packageName }
+    } catch (_: Exception) { emptyList() }
+}
+
+private fun isYoutube(pkg: String) = pkg == "com.google.android.youtube" || pkg.contains("revanced") || pkg == "com.google.android.apps.youtube.music"
+
+/** Spotify's own heart in its media session ("Add to Liked Songs" / "Remove…"). */
+private fun likeAction(mc: android.media.session.MediaController): android.media.session.PlaybackState.CustomAction? =
+    mc.playbackState?.customActions?.firstOrNull { a ->
+        val n = ((a.name?.toString() ?: "") + " " + a.action).lowercase()
+        listOf("like", "heart", "favorite", "favourite", "save", "gusta", "añadir", "add to").any { it in n } && "shuffle" !in n && "repeat" !in n
+    }
+
+private fun liked(a: android.media.session.PlaybackState.CustomAction): Boolean {
+    val n = ((a.name?.toString() ?: "") + " " + a.action).lowercase()
+    return listOf("remove", "unlike", "quitar", "eliminar", "saved", "liked_").any { it in n }
+}
+
+/** Bring the video app up, then press Home for you, so it drops into its floating window. */
+private fun popOut(c: Context, mc: android.media.session.MediaController) {
+    try {
+        val pi = mc.sessionActivity
+        if (pi != null) {
+            if (Build.VERSION.SDK_INT >= 34) {
+                pi.send(c, 0, null, null, null, null, ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle())
+            } else pi.send()
+        } else c.packageManager.getLaunchIntentForPackage(mc.packageName)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    } catch (_: Exception) {
+    }
+    val svc = LockService.instance
+    if (svc == null) {
+        android.widget.Toast.makeText(c, "Press Home now to pop it out", android.widget.Toast.LENGTH_SHORT).show()
+        return
+    }
+    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+        svc.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME)
+    }, 1100)
+}
+
+/** Open the album that's playing in Spotify: straight to it if it's in the collection, else search it. */
+private fun openAlbum(c: Context, album: String, artist: String) {
+    val hit = Spotify.albums.value.firstOrNull { it.name.equals(album, true) && artist.contains(it.artist, true) }
+        ?: Spotify.albums.value.firstOrNull { it.name.equals(album, true) }
+    if (hit != null) { Spotify.openInSpotify(c, hit.id); return }
+    try {
+        c.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("spotify:search:" + Uri.encode("$album $artist")))
+                .setPackage("com.spotify.music").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    } catch (_: Exception) {
+    }
+}
+
+@Composable
+private fun Players() {
+    val c = LocalContext.current
+    var list by remember { mutableStateOf(sessions(c)) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { while (true) { delay(1000); list = sessions(c); tick++ } }
+    Column(verticalArrangement = Arrangement.spacedBy(10.u())) {
+        list.forEach { PlayerCard(it, tick) }
+    }
+}
+
+@Composable
+private fun PlayerCard(mc: android.media.session.MediaController, tick: Int) {
+    val c = LocalContext.current
+    val md = mc.metadata ?: return
+    val ps = mc.playbackState
+    val pkg = mc.packageName
+    val spotify = pkg == "com.spotify.music"
+    val yt = isYoutube(pkg)
+    val accent = when { spotify -> C.Lime; yt -> C.Red; else -> Notifs.accent(pkg) }
+    val title = md.getString(android.media.MediaMetadata.METADATA_KEY_TITLE) ?: ""
+    val artist = md.getString(android.media.MediaMetadata.METADATA_KEY_ARTIST)
+        ?: md.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM_ARTIST) ?: ""
+    val album = md.getString(android.media.MediaMetadata.METADATA_KEY_ALBUM) ?: ""
+    val art = remember(title, album) {
+        (md.getBitmap(android.media.MediaMetadata.METADATA_KEY_ALBUM_ART) ?: md.getBitmap(android.media.MediaMetadata.METADATA_KEY_ART))?.asImageBitmap()
+    }
+    val playing = ps?.state == android.media.session.PlaybackState.STATE_PLAYING
+    val dur = md.getLong(android.media.MediaMetadata.METADATA_KEY_DURATION)
+    // where it is now: the last reported position, moved on by the time since
+    val pos = ps?.let {
+        val p = it.position + if (playing) ((android.os.SystemClock.elapsedRealtime() - it.lastPositionUpdateTime) * it.playbackSpeed).toLong() else 0L
+        p.coerceIn(0L, if (dur > 0) dur else Long.MAX_VALUE)
+    } ?: 0L
+    val like = likeAction(mc)
+    var likedNow by remember(title) { mutableStateOf<Boolean?>(null) }
+    val isLiked = likedNow ?: like?.let { liked(it) } ?: false
+    val app = remember(pkg) { Notifs.app(c, pkg) }
+    fun t(ms: Long) = "%d:%02d".format(ms / 60_000, (ms / 1000) % 60)
+    tick.hashCode() // redraw every second for the progress bar
+
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.u())).background(Screen0).dotGrid()
+            .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(18.u()))
+            .tap(pkg) { try { mc.sessionActivity?.send() } catch (_: Exception) {} }
+            .padding(12.u()),
+    ) {
+        Row(verticalAlignment = Alignment.Top) {
+            Box(Modifier.size(84.u()).clip(RoundedCornerShape(10.u())).background(Color(0xFF1A1A1A))) {
+                if (art != null) Image(art, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                else P("♪", FAnton, 34, accent, modifier = Modifier.align(Alignment.Center))
+            }
+            Box(Modifier.width(12.u()))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.u()).background(accent, RoundedCornerShape(1.u())))
+                    Box(Modifier.width(6.u()))
+                    P((if (playing) "NOW PLAYING · " else "PAUSED · ") + app.uppercase(), FPixel, 11, accent, 0.06f)
+                }
+                Box(Modifier.height(4.u()))
+                P(title, FPixel, 19, C.Paper, lines = 2, lh = 1.05f)
+                P(artist, FPixel, 13, Color(0xFFBBBBBB))
+                if (album.isNotBlank() && !yt) {
+                    // Spotify: the album name opens the album
+                    P(
+                        "◉ $album" + if (spotify) "  ↗" else "", FPixel, 12, if (spotify) accent else Color(0xFF888888),
+                        modifier = if (spotify) Modifier.padding(top = 2.u()).tap("al$album") { openAlbum(c, album, artist) } else Modifier.padding(top = 2.u()),
+                    )
+                }
+            }
+        }
+        // progress: tap along it to jump
+        if (dur > 0) {
+            Box(Modifier.height(12.u()))
+            Box(
+                Modifier.fillMaxWidth().height(14.u())
+                    .pointerInput(dur) { detectTapGestures { p -> mc.transportControls.seekTo((p.x / size.width * dur).toLong()) } },
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(Modifier.fillMaxWidth().height(3.u()).background(Color(0xFF2A2A2A), RoundedCornerShape(50)))
+                Box(Modifier.fillMaxWidth((pos.toFloat() / dur).coerceIn(0f, 1f)).height(3.u()).background(accent, RoundedCornerShape(50)))
+            }
+            Row {
+                P(t(pos), FMono, 8, Color(0xFF666666), modifier = Modifier.weight(1f))
+                P(t(dur), FMono, 8, Color(0xFF666666))
+            }
+        }
+        Box(Modifier.height(8.u()))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (spotify && like != null) {
+                Box(
+                    Modifier.size(44.u()).border(1.5.dp, if (isLiked) accent else Color(0xFF333333), CircleShape)
+                        .tap("like") { mc.transportControls.sendCustomAction(like, null); likedNow = !isLiked },
+                    contentAlignment = Alignment.Center,
+                ) { P(if (isLiked) "♥" else "♡", FArchivo, 18, if (isLiked) accent else C.Paper) }
+            } else if (yt) {
+                Box(
+                    Modifier.height(44.u()).border(1.5.dp, accent, RoundedCornerShape(50)).tap("pop") { popOut(c, mc) }.padding(horizontal = 12.u()),
+                    contentAlignment = Alignment.Center,
+                ) { P("⧉ POP OUT", FPixel, 13, accent, 0.04f) }
+            } else Box(Modifier.size(44.u()))
+            Box(Modifier.weight(1f))
+            Ctrl("⏮") { mc.transportControls.skipToPrevious() }
+            Box(Modifier.width(10.u()))
+            Box(
+                Modifier.size(56.u()).background(accent, CircleShape).tap("pp$playing") {
+                    if (playing) mc.transportControls.pause() else mc.transportControls.play()
+                },
+                contentAlignment = Alignment.Center,
+            ) { P(if (playing) "❚❚" else "▶", FArchivo, 18, Screen0) }
+            Box(Modifier.width(10.u()))
+            Ctrl("⏭") { mc.transportControls.skipToNext() }
+        }
+    }
+}
+
+@Composable
+private fun Ctrl(glyph: String, onTap: () -> Unit) {
+    Box(
+        Modifier.size(44.u()).border(1.5.dp, Color(0xFF333333), CircleShape).tap(glyph) { onTap() },
+        contentAlignment = Alignment.Center,
+    ) { P(glyph, FArchivo, 16, C.Paper) }
 }
