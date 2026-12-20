@@ -358,15 +358,31 @@ class SignalListener : NotificationListenerService() {
 
         fun enabled(ctx: Context): Boolean =
             NotificationManagerCompat.getEnabledListenerPackages(ctx).contains(ctx.packageName)
+
+        /**
+         * Re-read what's in the system shade right now. If the phone dropped our connection (HyperOS
+         * does that while locked), ask Android to hook us back up; the list fills in when it does.
+         */
+        fun sync(ctx: Context) {
+            val i = instance
+            if (i != null) i.refresh()
+            else if (enabled(ctx)) {
+                try { requestRebind(android.content.ComponentName(ctx, SignalListener::class.java)) } catch (_: Exception) {}
+            }
+        }
     }
 
     override fun onListenerConnected() { instance = this; refresh() }
-    override fun onListenerDisconnected() { if (instance === this) instance = null }
+    override fun onListenerDisconnected() {
+        if (instance === this) instance = null
+        try { requestRebind(android.content.ComponentName(this, SignalListener::class.java)) } catch (_: Exception) {}
+    }
     override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
     override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
 
-    private fun refresh() {
-        val active = try { activeNotifications } catch (e: Exception) { null } ?: return
+    fun refresh() {
+        // a failed read means we've lost the connection: drop the handle so the next sync reconnects
+        val active = try { activeNotifications } catch (e: Exception) { null } ?: run { if (instance === this) instance = null; return }
         items.value = active
             .filter {
                 it.packageName != packageName && !it.isOngoing &&

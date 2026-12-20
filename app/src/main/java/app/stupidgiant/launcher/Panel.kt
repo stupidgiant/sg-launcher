@@ -454,6 +454,8 @@ fun InboxScreen(go: (Screen) -> Unit) {
     val msgs = items.filter { isMessage(it) }
     val rest = items.filter { !isMessage(it) }
     var thread by remember { mutableStateOf<String?>(null) }
+    // keep in step with the real shade while the panel is open
+    LaunchedEffect(Unit) { while (true) { SignalListener.sync(app); delay(2000) } }
 
     Box(Modifier.fillMaxSize()) {
         PanelFrame(go) {
