@@ -221,15 +221,35 @@ private object Sys {
         cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
     }
 
+    /** How many brightness steps the flash has (1 = just on/off; Android 13+ can dim it). */
+    fun torchMax(c: Context): Int = try {
+        val cm = c.getSystemService(CameraManager::class.java)
+        val id = flashId(cm)
+        if (id == null || Build.VERSION.SDK_INT < 33) 1
+        else cm.getCameraCharacteristics(id).get(CameraCharacteristics.FLASH_INFO_STRENGTH_MAXIMUM_LEVEL) ?: 1
+    } catch (_: Exception) { 1 }
+
     fun torch(c: Context, on: Boolean) {
         try {
             val cm = c.getSystemService(CameraManager::class.java)
-            flashId(cm)?.let { cm.setTorchMode(it, on) }
+            val id = flashId(cm) ?: return
+            val max = torchMax(c)
+            if (on && max > 1 && Build.VERSION.SDK_INT >= 33) cm.turnOnTorchWithStrengthLevel(id, (torchLevel * max).roundToInt().coerceIn(1, max))
+            else cm.setTorchMode(id, on)
+            // remember it now: the system's callback comes a moment later, and the next tap must know it's on
+            torchOn = on
         } catch (_: Exception) {
         }
     }
 
+    /** Set the flash brightness (0..1) and turn it on at that level. */
+    fun torchStrength(c: Context, f: Float) {
+        torchLevel = f.coerceIn(0.05f, 1f)
+        torch(c, true)
+    }
+
     @Volatile var torchOn = false
+    @Volatile var torchLevel = 1f
     private var watching = false
     fun watchTorch(c: Context) {
         if (watching) return
@@ -873,11 +893,32 @@ private fun HudDial(st: SysState, modifier: Modifier, onChange: () -> Unit) {
 /** The wave poster: the torch. Lit orange when on. */
 @Composable
 private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
+    val c = LocalContext.current
+    val dims = remember { Sys.torchMax(c) > 1 }
+    var level by remember { mutableFloatStateOf(Sys.torchLevel) }
     val bg = if (st.torch) Poster else Color(0xFF2A1408)
     val ink = if (st.torch) Screen0 else Poster
-    Column(modifier.clip(RoundedCornerShape(18.u())).background(bg).tap { onTap() }.padding(10.u())) {
+    Box(
+        modifier.clip(RoundedCornerShape(18.u())).background(bg).tap { onTap() }
+            // slide up and down on it: top is full power (if the phone's flash can dim)
+            .pointerInput(dims) {
+                if (!dims) return@pointerInput
+                detectVerticalDragGestures { ch, _ ->
+                    ch.consume()
+                    level = (1f - ch.position.y / size.height).coerceIn(0.05f, 1f)
+                    Sys.torchStrength(c, level)
+                }
+            },
+    ) {
+        if (dims) {
+            // the strength bar down the right edge
+            Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.u(), top = 14.u(), bottom = 14.u()).width(4.u()).fillMaxHeight().background(ink.copy(alpha = 0.25f), RoundedCornerShape(50))) {
+                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (st.torch) level else 0f).background(ink, RoundedCornerShape(50)))
+            }
+        }
+    Column(Modifier.fillMaxSize().padding(10.u())) {
         P("light", FArchivo, 26, ink, -0.02f, lh = 1f)
-        P(if (st.torch) "TORCH ● ON" else "TORCH ○ OFF", FMono, 7, ink, 0.06f, modifier = Modifier.padding(top = 4.u()))
+        P(if (st.torch) (if (dims) "ON ● ${(level * 100).roundToInt()}%" else "TORCH ● ON") else "TORCH ○ OFF", FMono, 7, ink, 0.06f, modifier = Modifier.padding(top = 4.u()))
         Box(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.Bottom) {
             // vertical catalogue number, like the poster's side text
@@ -889,7 +930,24 @@ private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
         P("電", FPixel, 44, ink, lh = 1f)
         P("灯", FPixel, 44, ink, lh = 1f)
     }
+    }
 }
+
+/**
+ * Time left, from the phone's own estimate: "4H20 LEFT" while running down, "FULL 35M" on the
+ * charger. Null if the phone doesn't share one.
+ */
+private fun batteryLeft(c: Context, @Suppress("UNUSED_PARAMETER") st: SysState): String? = try {
+    val bm = c.getSystemService(android.os.BatteryManager::class.java)
+    fun fmt(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60}H${(m % 60).toString().padStart(2, '0')}" else "${m}M" }
+    if (bm.isCharging) {
+        val t = bm.computeChargeTimeRemaining()
+        if (t > 0) "FULL ${fmt(t)}" else "CHARGING"
+    } else {
+        val d = c.getSystemService(android.os.PowerManager::class.java).batteryDischargePrediction
+        d?.toMillis()?.takeIf { it > 0 }?.let { "${fmt(it)} LEFT" }
+    }
+} catch (_: Exception) { null }
 
 /** One designed square for the grid. */
 @Composable
@@ -978,7 +1036,8 @@ private fun TileGrid(st: SysState, onChange: () -> Unit) {
             // BATTERY: cream with a big number and cell bars
             SysTile(Color(0xFFDCD9CF), Modifier.weight(1f), { Sys.open(c, Intent.ACTION_POWER_USAGE_SUMMARY) }) {
                 Column(Modifier.padding(10.u())) {
-                    P("BATT", FMono, 9, Screen0, 0.1f)
+                    val left = batteryLeft(c, st)
+                    Row { P("BATT", FMono, 9, Screen0, 0.1f, modifier = Modifier.weight(1f)); left?.let { P(it, FMono, 9, Screen0, 0.04f) } }
                     Row(verticalAlignment = Alignment.Bottom) {
                         P("$battery", FAnton, 34, Screen0, lh = 1f)
                         P("%", FMono, 11, Screen0, modifier = Modifier.padding(bottom = 4.u()))
