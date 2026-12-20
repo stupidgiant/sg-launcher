@@ -1,0 +1,819 @@
+package app.stupidgiant.launcher
+
+import android.app.ActivityOptions
+import android.app.Notification
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.content.Context
+import android.content.Intent
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
+import android.media.AudioManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
+import android.net.wifi.WifiManager
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.service.notification.StatusBarNotification
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.core.app.NotificationCompat
+import androidx.core.graphics.drawable.toBitmap
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+// the label/HUD palette from the reference: navy board, cream sticker, HUD grey, poster orange
+private val Navy = Color(0xFF232849)
+private val Cream = Color(0xFFEEDDBF)
+private val Hud = Color(0xFF8E8E8B)
+private val Poster = Color(0xFFFF5A1F)
+private val Led = Color(0xFFFFB627)
+private val Screen0 = Color(0xFF090909)
+
+@Composable
+private fun P(
+    text: String, font: FontFamily, size: Int, color: Color, spacing: Float = 0f,
+    lines: Int = 1, lh: Float = 1.15f, modifier: Modifier = Modifier,
+) {
+    BasicText(
+        text, modifier,
+        style = TextStyle(fontFamily = font, fontSize = size.us(), color = color, letterSpacing = spacing.em, lineHeight = size.us() * lh),
+        maxLines = lines, overflow = TextOverflow.Ellipsis,
+    )
+}
+
+private fun Modifier.tap(key: Any = Unit, onLong: (() -> Unit)? = null, on: () -> Unit) =
+    pointerInput(key) { detectTapGestures(onTap = { on() }, onLongPress = onLong?.let { l -> { l() } }) }
+
+/* ------------------------------------------------------------------ system bits ---- */
+
+private object Sys {
+    fun open(c: Context, action: String, pkgUri: Boolean = false) {
+        try {
+            val i = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (pkgUri) i.data = Uri.parse("package:${c.packageName}")
+            c.startActivity(i)
+        } catch (_: Exception) {
+            c.startActivity(Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    fun wifi(c: Context) = try { c.getSystemService(WifiManager::class.java).isWifiEnabled } catch (_: Exception) { false }
+    fun bt(c: Context) = try {
+        c.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.isEnabled == true
+    } catch (_: Exception) { false }
+
+    /** What the phone is actually online through right now. */
+    fun link(c: Context): String {
+        val cm = c.getSystemService(ConnectivityManager::class.java) ?: return "NONE"
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return "NONE"
+        return when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WIFI"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELL"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "VPN"
+            else -> "LINK"
+        }
+    }
+
+    fun canWrite(c: Context) = Settings.System.canWrite(c)
+    fun askWrite(c: Context) = open(c, Settings.ACTION_MANAGE_WRITE_SETTINGS, pkgUri = true)
+
+    /** The phone's own brightness ceiling (Xiaomi goes far past 255). */
+    fun maxBrightness(c: Context): Int = try {
+        val pm = c.getSystemService(Context.POWER_SERVICE)
+        (pm.javaClass.getMethod("getMaximumScreenBrightnessSetting").invoke(pm) as Int).coerceAtLeast(1)
+    } catch (_: Exception) {
+        val id = c.resources.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
+        if (id != 0) c.resources.getInteger(id).coerceAtLeast(1) else 255
+    }
+
+    fun brightness(c: Context): Float =
+        (Settings.System.getInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 128).toFloat() / maxBrightness(c)).coerceIn(0f, 1f)
+
+    fun setBrightness(c: Context, f: Float) {
+        if (!canWrite(c)) return
+        val cr = c.contentResolver
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, (f.coerceIn(0.01f, 1f) * maxBrightness(c)).roundToInt())
+    }
+
+    fun autoBrightness(c: Context) =
+        Settings.System.getInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, 0) == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+
+    fun toggleAuto(c: Context) {
+        if (!canWrite(c)) { askWrite(c); return }
+        Settings.System.putInt(
+            c.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
+            if (autoBrightness(c)) Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL else Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC,
+        )
+    }
+
+    fun rotate(c: Context) = Settings.System.getInt(c.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+    fun toggleRotate(c: Context) {
+        if (!canWrite(c)) { askWrite(c); return }
+        Settings.System.putInt(c.contentResolver, Settings.System.ACCELEROMETER_ROTATION, if (rotate(c)) 0 else 1)
+    }
+
+    fun volume(c: Context): Float {
+        val am = c.getSystemService(AudioManager::class.java)
+        return am.getStreamVolume(AudioManager.STREAM_MUSIC).toFloat() / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+    }
+
+    fun setVolume(c: Context, f: Float) {
+        val am = c.getSystemService(AudioManager::class.java)
+        am.setStreamVolume(AudioManager.STREAM_MUSIC, (f.coerceIn(0f, 1f) * am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)).roundToInt(), 0)
+    }
+
+    fun ringer(c: Context) = c.getSystemService(AudioManager::class.java).ringerMode
+
+    /** RING → VIBRATE → SILENT → RING. Silent needs Do Not Disturb access on modern Android. */
+    fun cycleRinger(c: Context) {
+        val am = c.getSystemService(AudioManager::class.java)
+        val next = when (am.ringerMode) {
+            AudioManager.RINGER_MODE_NORMAL -> AudioManager.RINGER_MODE_VIBRATE
+            AudioManager.RINGER_MODE_VIBRATE -> AudioManager.RINGER_MODE_SILENT
+            else -> AudioManager.RINGER_MODE_NORMAL
+        }
+        try { am.ringerMode = next } catch (_: SecurityException) { open(c, Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS) }
+    }
+
+    fun dnd(c: Context) = c.getSystemService(NotificationManager::class.java).currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
+
+    fun toggleDnd(c: Context) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (!nm.isNotificationPolicyAccessGranted) { open(c, Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS); return }
+        nm.setInterruptionFilter(if (dnd(c)) NotificationManager.INTERRUPTION_FILTER_ALL else NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+    }
+
+    private fun flashId(cm: CameraManager): String? = cm.cameraIdList.firstOrNull {
+        cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+    }
+
+    fun torch(c: Context, on: Boolean) {
+        try {
+            val cm = c.getSystemService(CameraManager::class.java)
+            flashId(cm)?.let { cm.setTorchMode(it, on) }
+        } catch (_: Exception) {
+        }
+    }
+
+    @Volatile var torchOn = false
+    private var watching = false
+    fun watchTorch(c: Context) {
+        if (watching) return
+        watching = true
+        try {
+            c.getSystemService(CameraManager::class.java).registerTorchCallback(
+                object : CameraManager.TorchCallback() {
+                    override fun onTorchModeChanged(cameraId: String, enabled: Boolean) { torchOn = enabled }
+                },
+                android.os.Handler(android.os.Looper.getMainLooper()),
+            )
+        } catch (_: Exception) {
+        }
+    }
+}
+
+/** Live readout of the phone's switches, polled while the panel is open. */
+private class SysState(
+    val wifi: Boolean, val bt: Boolean, val link: String, val dnd: Boolean, val ringer: Int,
+    val bright: Float, val auto: Boolean, val vol: Float, val torch: Boolean, val rotate: Boolean,
+)
+
+private fun read(c: Context) = SysState(
+    Sys.wifi(c), Sys.bt(c), Sys.link(c), Sys.dnd(c), Sys.ringer(c),
+    Sys.brightness(c), Sys.autoBrightness(c), Sys.volume(c), Sys.torchOn, Sys.rotate(c),
+)
+
+/* ------------------------------------------------------------------ notifications ---- */
+
+private object Notifs {
+    fun dismiss(sbn: StatusBarNotification) { try { SignalListener.instance?.cancelNotification(sbn.key) } catch (_: Exception) {} }
+
+    fun snooze(sbn: StatusBarNotification, ms: Long) {
+        try { SignalListener.instance?.snoozeNotification(sbn.key, ms) } catch (_: Exception) {}
+        snoozed.value = (snoozed.value + Snoozed(title(sbn), sbn.packageName, System.currentTimeMillis() + ms))
+            .filter { it.until > System.currentTimeMillis() }
+    }
+
+    data class Snoozed(val title: String, val pkg: String, val until: Long)
+    val snoozed = kotlinx.coroutines.flow.MutableStateFlow<List<Snoozed>>(emptyList())
+
+    private fun send(c: Context, pi: PendingIntent, fill: Intent? = null) {
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                val o = ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED)
+                pi.send(c, 0, fill, null, null, null, o.toBundle())
+            } else {
+                pi.send(c, 0, fill)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun open(c: Context, sbn: StatusBarNotification) {
+        val pi = sbn.notification.contentIntent
+        if (pi != null) send(c, pi)
+        else c.packageManager.getLaunchIntentForPackage(sbn.packageName)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        if (sbn.notification.flags and Notification.FLAG_AUTO_CANCEL != 0) dismiss(sbn)
+    }
+
+    fun replyAction(sbn: StatusBarNotification): Notification.Action? =
+        sbn.notification.actions?.firstOrNull { a -> a.remoteInputs?.any { it.allowFreeFormInput } == true }
+
+    fun reply(c: Context, sbn: StatusBarNotification, text: String): Boolean {
+        val a = replyAction(sbn) ?: return false
+        val inputs = a.remoteInputs ?: return false
+        val fill = Intent()
+        val b = Bundle()
+        inputs.forEach { b.putCharSequence(it.resultKey, text) }
+        RemoteInput.addResultsToIntent(inputs, fill, b)
+        send(c, a.actionIntent, fill)
+        return true
+    }
+
+    /** The other buttons the app put on it (Mark as read, Archive, Like…). */
+    fun extraActions(sbn: StatusBarNotification): List<Notification.Action> =
+        sbn.notification.actions?.filter { a -> a.remoteInputs.isNullOrEmpty() && a.actionIntent != null }?.take(2) ?: emptyList()
+
+    fun act(c: Context, a: Notification.Action) = send(c, a.actionIntent)
+
+    fun title(sbn: StatusBarNotification): String {
+        val e = sbn.notification.extras
+        return (e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: e.getCharSequence(Notification.EXTRA_TITLE) ?: "").toString()
+    }
+
+    /** The last few lines: chat messages if it's a conversation, else the text. */
+    fun lines(sbn: StatusBarNotification): List<String> {
+        val style = try { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(sbn.notification) } catch (_: Exception) { null }
+        val msgs = style?.messages
+        if (!msgs.isNullOrEmpty()) {
+            val group = style.isGroupConversation
+            return msgs.takeLast(3).map { m ->
+                val who = m.person?.name?.toString()
+                (if (group && !who.isNullOrBlank()) "$who: " else "") + (m.text ?: "")
+            }
+        }
+        val e = sbn.notification.extras
+        val t = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT) ?: "").toString()
+        return if (t.isBlank()) emptyList() else listOf(t)
+    }
+
+    fun app(c: Context, pkg: String): String = try {
+        c.packageManager.getApplicationLabel(c.packageManager.getApplicationInfo(pkg, 0)).toString()
+    } catch (_: Exception) { pkg.substringAfterLast('.') }
+
+    fun accent(pkg: String): Color = when {
+        pkg.contains("whatsapp") -> C.Lime
+        pkg.contains("telegram") -> C.Cyan
+        pkg.contains("instagram") -> C.Magenta
+        pkg.contains("gm") || pkg.contains("mail") -> C.Red
+        pkg.contains("signal") -> Color(0xFF5B8CFF)
+        else -> listOf(Led, Poster, C.Cyan, C.Purple, C.Lime)[abs(pkg.hashCode()) % 5]
+    }
+}
+
+/* ------------------------------------------------------------------ the panel ---- */
+
+/**
+ * Swipe down on Home: the SG panel. Settings deck on top (label / HUD cards), then every
+ * notification as a dot-matrix board you can reply to, act on, snooze or flick away.
+ */
+@Composable
+fun PanelScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext
+    val items by SignalListener.items.collectAsState()
+    val snoozed by Notifs.snoozed.collectAsState()
+    var st by remember { mutableStateOf(read(app)) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { Sys.watchTorch(app) }
+    LaunchedEffect(tick) {
+        while (true) { st = read(app); delay(1200) }
+    }
+    fun poke() { st = read(app); tick++ }
+    BackHandler { go(Screen.Home) }
+    val clearable = items.filter { it.isClearable }
+
+    Box(Modifier.fillMaxSize().background(Color(0xFF050505))) {
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 12.u(), end = 12.u(), top = 46.u(), bottom = 110.u()),
+            verticalArrangement = Arrangement.spacedBy(10.u()),
+        ) {
+            item { Deck(st, onChange = { poke() }) }
+            item { Minis(st, onChange = { poke() }) }
+            item {
+                Row(Modifier.fillMaxWidth().padding(top = 14.u(), bottom = 2.u()), verticalAlignment = Alignment.Bottom) {
+                    P("INCOMING", FPixel, 26, Led, 0.04f)
+                    Box(Modifier.width(8.u()))
+                    P(items.size.toString().padStart(2, '0'), FPixel, 14, Color(0xFF6B5420), modifier = Modifier.padding(bottom = 3.u()))
+                    Box(Modifier.weight(1f))
+                    if (clearable.isNotEmpty()) {
+                        Box(
+                            Modifier.border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(50))
+                                .tap { clearable.forEach { Notifs.dismiss(it) } }
+                                .padding(horizontal = 12.u(), vertical = 5.u()),
+                        ) { P("CLEAR ALL ✕", FMono, 10, C.Grey, 0.08f) }
+                    }
+                }
+            }
+            if (!SignalListener.enabled(app)) {
+                item {
+                    Board(Led) {
+                        P("NOTIFICATION ACCESS IS OFF", FPixel, 16, Led)
+                        P("Tap to let the launcher read them", FPixel, 12, C.Grey)
+                    }
+                }
+            } else if (items.isEmpty()) {
+                item {
+                    Board(Color(0xFF2A2A2A)) {
+                        P("ALL QUIET", FPixel, 22, Color(0xFF555555))
+                        P("NOTHING WAITING · 静か", FPixel, 12, Color(0xFF3A3A3A))
+                    }
+                }
+            }
+            items(items, key = { it.key }) { sbn -> NotifCard(sbn) }
+            val later = snoozed.filter { it.until > System.currentTimeMillis() }
+            if (later.isNotEmpty()) {
+                item { P("SNOOZED", FPixel, 16, Color(0xFF666666), modifier = Modifier.padding(top = 12.u())) }
+                items(later, key = { "z" + it.title + it.until }) { z ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 2.u())) {
+                        P("${Notifs.app(app, z.pkg).uppercase()} · ${z.title}", FPixel, 12, Color(0xFF777777), modifier = Modifier.weight(1f))
+                        P("BACK " + java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(z.until)), FPixel, 12, Led)
+                    }
+                }
+            }
+        }
+        // grab bar: swipe up or tap to put the panel away
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(70.u())
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2050505))))
+                .tap { go(Screen.Home) }
+                .pointerInput(Unit) {
+                    var dy = 0f
+                    detectVerticalDragGestures(onDragStart = { dy = 0f }, onDragEnd = { if (dy < -40f) go(Screen.Home) }) { c, d -> c.consume(); dy += d }
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.width(64.u()).height(5.u()).background(Color(0xFF3A3A3A), RoundedCornerShape(50)))
+        }
+    }
+}
+
+/* ---- settings deck ---- */
+
+@Composable
+private fun Deck(st: SysState, onChange: () -> Unit) {
+    val c = LocalContext.current
+    Row(Modifier.fillMaxWidth().height(354.u()), horizontalArrangement = Arrangement.spacedBy(10.u())) {
+        Column(Modifier.weight(2.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.u())) {
+            NavyBoard(st, Modifier.fillMaxWidth().height(176.u()), onChange)
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.u())) {
+                CreamLabel(st, Modifier.weight(1f).fillMaxHeight(), onChange)
+                HudDial(st, Modifier.weight(1f).fillMaxHeight(), onChange)
+            }
+        }
+        PosterTorch(st, Modifier.weight(1f).fillMaxHeight()) { Sys.torch(c, !st.torch); onChange() }
+    }
+}
+
+/** CBRPNK board: the radios. */
+@Composable
+private fun NavyBoard(st: SysState, modifier: Modifier, onChange: () -> Unit) {
+    val c = LocalContext.current
+    Column(modifier.clip(RoundedCornerShape(18.u())).background(Navy).padding(14.u())) {
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.Top) {
+                    P("SG—SYS", FAnton, 36, Color(0xFFE9E9EE), 0.02f, lh = 1f)
+                    Box(Modifier.padding(start = 3.u(), top = 4.u()).size(7.u()).background(Poster, CircleShape))
+                }
+                P("RADIOS // LINKS // ON YOUR TERMS. THE PHONE ANSWERS TO STUPIDGIANT.", FMono, 6, Poster, 0.04f, lines = 2, modifier = Modifier.padding(top = 4.u(), end = 6.u()))
+            }
+            // the big arrow: all of Android's settings
+            Canvas(Modifier.size(44.u()).tap { Sys.open(c, Settings.ACTION_SETTINGS) }) {
+                val w = size.width
+                val t = w * 0.26f
+                val p = Path().apply {
+                    moveTo(w * 0.18f, 0f); lineTo(w, 0f); lineTo(w, w * 0.82f); lineTo(w - t, w * 0.82f)
+                    lineTo(w - t, t * 1.4f); lineTo(t * 0.75f, w); lineTo(0f, w - t * 0.75f); lineTo(w - t * 1.4f, t)
+                    lineTo(w * 0.18f, t); close()
+                }
+                drawPath(p, Color(0xFFD9D9DE))
+            }
+        }
+        Box(Modifier.weight(1f))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Radio("WI-FI", st.wifi, if (st.link == "WIFI") "LINKED" else if (st.wifi) "ON" else "OFF") {
+                Sys.open(c, Settings.Panel.ACTION_WIFI); onChange()
+            }
+            Radio("BLUETOOTH", st.bt, if (st.bt) "ON" else "OFF") { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS); onChange() }
+            Radio("DATA", st.link == "CELL", st.link) { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY); onChange() }
+        }
+        Box(Modifier.padding(vertical = 8.u()).fillMaxWidth().height(1.dp).background(Color(0x44FFFFFF)))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            P("#${Build.MODEL.uppercase().replace(" ", "")}", FMono, 9, Color(0xFFBFC0CC), 0.04f, modifier = Modifier.weight(1f))
+            P("SYS ▸ ${Build.VERSION.RELEASE}", FMono, 7, Color(0xFF8D8FA3), 0.06f)
+        }
+    }
+}
+
+@Composable
+private fun Radio(name: String, on: Boolean, state: String, onTap: () -> Unit) {
+    Column(Modifier.tap(name) { onTap() }) {
+        P(name, FArchivo, 10, Color(0xFFE9E9EE), 0.04f)
+        Box(Modifier.height(5.u()))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // the pill from the reference: outline with a sliding knob
+            Box(
+                Modifier.width(30.u()).height(13.u()).border(1.5.dp, if (on) Color(0xFFE9E9EE) else Color(0x66E9E9EE), RoundedCornerShape(50)).padding(2.u()),
+                contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+            ) { Box(Modifier.width(13.u()).fillMaxHeight().background(if (on) Poster else Color(0x66E9E9EE), RoundedCornerShape(50))) }
+            Box(Modifier.width(5.u()))
+            P(state, FMono, 8, if (on) Poster else Color(0xFF8D8FA3), 0.06f)
+        }
+    }
+}
+
+/** RAD sticker: ringer and Do Not Disturb. */
+@Composable
+private fun CreamLabel(st: SysState, modifier: Modifier, onChange: () -> Unit) {
+    val c = LocalContext.current
+    val (mode, kanji) = when (st.ringer) {
+        AudioManager.RINGER_MODE_SILENT -> "SILENT" to "静音"
+        AudioManager.RINGER_MODE_VIBRATE -> "VIBRATE" to "振動"
+        else -> "RING" to "通常"
+    }
+    Column(modifier.clip(RoundedCornerShape(18.u())).background(Cream).tap { Sys.cycleRinger(c); onChange() }) {
+        Row(Modifier.padding(start = 10.u(), end = 10.u(), top = 10.u()), verticalAlignment = Alignment.CenterVertically) {
+            P("MODE", FArchivo, 17, Screen0, modifier = Modifier.weight(1f))
+            P(kanji, FPixel, 15, Screen0)
+        }
+        Box(Modifier.padding(top = 6.u()).fillMaxWidth(0.82f).background(Screen0).padding(start = 10.u(), top = 3.u(), bottom = 3.u())) {
+            P(mode, FArchivo, 13, Cream, 0.06f)
+        }
+        Column(Modifier.padding(horizontal = 10.u(), vertical = 6.u())) {
+            Row(
+                Modifier.tap("dnd") { Sys.toggleDnd(c); onChange() },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                P("DND:", FMono, 8, Screen0)
+                Box(Modifier.width(4.u()))
+                P(if (st.dnd) "ON ●" else "OFF ○", FMono, 8, if (st.dnd) Poster else Screen0)
+            }
+            P("Part No: SG-${Build.VERSION.SDK_INT}", FMono, 7, Color(0xFF3B3326))
+        }
+        Box(Modifier.weight(1f))
+        Box(Modifier.padding(start = 10.u(), bottom = 10.u())) { Barcode(80, 16, Screen0) }
+    }
+}
+
+/** HUD dial: drag up/down for brightness, along the ruler for volume, tap AUTO. */
+@Composable
+private fun HudDial(st: SysState, modifier: Modifier, onChange: () -> Unit) {
+    val c = LocalContext.current
+    var bright by remember { mutableFloatStateOf(st.bright) }
+    var vol by remember { mutableFloatStateOf(st.vol) }
+    var dragging by remember { mutableStateOf(false) }
+    if (!dragging) { bright = st.bright; vol = st.vol }
+    val ink = Color(0xFF1C1C1C)
+    Column(modifier.clip(RoundedCornerShape(18.u())).background(Hud).padding(8.u())) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.border(1.dp, ink).padding(horizontal = 3.u())) { P("${(bright * 100).roundToInt()}".padStart(3, '0'), FMono, 8, ink) }
+            Box(Modifier.weight(1f))
+            Box(
+                Modifier.border(1.dp, ink).background(if (st.auto) ink else Color.Transparent)
+                    .tap("auto") { Sys.toggleAuto(c); onChange() }.padding(horizontal = 3.u()),
+            ) { P("AUTO", FMono, 8, if (st.auto) Hud else ink) }
+        }
+        // the dial
+        Canvas(
+            Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.u())
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragStart = { if (!Sys.canWrite(c)) Sys.askWrite(c) else dragging = true },
+                        onDragEnd = { dragging = false; onChange() },
+                        onDragCancel = { dragging = false },
+                    ) { ch, d ->
+                        if (!dragging) return@detectDragGestures
+                        ch.consume()
+                        bright = (bright - d.y / (size.height * 1.4f)).coerceIn(0.01f, 1f)
+                        Sys.setBrightness(c, bright)
+                    }
+                },
+        ) {
+            val r = size.minDimension * 0.42f
+            val ctr = center
+            drawCircle(ink, r, ctr, style = Stroke(1.5.dp.toPx()))
+            // brightness arc around the dial
+            drawArc(
+                ink, 135f, 270f * bright, false,
+                Offset(ctr.x - r - 5.dp.toPx(), ctr.y - r - 5.dp.toPx()), Size((r + 5.dp.toPx()) * 2, (r + 5.dp.toPx()) * 2),
+                style = Stroke(3.dp.toPx(), cap = StrokeCap.Butt),
+            )
+            val k = r * 0.22f
+            drawCircle(ink, k * 0.5f, ctr, style = Stroke(1.5.dp.toPx()))
+            drawLine(ink, Offset(ctr.x - k * 1.4f, ctr.y), Offset(ctr.x - k * 0.5f, ctr.y), 1.5.dp.toPx())
+            drawLine(ink, Offset(ctr.x + k * 0.5f, ctr.y), Offset(ctr.x + k * 1.4f, ctr.y), 1.5.dp.toPx())
+            drawLine(ink, Offset(ctr.x, ctr.y - k * 1.4f), Offset(ctr.x, ctr.y - k * 0.5f), 1.5.dp.toPx())
+        }
+        P("BRT ▲▼   VOL ◀▶", FMono, 6, ink, 0.04f, modifier = Modifier.align(Alignment.CenterHorizontally))
+        // the ruler: media volume
+        Canvas(
+            Modifier.fillMaxWidth().height(20.u())
+                .pointerInput(Unit) {
+                    detectTapGestures { p -> vol = (p.x / size.width).coerceIn(0f, 1f); Sys.setVolume(c, vol); onChange() }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { dragging = true },
+                        onDragEnd = { dragging = false; onChange() },
+                    ) { ch, _ ->
+                        ch.consume()
+                        vol = (ch.position.x / size.width).coerceIn(0f, 1f)
+                        Sys.setVolume(c, vol)
+                    }
+                },
+        ) {
+            val n = 20
+            for (i in 0..n) {
+                val x = size.width * i / n
+                val tall = i % 5 == 0
+                drawLine(ink, Offset(x, size.height), Offset(x, size.height * if (tall) 0.35f else 0.6f), 1.dp.toPx())
+            }
+            val x = size.width * vol
+            drawRect(ink, Offset(x - 2.dp.toPx(), 0f), Size(4.dp.toPx(), size.height * 0.55f))
+        }
+    }
+}
+
+/** The wave poster: the torch. Lit orange when on. */
+@Composable
+private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
+    val bg = if (st.torch) Poster else Color(0xFF2A1408)
+    val ink = if (st.torch) Screen0 else Poster
+    Column(modifier.clip(RoundedCornerShape(18.u())).background(bg).tap { onTap() }.padding(10.u())) {
+        P("light", FArchivo, 26, ink, -0.02f, lh = 1f)
+        P(if (st.torch) "TORCH ● ON" else "TORCH ○ OFF", FMono, 7, ink, 0.06f, modifier = Modifier.padding(top = 4.u()))
+        Box(Modifier.weight(1f))
+        Row(verticalAlignment = Alignment.Bottom) {
+            // vertical catalogue number, like the poster's side text
+            P("SG-01", FMono, 8, ink, 0.1f, modifier = Modifier.graphicsLayer { rotationZ = -90f }.padding(bottom = 18.u()))
+            Box(Modifier.weight(1f))
+        }
+        P("懐", FPixel, 44, ink, lh = 1f)
+        P("中", FPixel, 44, ink, lh = 1f)
+        P("電", FPixel, 44, ink, lh = 1f)
+        P("灯", FPixel, 44, ink, lh = 1f)
+    }
+}
+
+private data class Mini(val name: String, val on: Boolean = false, val act: () -> Unit)
+
+/** A row of small chips for the rest. */
+@Composable
+private fun Minis(st: SysState, onChange: () -> Unit) {
+    val c = LocalContext.current
+    val chips = listOf(
+        Mini("ROTATE", st.rotate) { Sys.toggleRotate(c); onChange() },
+        Mini("NFC") { Sys.open(c, Settings.Panel.ACTION_NFC) },
+        Mini("HOTSPOT") { Sys.open(c, "android.settings.TETHER_SETTINGS") },
+        Mini("PLANE") { Sys.open(c, Settings.ACTION_AIRPLANE_MODE_SETTINGS) },
+        Mini("GPS") { Sys.open(c, Settings.ACTION_LOCATION_SOURCE_SETTINGS) },
+        Mini("BATTERY") { Sys.open(c, Intent.ACTION_POWER_USAGE_SUMMARY) },
+        Mini("SHADE") { Shade.open(c) },
+    )
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.u())) {
+        items(chips, key = { it.name }) { (name, on, act) ->
+            Box(
+                Modifier.background(if (on) Led else Color(0xFF141414), RoundedCornerShape(10.u()))
+                    .border(1.dp, if (on) Led else Color(0xFF2C2C2C), RoundedCornerShape(10.u()))
+                    .tap(name) { act() }
+                    .padding(horizontal = 12.u(), vertical = 9.u()),
+            ) { P(name, FPixel, 13, if (on) Screen0 else Color(0xFFBBBBBB), 0.04f) }
+        }
+    }
+}
+
+/* ---- notification boards ---- */
+
+/** A dark LED board: dot grid behind, an accent edge on the left. */
+@Composable
+private fun Board(accent: Color, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Box(modifier.fillMaxWidth().clip(RoundedCornerShape(16.u())).background(Screen0)) {
+        Canvas(Modifier.matchParentSize()) {
+            val step = 4.dp.toPx()
+            var y = step / 2
+            while (y < size.height) {
+                var x = step / 2
+                while (x < size.width) { drawCircle(Color(0xFF141414), 0.7.dp.toPx(), Offset(x, y)); x += step }
+                y += step
+            }
+            drawRect(accent, Offset.Zero, Size(3.dp.toPx(), size.height))
+        }
+        Column(Modifier.padding(start = 16.u(), end = 14.u(), top = 12.u(), bottom = 12.u())) { content() }
+    }
+}
+
+private val QUICK = listOf("👍", "OK", "On my way", "Later!", "Call you soon")
+private val SNOOZE = listOf("15M" to 15L, "1H" to 60L, "3H" to 180L, "TONIGHT" to -1L, "TOMORROW" to -2L)
+
+private fun snoozeMs(code: Long): Long {
+    if (code > 0) return code * 60_000L
+    val cal = java.util.Calendar.getInstance()
+    if (code == -1L) {
+        cal.set(java.util.Calendar.HOUR_OF_DAY, 21); cal.set(java.util.Calendar.MINUTE, 0)
+        if (cal.timeInMillis < System.currentTimeMillis()) cal.add(java.util.Calendar.DAY_OF_YEAR, 1)
+    } else {
+        cal.add(java.util.Calendar.DAY_OF_YEAR, 1); cal.set(java.util.Calendar.HOUR_OF_DAY, 9); cal.set(java.util.Calendar.MINUTE, 0)
+    }
+    return (cal.timeInMillis - System.currentTimeMillis()).coerceAtLeast(60_000L)
+}
+
+@Composable
+private fun NotifCard(sbn: StatusBarNotification) {
+    val c = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val accent = Notifs.accent(sbn.packageName)
+    val app = remember(sbn.packageName) { Notifs.app(c, sbn.packageName) }
+    val title = Notifs.title(sbn)
+    val lines = Notifs.lines(sbn)
+    val reply = remember(sbn.key, sbn.postTime) { Notifs.replyAction(sbn) }
+    val extras = remember(sbn.key, sbn.postTime) { Notifs.extraActions(sbn) }
+    val avatar = remember(sbn.key, sbn.postTime) {
+        try { sbn.notification.getLargeIcon()?.loadDrawable(c)?.toBitmap(96, 96)?.asImageBitmap() } catch (_: Exception) { null }
+    }
+    var open by remember { mutableStateOf<String?>(null) } // "reply" | "snooze"
+    var text by remember { mutableStateOf("") }
+    var sent by remember { mutableStateOf<String?>(null) }
+    val dx = remember { Animatable(0f) }
+    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(sbn.postTime))
+
+    fun send(t: String) {
+        if (t.isBlank()) return
+        if (Notifs.reply(c, sbn, t.trim())) { sent = t.trim(); text = ""; open = null }
+    }
+
+    Box(
+        Modifier.fillMaxWidth()
+            .graphicsLayer { translationX = dx.value; alpha = 1f - (abs(dx.value) / (size.width * 0.9f)).coerceIn(0f, 1f) }
+            .pointerInput(sbn.key) {
+                // flick it either way to clear it
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        scope.launch {
+                            if (abs(dx.value) > size.width * 0.32f && sbn.isClearable) {
+                                dx.animateTo(if (dx.value > 0) size.width * 1.2f else -size.width * 1.2f, tween(160))
+                                Notifs.dismiss(sbn)
+                            } else dx.animateTo(0f, spring(dampingRatio = 0.7f))
+                        }
+                    },
+                ) { ch, d -> ch.consume(); scope.launch { dx.snapTo(dx.value + d) } }
+            },
+    ) {
+        Board(accent) {
+            // header: LED app tag + time
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.u()).background(accent, RoundedCornerShape(1.u())))
+                Box(Modifier.width(7.u()))
+                P(app.uppercase(), FPixel, 12, accent, 0.08f, modifier = Modifier.weight(1f))
+                P(time, FPixel, 12, Color(0xFF666666))
+            }
+            Box(Modifier.height(6.u()))
+            Row(Modifier.fillMaxWidth().tap(sbn.key) { Notifs.open(c, sbn) }, verticalAlignment = Alignment.Top) {
+                Column(Modifier.weight(1f)) {
+                    if (title.isNotBlank()) P(title, FPixel, 21, C.Paper, lh = 1.1f)
+                    lines.forEach { l -> P(l, FPixel, 14, Color(0xFFC9C9C9), lines = if (lines.size == 1) 4 else 2, lh = 1.25f) }
+                    sent?.let { P("↳ YOU: $it", FPixel, 13, accent, lines = 2) }
+                }
+                if (avatar != null) {
+                    Box(Modifier.width(10.u()))
+                    Image(avatar, null, Modifier.size(38.u()).clip(CircleShape), contentScale = ContentScale.Crop)
+                }
+            }
+            Box(Modifier.height(10.u()))
+            // action chips
+            Row(horizontalArrangement = Arrangement.spacedBy(6.u()), verticalAlignment = Alignment.CenterVertically) {
+                if (reply != null) Chip("↩ REPLY", open == "reply", accent) { open = if (open == "reply") null else "reply" }
+                extras.forEach { a -> Chip(a.title.toString().uppercase().take(14), false, accent) { Notifs.act(c, a) } }
+                Chip("Zz", open == "snooze", accent) { open = if (open == "snooze") null else "snooze" }
+            }
+            AnimatedVisibility(open == "reply", enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column(Modifier.padding(top = 10.u())) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                        items(QUICK) { q -> Chip(q, false, accent) { send(q) } }
+                    }
+                    Box(Modifier.height(8.u()))
+                    Row(
+                        Modifier.fillMaxWidth().background(Color(0xFF151515), RoundedCornerShape(12.u()))
+                            .border(1.dp, accent.copy(alpha = 0.5f), RoundedCornerShape(12.u()))
+                            .padding(start = 12.u(), end = 6.u(), top = 6.u(), bottom = 6.u()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (text.isEmpty()) P("TYPE A REPLY…", FPixel, 13, Color(0xFF555555))
+                            BasicTextField(
+                                text, { text = it },
+                                textStyle = TextStyle(fontFamily = FPixel, fontSize = 15.us(), color = C.Paper),
+                                cursorBrush = SolidColor(accent),
+                                maxLines = 4,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Box(
+                            Modifier.size(36.u()).background(if (text.isBlank()) Color(0xFF2A2A2A) else accent, CircleShape)
+                                .tap("send") { send(text) },
+                            contentAlignment = Alignment.Center,
+                        ) { P("▸", FArchivo, 16, Screen0) }
+                    }
+                }
+            }
+            AnimatedVisibility(open == "snooze", enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                LazyRow(Modifier.padding(top = 10.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                    items(SNOOZE) { (label, code) -> Chip(label, false, Led) { Notifs.snooze(sbn, snoozeMs(code)) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Chip(label: String, on: Boolean, accent: Color, onTap: () -> Unit) {
+    Box(
+        Modifier.background(if (on) accent else Color(0xFF161616), RoundedCornerShape(50))
+            .border(1.dp, if (on) accent else Color(0xFF2E2E2E), RoundedCornerShape(50))
+            .tap(label) { onTap() }
+            .padding(horizontal = 11.u(), vertical = 6.u()),
+    ) { P(label, FPixel, 12, if (on) Screen0 else Color(0xFFD0D0D0), 0.04f) }
+}
