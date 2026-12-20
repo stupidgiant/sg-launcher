@@ -70,7 +70,7 @@ private const val REQ_CONFIGURE = 4201
 
 class MainActivity : ComponentActivity() {
 
-    private val photoPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+    private val photoPermission = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         Ui.photosTick.intValue++
     }
 
@@ -96,7 +96,7 @@ class MainActivity : ComponentActivity() {
                 ?.let { best -> window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId } }
         }
         setContent {
-            Root(requestPhotos = { photoPermission.launch(Manifest.permission.READ_MEDIA_IMAGES) })
+            Root(requestPhotos = { photoPermission.launch(arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VIDEO)) })
         }
         if (!handleSpotify(intent) && intent?.action == Buzz.OPEN_TODAY) Ui.todayTick.intValue++
         Buzz.schedule(this)
@@ -247,7 +247,7 @@ fun Root(requestPhotos: () -> Unit) {
     LaunchedEffect(Ui.todayTick.intValue) { if (Ui.todayTick.intValue > 0) { hubTab.intValue = 0; screen = Screen.Today } }
     LaunchedEffect(Ui.albumsTick.intValue) { if (Ui.albumsTick.intValue > 0) screen = Screen.Albums }
     LaunchedEffect(Ui.idsTick.intValue) { if (Ui.idsTick.intValue > 0) screen = Screen.Ids }
-    LaunchedEffect(Unit) { if (!photosGranted(ctx)) requestPhotos() }
+    LaunchedEffect(Unit) { if (!photosGranted(ctx) || !TodayRender.videosGranted(ctx)) requestPhotos() }
 
     val pager = rememberPagerState(initialPage = 1) { PAGES.size }
     var last by remember { mutableStateOf(screen) }
