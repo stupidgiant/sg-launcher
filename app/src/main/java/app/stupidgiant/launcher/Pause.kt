@@ -1,5 +1,6 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.foundation.layout.size
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
@@ -74,6 +75,77 @@ object Pause {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
         )
     }
+}
+
+/**
+ * Today's Everyday waiting in Pictures/Everydays (an animation first, else a still). When it's
+ * there and not posted yet, Instagram skips the wait and the pause page offers to post it.
+ * Past midnight still counts as the day before, since late uploads are the whole point.
+ */
+object TodayRender {
+    class Render(val uri: android.net.Uri, val name: String, val video: Boolean)
+
+    private const val PREFS = "today_render"
+
+    fun videosGranted(c: Context) =
+        androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.READ_MEDIA_VIDEO) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    /** The day an upload belongs to: before 5 am it's still yesterday's piece. */
+    private fun days(): Set<LocalDate> {
+        val now = java.time.LocalDateTime.now()
+        val d = now.toLocalDate()
+        return if (now.hour < 5) setOf(d, d.minusDays(1)) else setOf(d)
+    }
+
+    private fun scan(c: Context, uri: android.net.Uri, video: Boolean, want: Set<LocalDate>): Render? {
+        val named = Regex("""^(\d{2})\.(\d{2})\.(\d{2})""")
+        val id = android.provider.MediaStore.MediaColumns._ID
+        val name = android.provider.MediaStore.MediaColumns.DISPLAY_NAME
+        val mod = android.provider.MediaStore.MediaColumns.DATE_MODIFIED
+        val rel = android.provider.MediaStore.MediaColumns.RELATIVE_PATH
+        c.contentResolver.query(uri, arrayOf(id, name, mod), "$rel LIKE ?", arrayOf("${Config.EVERYDAYS_PATH}%"), "$mod DESC")?.use {
+            var n = 0
+            while (it.moveToNext() && n++ < 40) {
+                val file = it.getString(1) ?: ""
+                val byName = named.find(file)?.destructured?.let { (m, d, y) ->
+                    runCatching { LocalDate.of(2000 + y.toInt(), m.toInt(), d.toInt()) }.getOrNull()
+                }
+                val byTime = java.time.Instant.ofEpochSecond(it.getLong(2)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+                if ((byName ?: byTime) in want || byTime in want && byName == null) {
+                    return Render(android.content.ContentUris.withAppendedId(uri, it.getLong(0)), file, video)
+                }
+            }
+        }
+        return null
+    }
+
+    fun find(c: Context): Render? = try {
+        val want = days()
+        (if (videosGranted(c)) scan(c, android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, want) else null)
+            ?: (if (photosGranted(c)) scan(c, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, want) else null)
+    } catch (_: Exception) { null }
+
+    fun posted(c: Context, r: Render) = c.getSharedPreferences(PREFS, 0).getString("posted", null) == r.uri.toString()
+
+    /** Today's render, only if it still needs posting. */
+    fun pending(c: Context): Render? = find(c)?.takeIf { !posted(c, it) }
+
+    /** Straight into Instagram's share screen with the file (Reel / Post / Story). */
+    fun post(c: Context, r: Render) {
+        c.getSharedPreferences(PREFS, 0).edit().putString("posted", r.uri.toString()).apply()
+        val send = Intent(Intent.ACTION_SEND).setType(if (r.video) "video/*" else "image/*")
+            .putExtra(Intent.EXTRA_STREAM, r.uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            c.startActivity(Intent(send).setPackage("com.instagram.android"))
+        } catch (_: Exception) {
+            c.startActivity(Intent.createChooser(send, "Post today's render").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+
+    fun thumb(c: Context, r: Render): ImageBitmap? = try {
+        c.contentResolver.loadThumbnail(r.uri, android.util.Size(720, 720), null).asImageBitmap()
+    } catch (_: Exception) { null }
 }
 
 private val PROMPTS = listOf(
@@ -174,18 +246,37 @@ fun PauseScreen(go: (Screen) -> Unit) {
     val prompt = p.text
     val night = Pause.night()
     val clock = remember { "%02d:%02d".format(LocalTime.now().hour, LocalTime.now().minute) }
+    // today's render still to post? then no waiting: this is work, not the feed
+    val render by produceState<TodayRender.Render?>(null, pkg) {
+        value = if (pkg == "com.instagram.android") withContext(Dispatchers.IO) { TodayRender.pending(ctx) } else null
+    }
+    val renderThumb by produceState<ImageBitmap?>(null, render) { value = render?.let { r -> withContext(Dispatchers.IO) { TodayRender.thumb(ctx, r) } } }
     var wait by remember { mutableIntStateOf(5) }
-    LaunchedEffect(pkg) { wait = 5; while (wait > 0) { delay(1000); wait-- } }
+    LaunchedEffect(pkg, render) { if (render != null) { wait = 0; return@LaunchedEffect }; wait = 5; while (wait > 0) { delay(1000); wait-- } }
+    fun postIt() {
+        val r = render ?: return
+        Pause.passed = pkg
+        Pause.pkg.value = null
+        TodayRender.post(ctx, r)
+    }
 
     Box(Modifier.fillMaxSize()) {
         // what you made
-        Tile(6, 40, 378, 430, C.Ink, border = 2, borderColor = C.Dim) {
-            mem?.image?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        val r = render
+        Tile(6, 40, 378, 430, C.Ink, border = 2, borderColor = if (r != null) C.Lime else C.Dim, onClick = if (r != null) ({ postIt() }) else null) {
+            (if (r != null) renderThumb else mem?.image)?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
             Box(Modifier.align(Alignment.TopStart).padding(8.u()).background(C.Lime)) {
-                Box(Modifier.padding(horizontal = 8.u(), vertical = 3.u())) { Txt(mem?.title ?: "IT'S LATE", FMono, 9, C.Ink, 0.12f) }
+                Box(Modifier.padding(horizontal = 8.u(), vertical = 3.u())) {
+                    Txt(if (r != null) (if (r.video) "TODAY'S ANIMATION · READY" else "TODAY'S RENDER · READY") else mem?.title ?: "IT'S LATE", FMono, 9, C.Ink, 0.12f)
+                }
+            }
+            if (r != null && r.video) {
+                Box(Modifier.align(Alignment.Center).size(64.u()).background(C.Lime, androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
+                    Txt("▶", FArchivo, 26, C.Ink)
+                }
             }
             Box(Modifier.align(Alignment.BottomStart).background(C.Ink).padding(horizontal = 10.u(), vertical = 6.u())) {
-                Txt(mem?.sub ?: "NO PICTURE TONIGHT", FMono, 8, C.Paper, 0.1f)
+                Txt(if (r != null) r.name.uppercase() else mem?.sub ?: "NO PICTURE TONIGHT", FMono, 8, C.Paper, 0.1f)
             }
         }
 
@@ -235,6 +326,21 @@ fun PauseScreen(go: (Screen) -> Unit) {
             Abs(l = 8, b = 4) { Txt(if (am) "TODAY'S TASKS" else "LOCK THE PHONE", FMono, 7, C.Paper, 0.1f) }
         }
 
+        // today's piece is waiting: post it in one tap, or just go in
+        if (r != null) {
+            Tile(6, 764, 250, 58, C.Lime, onClick = { postIt() }) {
+                Abs(l = 14, t = 8) { Txt("POST IT ▸", FAnton, 28, C.Ink, 0f, 1.1f) }
+                Abs(r = 12, t = 22) { Txt(if (r.video) "REEL · POST · STORY" else "POST · STORY", FMono, 7, C.Ink, 0.08f) }
+            }
+            Tile(260, 764, 124, 58, C.Ink, border = 2, borderColor = C.Dim, onClick = {
+                Pause.passed = pkg
+                Pause.pkg.value = null
+                if (!Apps.launchPkg(ctx, pkg ?: return@Tile)) app?.let { Doom.openWeb(ctx, it) }
+            }) {
+                Abs(l = 10, t = 10) { Txt("JUST OPEN", FArchivo, 14, C.Grey, 0.04f) }
+                Abs(l = 10, b = 8) { Txt("NO WAIT TODAY", FMono, 7, C.Dim, 0.1f) }
+            }
+        } else
         // the way through: same limits as always, just a breath first
         Tile(6, 764, 378, 58, if (wait > 0) C.Panel else C.Ink, border = 2, borderColor = C.Dim, onClick = {
             if (wait > 0 || pkg == null) return@Tile
