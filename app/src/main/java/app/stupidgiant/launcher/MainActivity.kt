@@ -175,6 +175,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        SignalListener.sync(this)
         stoppedSinceResume = false
         Backup.start(this)
         EverydayCounter.refresh(this)
