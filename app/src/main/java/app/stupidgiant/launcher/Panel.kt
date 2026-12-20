@@ -717,7 +717,8 @@ private fun Deck(st: SysState, onChange: () -> Unit) {
                 HudDial(st, Modifier.weight(1f).fillMaxHeight(), onChange)
             }
         }
-        PosterTorch(st, Modifier.weight(1f).fillMaxHeight()) { Sys.torch(c, !st.torch); onChange() }
+        // reads the live state: the tap handler outlives the screen it was made with
+        PosterTorch(st, Modifier.weight(1f).fillMaxHeight()) { Sys.torch(c, !Sys.torchOn); onChange() }
     }
 }
 
@@ -897,40 +898,50 @@ private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
     val c = LocalContext.current
     val dims = remember { Sys.torchMax(c) > 1 }
     var level by remember { mutableFloatStateOf(Sys.torchLevel) }
-    val bg = if (st.torch) Poster else Color(0xFF2A1408)
-    val ink = if (st.torch) Screen0 else Poster
+    var held by remember { mutableStateOf(false) }
+    val on = st.torch || held
+    // the orange fills the card from the bottom up to the strength, like a slider
+    val fill by androidx.compose.animation.core.animateFloatAsState(
+        if (on) (if (dims) level else 1f) else 0f, spring(dampingRatio = 0.9f, stiffness = 900f), label = "torch",
+    )
+    val ink = if (on) Color(0xFFFFE9DC) else Poster
     Box(
-        modifier.clip(RoundedCornerShape(18.u())).background(bg).tap { onTap() }
-            // slide up and down on it: top is full power (if the phone's flash can dim)
+        modifier.clip(RoundedCornerShape(18.u())).background(Color(0xFF2A1408))
+            .tap { onTap() }
+            // drag anywhere on it: up = brighter, all the way down = off
             .pointerInput(dims) {
-                if (!dims) return@pointerInput
-                detectVerticalDragGestures { ch, _ ->
+                detectVerticalDragGestures(
+                    onDragStart = { held = true },
+                    onDragEnd = { held = false },
+                    onDragCancel = { held = false },
+                ) { ch, _ ->
                     ch.consume()
-                    level = (1f - ch.position.y / size.height).coerceIn(0.05f, 1f)
-                    Sys.torchStrength(c, level)
+                    val f = 1f - ch.position.y / size.height
+                    if (f < 0.06f) {
+                        if (Sys.torchOn) Sys.torch(c, false)
+                        held = false
+                    } else {
+                        level = f.coerceIn(0.06f, 1f)
+                        if (dims) Sys.torchStrength(c, level) else if (!Sys.torchOn) Sys.torch(c, true)
+                        held = true
+                    }
                 }
             },
     ) {
-        if (dims) {
-            // the strength bar down the right edge
-            Box(Modifier.align(Alignment.CenterEnd).padding(end = 6.u(), top = 14.u(), bottom = 14.u()).width(4.u()).fillMaxHeight().background(ink.copy(alpha = 0.25f), RoundedCornerShape(50))) {
-                Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (st.torch) level else 0f).background(ink, RoundedCornerShape(50)))
-            }
-        }
-    Column(Modifier.fillMaxSize().padding(10.u())) {
-        P("light", FArchivo, 26, ink, -0.02f, lh = 1f)
-        P(if (st.torch) (if (dims) "ON ● ${(level * 100).roundToInt()}%" else "TORCH ● ON") else "TORCH ○ OFF", FMono, 7, ink, 0.06f, modifier = Modifier.padding(top = 4.u()))
-        Box(Modifier.weight(1f))
-        Row(verticalAlignment = Alignment.Bottom) {
-            // vertical catalogue number, like the poster's side text
-            P("SG-01", FMono, 8, ink, 0.1f, modifier = Modifier.graphicsLayer { rotationZ = -90f }.padding(bottom = 18.u()))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(fill).background(Poster))
+        Column(Modifier.fillMaxSize().padding(10.u())) {
+            P("light", FArchivo, 26, ink, -0.02f, lh = 1f)
+            P(
+                if (on) (if (dims) "ON ● ${(level * 100).roundToInt()}%" else "TORCH ● ON") else "TORCH ○ OFF",
+                FMono, 7, ink, 0.06f, modifier = Modifier.padding(top = 4.u()),
+            )
+            P(if (dims) "SLIDE ▲▼" else "TAP ●", FMono, 6, ink.copy(alpha = 0.7f), 0.08f, modifier = Modifier.padding(top = 2.u()))
             Box(Modifier.weight(1f))
+            P("懐", FPixel, 44, ink, lh = 1f)
+            P("中", FPixel, 44, ink, lh = 1f)
+            P("電", FPixel, 44, ink, lh = 1f)
+            P("灯", FPixel, 44, ink, lh = 1f)
         }
-        P("懐", FPixel, 44, ink, lh = 1f)
-        P("中", FPixel, 44, ink, lh = 1f)
-        P("電", FPixel, 44, ink, lh = 1f)
-        P("灯", FPixel, 44, ink, lh = 1f)
-    }
     }
 }
 
