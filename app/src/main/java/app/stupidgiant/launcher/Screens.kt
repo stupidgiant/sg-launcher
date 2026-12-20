@@ -67,7 +67,7 @@ import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 import java.util.Locale
 
-enum class Screen { Rides, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums, Panel }
+enum class Screen { Rides, Journal, Spend, Order, Ids, Pause, Today, Widgets, WidgetPick, SlotPick, Mode, Doom, Inspire, Home, Home2, Drawer, Search, Index, Focus, Setup, Albums, Panel, Inbox }
 
 private fun hm(minutes: Int) = "%d:%02d".format(minutes / 60, minutes % 60)
 /** Big totals: "3H 05M", or "45M" under an hour. */
