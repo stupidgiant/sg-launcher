@@ -1,5 +1,7 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.aspectRatio
 import android.app.ActivityOptions
 import android.app.Notification
 import android.app.NotificationManager
@@ -308,6 +310,29 @@ private object Notifs {
 
     fun act(c: Context, a: Notification.Action) = send(c, a.actionIntent)
 
+    /** The app's own "mark as read" button, if it has one. */
+    fun readAction(sbn: StatusBarNotification): Notification.Action? = sbn.notification.actions?.firstOrNull { a ->
+        a.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ ||
+            a.title?.toString()?.lowercase()?.let { "read" in it || "leíd" in it || "leid" in it || "lu" == it } == true
+    }
+
+    private fun style(sbn: StatusBarNotification) =
+        try { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(sbn.notification) } catch (_: Exception) { null }
+
+    /** How many messages are waiting in it. */
+    fun count(sbn: StatusBarNotification): Int = style(sbn)?.messages?.size ?: 1
+
+    /** The whole conversation it carries: who, what, when. */
+    fun thread(sbn: StatusBarNotification): List<Triple<String, String, String>> {
+        val fmt = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+        val st = style(sbn)
+        val m = st?.messages
+        if (!m.isNullOrEmpty()) {
+            return m.map { Triple(it.person?.name?.toString() ?: "", (it.text ?: "").toString(), fmt.format(java.util.Date(it.timestamp))) }
+        }
+        return lines(sbn).map { Triple("", it, fmt.format(java.util.Date(sbn.postTime))) }
+    }
+
     fun title(sbn: StatusBarNotification): String {
         val e = sbn.notification.extras
         return (e.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE) ?: e.getCharSequence(Notification.EXTRA_TITLE) ?: "").toString()
@@ -345,65 +370,122 @@ private object Notifs {
 
 /* ------------------------------------------------------------------ the panel ---- */
 
-/**
- * Swipe down on Home: the SG panel. Settings deck on top (label / HUD cards), then every
- * notification as a dot-matrix board you can reply to, act on, snooze or flick away.
- */
-@Composable
-fun PanelScreen(go: (Screen) -> Unit) {
-    val ctx = LocalContext.current
-    val app = ctx.applicationContext
-    val items by SignalListener.items.collectAsState()
-    val snoozed by Notifs.snoozed.collectAsState()
-    var st by remember { mutableStateOf(read(app)) }
-    var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { Sys.watchTorch(app) }
-    LaunchedEffect(tick) {
-        while (true) { st = read(app); delay(1200) }
-    }
-    fun poke() { st = read(app); tick++ }
-    BackHandler { go(Screen.Home) }
-    val clearable = items.filter { it.isClearable }
+/** Chat apps whose notifications are conversations, even when they don't say so. */
+private val MSG_PKGS = setOf(
+    "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
+    "org.thoughtcrime.securesms", "com.google.android.apps.messaging", "com.android.mms", "com.samsung.android.messaging",
+    "com.facebook.orca", "com.instagram.android", "com.discord", "com.Slack", "com.google.android.apps.dynamite", "jp.naver.line.android",
+)
 
+private fun isMessage(sbn: StatusBarNotification): Boolean =
+    sbn.packageName in MSG_PKGS || sbn.notification.category == Notification.CATEGORY_MESSAGE ||
+        sbn.notification.extras.containsKey(Notification.EXTRA_MESSAGES)
+
+/** Panels put away by swiping up on their bottom bar, tapping it, or back. */
+@Composable
+private fun PanelFrame(go: (Screen) -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    BackHandler { go(Screen.Home) }
     Box(Modifier.fillMaxSize().background(Color(0xFF050505))) {
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 12.u(), end = 12.u(), top = 46.u(), bottom = 110.u()),
             verticalArrangement = Arrangement.spacedBy(10.u()),
-        ) {
-            item { Deck(st, onChange = { poke() }) }
-            item { Minis(st, onChange = { poke() }) }
+            content = content,
+        )
+        Box(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(70.u())
+                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2050505))))
+                .tap { go(Screen.Home) }
+                .pointerInput(Unit) {
+                    var dy = 0f
+                    detectVerticalDragGestures(onDragStart = { dy = 0f }, onDragEnd = { if (dy < -40f) go(Screen.Home) }) { c, d -> c.consume(); dy += d }
+                },
+            contentAlignment = Alignment.Center,
+        ) { Box(Modifier.width(64.u()).height(5.u()).background(Color(0xFF3A3A3A), RoundedCornerShape(50))) }
+    }
+}
+
+/** Swipe down on the right half of Home: the settings deck, every tile its own label. */
+@Composable
+fun PanelScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext
+    var st by remember { mutableStateOf(read(app)) }
+    var tick by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { Sys.watchTorch(app) }
+    LaunchedEffect(tick) { while (true) { st = read(app); delay(1200) } }
+    fun poke() { st = read(app); tick++ }
+    PanelFrame(go) {
+        item { Deck(st, onChange = { poke() }) }
+        item { TileGrid(st, onChange = { poke() }) }
+    }
+}
+
+/**
+ * Swipe down on the left half of Home: every message from every app as tiles (open one to read
+ * the thread, reply, mark read, snooze), then the rest of the notifications as LED boards.
+ */
+@Composable
+fun InboxScreen(go: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val app = ctx.applicationContext
+    val items by SignalListener.items.collectAsState()
+    val snoozed by Notifs.snoozed.collectAsState()
+    val msgs = items.filter { isMessage(it) }
+    val rest = items.filter { !isMessage(it) }
+    var thread by remember { mutableStateOf<String?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
+        PanelFrame(go) {
             item {
-                Row(Modifier.fillMaxWidth().padding(top = 14.u(), bottom = 2.u()), verticalAlignment = Alignment.Bottom) {
-                    P("INCOMING", FPixel, 26, Led, 0.04f)
+                Row(Modifier.fillMaxWidth().padding(bottom = 2.u()), verticalAlignment = Alignment.Bottom) {
+                    P("MESSAGES", FAnton, 40, C.Paper, 0.01f, lh = 1f)
                     Box(Modifier.width(8.u()))
-                    P(items.size.toString().padStart(2, '0'), FPixel, 14, Color(0xFF6B5420), modifier = Modifier.padding(bottom = 3.u()))
+                    P("受信", FPixel, 14, Led, modifier = Modifier.padding(bottom = 6.u()))
                     Box(Modifier.weight(1f))
-                    if (clearable.isNotEmpty()) {
-                        Box(
-                            Modifier.border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(50))
-                                .tap { clearable.forEach { Notifs.dismiss(it) } }
-                                .padding(horizontal = 12.u(), vertical = 5.u()),
-                        ) { P("CLEAR ALL ✕", FMono, 10, C.Grey, 0.08f) }
-                    }
+                    P(msgs.size.toString().padStart(2, '0'), FPixel, 26, Led)
                 }
             }
             if (!SignalListener.enabled(app)) {
                 item {
-                    Board(Led) {
-                        P("NOTIFICATION ACCESS IS OFF", FPixel, 16, Led)
-                        P("Tap to let the launcher read them", FPixel, 12, C.Grey)
+                    Box(Modifier.tap { Sys.open(app, Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS) }) {
+                        Board(Led) {
+                            P("NOTIFICATION ACCESS IS OFF", FPixel, 16, Led)
+                            P("Tap to let the launcher read them", FPixel, 12, C.Grey)
+                        }
                     }
                 }
-            } else if (items.isEmpty()) {
+            } else if (msgs.isEmpty()) {
                 item {
                     Board(Color(0xFF2A2A2A)) {
-                        P("ALL QUIET", FPixel, 22, Color(0xFF555555))
-                        P("NOTHING WAITING · 静か", FPixel, 12, Color(0xFF3A3A3A))
+                        P("NO MESSAGES", FPixel, 22, Color(0xFF555555))
+                        P("NOBODY'S WRITING · 静か", FPixel, 12, Color(0xFF3A3A3A))
                     }
                 }
             }
-            items(items, key = { it.key }) { sbn -> NotifCard(sbn) }
+            items(msgs.chunked(2), key = { row -> row.joinToString { it.key } }) { row ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.u())) {
+                    row.forEach { sbn -> MsgTile(sbn, Modifier.weight(1f)) { thread = sbn.key } }
+                    if (row.size == 1) Box(Modifier.weight(1f))
+                }
+            }
+            if (rest.isNotEmpty()) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(top = 16.u(), bottom = 2.u()), verticalAlignment = Alignment.Bottom) {
+                        P("EVERYTHING ELSE", FPixel, 20, Led, 0.04f)
+                        Box(Modifier.weight(1f))
+                        val clearable = rest.filter { it.isClearable }
+                        if (clearable.isNotEmpty()) {
+                            Box(
+                                Modifier.border(1.dp, Color(0xFF3A3A3A), RoundedCornerShape(50))
+                                    .tap { clearable.forEach { Notifs.dismiss(it) } }
+                                    .padding(horizontal = 12.u(), vertical = 5.u()),
+                            ) { P("CLEAR ✕", FMono, 10, C.Grey, 0.08f) }
+                        }
+                    }
+                }
+            }
+            items(rest, key = { it.key }) { sbn -> NotifCard(sbn) }
             val later = snoozed.filter { it.until > System.currentTimeMillis() }
             if (later.isNotEmpty()) {
                 item { P("SNOOZED", FPixel, 16, Color(0xFF666666), modifier = Modifier.padding(top = 12.u())) }
@@ -415,21 +497,191 @@ fun PanelScreen(go: (Screen) -> Unit) {
                 }
             }
         }
-        // grab bar: swipe up or tap to put the panel away
-        Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(70.u())
-                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2050505))))
-                .tap { go(Screen.Home) }
-                .pointerInput(Unit) {
-                    var dy = 0f
-                    detectVerticalDragGestures(onDragStart = { dy = 0f }, onDragEnd = { if (dy < -40f) go(Screen.Home) }) { c, d -> c.consume(); dy += d }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            Box(Modifier.width(64.u()).height(5.u()).background(Color(0xFF3A3A3A), RoundedCornerShape(50)))
+        val open = msgs.firstOrNull { it.key == thread }
+        // replied, read or cleared: it's gone, so the sheet goes too
+        LaunchedEffect(open == null) { if (open == null) thread = null }
+        if (open != null) {
+            BackHandler { thread = null }
+            Thread(open) { thread = null }
         }
     }
 }
+
+/* ---- message tiles ---- */
+
+/** Each chat app gets its own sticker, in the deck's palette. */
+private class Skin(val bg: Color, val ink: Color, val band: Color, val bandInk: Color, val kanji: String, val dots: Boolean = false)
+
+private fun skin(pkg: String): Skin = when {
+    pkg.startsWith("com.whatsapp") -> Skin(Cream, Screen0, Screen0, Cream, "話")
+    pkg.contains("telegram") || pkg.contains("challegram") -> Skin(Navy, Color(0xFFE9E9EE), C.Cyan, Screen0, "電")
+    pkg.contains("instagram") -> Skin(Poster, Screen0, Screen0, Poster, "写")
+    pkg.contains("securesms") -> Skin(Hud, Screen0, Screen0, Hud, "信")
+    pkg.contains("messaging") || pkg.contains("mms") -> Skin(Screen0, Led, Led, Screen0, "文", dots = true)
+    pkg.contains("orca") -> Skin(Color(0xFF1B1035), Color(0xFFE6DDFF), C.Purple, C.Paper, "伝")
+    else -> Skin(Screen0, Notifs.accent(pkg), Notifs.accent(pkg), Screen0, "知", dots = true)
+}
+
+@Composable
+private fun MsgTile(sbn: StatusBarNotification, modifier: Modifier, onOpen: () -> Unit) {
+    val c = LocalContext.current
+    val k = skin(sbn.packageName)
+    val app = remember(sbn.packageName) { Notifs.app(c, sbn.packageName) }
+    val title = Notifs.title(sbn)
+    val lines = Notifs.lines(sbn)
+    val count = Notifs.count(sbn)
+    val avatar = rememberAvatar(sbn)
+    val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(sbn.postTime))
+    Column(
+        modifier.height(176.u()).clip(RoundedCornerShape(18.u())).background(k.bg)
+            .then(if (k.dots) Modifier.dotGrid() else Modifier)
+            .tap(sbn.key) { onOpen() },
+    ) {
+        // the black band with the app's name, like INTERNAL-559 on the sticker
+        Row(Modifier.padding(top = 12.u()), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.background(k.band).padding(start = 10.u(), end = 8.u(), top = 2.u(), bottom = 2.u())) {
+                P(app.uppercase(), FArchivo, 11, k.bandInk, 0.06f)
+            }
+            Box(Modifier.weight(1f))
+            P(time, FMono, 9, k.ink, modifier = Modifier.padding(end = 10.u()))
+        }
+        Row(Modifier.padding(start = 10.u(), end = 10.u(), top = 10.u()), verticalAlignment = Alignment.Top) {
+            if (avatar != null) {
+                Image(avatar, null, Modifier.size(34.u()).clip(CircleShape).border(1.5.dp, k.ink, CircleShape), contentScale = ContentScale.Crop)
+                Box(Modifier.width(8.u()))
+            }
+            P(title.ifBlank { app }, FPixel, 17, k.ink, lines = 2, lh = 1.05f, modifier = Modifier.weight(1f))
+        }
+        Box(Modifier.height(6.u()))
+        P(lines.lastOrNull() ?: "", FPixel, 12, k.ink.copy(alpha = 0.78f), lines = 3, lh = 1.2f, modifier = Modifier.padding(horizontal = 10.u()))
+        Box(Modifier.weight(1f))
+        Row(Modifier.padding(start = 10.u(), end = 10.u(), bottom = 10.u()), verticalAlignment = Alignment.Bottom) {
+            P(k.kanji, FPixel, 22, k.ink, lh = 1f)
+            Box(Modifier.weight(1f))
+            if (count > 1) {
+                Box(Modifier.border(1.5.dp, k.ink, RoundedCornerShape(50)).padding(horizontal = 7.u(), vertical = 1.u())) {
+                    P("×$count", FMono, 10, k.ink)
+                }
+            }
+        }
+    }
+}
+
+/** The opened conversation: whole thread, quick replies, a reply box, and the buttons. */
+@Composable
+private fun Thread(sbn: StatusBarNotification, onClose: () -> Unit) {
+    val c = LocalContext.current
+    val k = skin(sbn.packageName)
+    val accent = if (k.bg == Screen0) k.ink else k.bg
+    val app = remember(sbn.packageName) { Notifs.app(c, sbn.packageName) }
+    val title = Notifs.title(sbn)
+    val msgs = Notifs.thread(sbn)
+    val reply = remember(sbn.key, sbn.postTime) { Notifs.replyAction(sbn) }
+    val read = remember(sbn.key, sbn.postTime) { Notifs.readAction(sbn) }
+    val avatar = rememberAvatar(sbn)
+    var text by remember { mutableStateOf("") }
+    var snooze by remember { mutableStateOf(false) }
+    fun send(t: String) { if (t.isNotBlank() && Notifs.reply(c, sbn, t.trim())) { text = ""; onClose() } }
+
+    Box(Modifier.fillMaxSize().background(Color(0xE6000000)).tap { onClose() }) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                .padding(start = 10.u(), end = 10.u(), bottom = 24.u())
+                .clip(RoundedCornerShape(22.u())).background(Screen0)
+                .border(1.dp, Color(0xFF262626), RoundedCornerShape(22.u()))
+                .tap { },
+        ) {
+            // header in the app's sticker colours
+            Row(
+                Modifier.fillMaxWidth().background(k.bg).padding(14.u()),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (avatar != null) {
+                    Image(avatar, null, Modifier.size(44.u()).clip(CircleShape), contentScale = ContentScale.Crop)
+                    Box(Modifier.width(10.u()))
+                }
+                Column(Modifier.weight(1f)) {
+                    Box(Modifier.background(k.band).padding(horizontal = 6.u(), vertical = 1.u())) { P(app.uppercase(), FArchivo, 10, k.bandInk, 0.06f) }
+                    Box(Modifier.height(4.u()))
+                    P(title.ifBlank { app }, FPixel, 22, k.ink, lh = 1.05f)
+                }
+                P(k.kanji, FPixel, 30, k.ink)
+            }
+            // the thread
+            Column(Modifier.fillMaxWidth().dotGrid().padding(14.u())) {
+                msgs.takeLast(8).forEach { (who, body, at) ->
+                    Row(Modifier.padding(vertical = 3.u())) {
+                        P(at, FMono, 9, Color(0xFF555555), modifier = Modifier.width(38.u()).padding(top = 3.u()))
+                        Column(Modifier.weight(1f)) {
+                            if (who.isNotBlank()) P(who.uppercase(), FPixel, 10, accent, 0.06f)
+                            P(body, FPixel, 15, Color(0xFFDADADA), lines = 6, lh = 1.25f)
+                        }
+                    }
+                }
+            }
+            Column(Modifier.padding(start = 14.u(), end = 14.u(), bottom = 14.u())) {
+                if (reply != null) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                        items(QUICK) { q -> Chip(q, false, accent) { send(q) } }
+                    }
+                    Box(Modifier.height(8.u()))
+                    Row(
+                        Modifier.fillMaxWidth().background(Color(0xFF151515), RoundedCornerShape(14.u()))
+                            .border(1.dp, accent.copy(alpha = 0.6f), RoundedCornerShape(14.u()))
+                            .padding(start = 12.u(), end = 6.u(), top = 6.u(), bottom = 6.u()),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                            if (text.isEmpty()) P("REPLY TO ${title.uppercase().take(18)}…", FPixel, 13, Color(0xFF555555))
+                            BasicTextField(
+                                text, { text = it },
+                                textStyle = TextStyle(fontFamily = FPixel, fontSize = 15.us(), color = C.Paper),
+                                cursorBrush = SolidColor(accent), maxLines = 4, modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        Box(
+                            Modifier.size(38.u()).background(if (text.isBlank()) Color(0xFF2A2A2A) else accent, CircleShape).tap("send") { send(text) },
+                            contentAlignment = Alignment.Center,
+                        ) { P("▸", FArchivo, 16, Screen0) }
+                    }
+                    Box(Modifier.height(10.u()))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                    Chip("✓ MARK READ", false, accent) { if (read != null) Notifs.act(c, read) else Notifs.dismiss(sbn); onClose() }
+                    Chip("↗ OPEN", false, accent) { Notifs.open(c, sbn); onClose() }
+                    Chip("Zz", snooze, Led) { snooze = !snooze }
+                    if (sbn.isClearable) Chip("✕", false, accent) { Notifs.dismiss(sbn); onClose() }
+                }
+                AnimatedVisibility(snooze, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                    LazyRow(Modifier.padding(top = 8.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                        items(SNOOZE) { (label, code) -> Chip(label, false, Led) { Notifs.snooze(sbn, snoozeMs(code)); onClose() } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberAvatar(sbn: StatusBarNotification): androidx.compose.ui.graphics.ImageBitmap? {
+    val c = LocalContext.current
+    return remember(sbn.key, sbn.postTime) {
+        try { sbn.notification.getLargeIcon()?.loadDrawable(c)?.toBitmap(96, 96)?.asImageBitmap() } catch (_: Exception) { null }
+    }
+}
+
+/** Faint LED dot grid behind a board or tile. */
+private fun Modifier.dotGrid(color: Color = Color(0xFF141414)) = this.then(
+    Modifier.drawBehind {
+        val step = 4.dp.toPx()
+        var y = step / 2
+        while (y < size.height) {
+            var x = step / 2
+            while (x < size.width) { drawCircle(color, 0.7.dp.toPx(), Offset(x, y)); x += step }
+            y += step
+        }
+    },
+)
 
 /* ---- settings deck ---- */
 
@@ -639,29 +891,143 @@ private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
     }
 }
 
-private data class Mini(val name: String, val on: Boolean = false, val act: () -> Unit)
-
-/** A row of small chips for the rest. */
+/** One designed square for the grid. */
 @Composable
-private fun Minis(st: SysState, onChange: () -> Unit) {
+private fun SysTile(bg: Color, modifier: Modifier, onTap: () -> Unit, content: @Composable () -> Unit) {
+    Box(modifier.aspectRatio(1f).clip(RoundedCornerShape(18.u())).background(bg).tap(bg) { onTap() }) { content() }
+}
+
+/** The rest of the switches, each one its own little label in the deck's style. */
+@Composable
+private fun TileGrid(st: SysState, onChange: () -> Unit) {
     val c = LocalContext.current
-    val chips = listOf(
-        Mini("ROTATE", st.rotate) { Sys.toggleRotate(c); onChange() },
-        Mini("NFC") { Sys.open(c, Settings.Panel.ACTION_NFC) },
-        Mini("HOTSPOT") { Sys.open(c, "android.settings.TETHER_SETTINGS") },
-        Mini("PLANE") { Sys.open(c, Settings.ACTION_AIRPLANE_MODE_SETTINGS) },
-        Mini("GPS") { Sys.open(c, Settings.ACTION_LOCATION_SOURCE_SETTINGS) },
-        Mini("BATTERY") { Sys.open(c, Intent.ACTION_POWER_USAGE_SUMMARY) },
-        Mini("SHADE") { Shade.open(c) },
-    )
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.u())) {
-        items(chips, key = { it.name }) { (name, on, act) ->
-            Box(
-                Modifier.background(if (on) Led else Color(0xFF141414), RoundedCornerShape(10.u()))
-                    .border(1.dp, if (on) Led else Color(0xFF2C2C2C), RoundedCornerShape(10.u()))
-                    .tap(name) { act() }
-                    .padding(horizontal = 12.u(), vertical = 9.u()),
-            ) { P(name, FPixel, 13, if (on) Screen0 else Color(0xFFBBBBBB), 0.04f) }
+    val battery by rememberBattery()
+    val gap = 10.u()
+    val hudInk = Color(0xFF1C1C1C)
+    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // ROTATE: HUD grey, a turning arrow
+            SysTile(Hud, Modifier.weight(1f), { Sys.toggleRotate(c); onChange() }) {
+                Column(Modifier.padding(10.u())) {
+                    Row { P("ROT", FMono, 9, hudInk, 0.1f, modifier = Modifier.weight(1f)); P(if (st.rotate) "AUTO" else "LOCK", FMono, 9, hudInk) }
+                    Canvas(Modifier.fillMaxWidth().weight(1f).padding(8.u())) {
+                        val r = size.minDimension / 2.6f
+                        drawArc(hudInk, -60f, 300f, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(3.dp.toPx()))
+                        val tip = Offset(center.x + r * 0.5f, center.y - r * 0.87f)
+                        drawLine(hudInk, tip, Offset(tip.x - 9.dp.toPx(), tip.y - 4.dp.toPx()), 3.dp.toPx())
+                        drawLine(hudInk, tip, Offset(tip.x - 3.dp.toPx(), tip.y + 9.dp.toPx()), 3.dp.toPx())
+                        if (!st.rotate) drawRect(hudInk, Offset(center.x - 5.dp.toPx(), center.y - 4.dp.toPx()), Size(10.dp.toPx(), 8.dp.toPx()))
+                    }
+                    P("AUTO-ROTATE", FMono, 7, hudInk, 0.06f)
+                }
+            }
+            // NFC: cream sticker with the black band and tap waves
+            SysTile(Cream, Modifier.weight(1f), { Sys.open(c, Settings.Panel.ACTION_NFC) }) {
+                Column(Modifier.padding(top = 10.u())) {
+                    P("NFC", FArchivo, 20, Screen0, modifier = Modifier.padding(horizontal = 10.u()))
+                    Box(Modifier.padding(top = 4.u()).fillMaxWidth(0.8f).background(Screen0).padding(start = 10.u(), top = 2.u(), bottom = 2.u())) {
+                        P("TAP-559", FArchivo, 10, Cream, 0.06f)
+                    }
+                    Canvas(Modifier.fillMaxWidth().weight(1f).padding(10.u())) {
+                        for (i in 1..3) {
+                            val r = size.minDimension * 0.16f * i
+                            drawArc(Screen0, -45f, 90f, false, Offset(size.width * 0.25f - r, center.y - r), Size(r * 2, r * 2), style = Stroke(2.dp.toPx()))
+                        }
+                    }
+                }
+            }
+            // HOTSPOT: navy, orange radio rings
+            SysTile(Navy, Modifier.weight(1f), { Sys.open(c, "android.settings.TETHER_SETTINGS") }) {
+                Column(Modifier.padding(10.u())) {
+                    Row(verticalAlignment = Alignment.Top) {
+                        P("HOTSPOT", FAnton, 15, Color(0xFFE9E9EE), lh = 1f, modifier = Modifier.weight(1f))
+                        Box(Modifier.padding(top = 2.u()).size(5.u()).background(Poster, CircleShape))
+                    }
+                    Canvas(Modifier.fillMaxWidth().weight(1f)) {
+                        drawCircle(Poster, 3.dp.toPx(), center)
+                        for (i in 1..3) drawCircle(Poster.copy(alpha = 1f - i * 0.25f), size.minDimension * 0.13f * i, center, style = Stroke(1.5.dp.toPx()))
+                    }
+                    P("SHARE ▸ LINK", FMono, 7, Color(0xFF8D8FA3), 0.06f)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // PLANE: poster orange, 飛行 big
+            SysTile(Poster, Modifier.weight(1f), { Sys.open(c, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }) {
+                Column(Modifier.padding(10.u())) {
+                    P("air", FArchivo, 18, Screen0, lh = 1f)
+                    Box(Modifier.weight(1f))
+                    P("飛行", FPixel, 30, Screen0, lh = 1f)
+                    P("MODE C50-01", FMono, 7, Screen0, 0.06f)
+                }
+            }
+            // GPS: LED board, crosshair on a grid
+            SysTile(Screen0, Modifier.weight(1f).dotGrid(Color(0xFF1C1C1C)), { Sys.open(c, Settings.ACTION_LOCATION_SOURCE_SETTINGS) }) {
+                Column(Modifier.padding(10.u())) {
+                    Row { P("GPS", FPixel, 14, Led, modifier = Modifier.weight(1f)); P("位置", FPixel, 12, Led) }
+                    Canvas(Modifier.fillMaxWidth().weight(1f).padding(6.u())) {
+                        val r = size.minDimension / 2.4f
+                        drawCircle(Led, r, center, style = Stroke(1.5.dp.toPx()))
+                        drawLine(Led, Offset(center.x - r * 1.3f, center.y), Offset(center.x + r * 1.3f, center.y), 1.dp.toPx())
+                        drawLine(Led, Offset(center.x, center.y - r * 1.3f), Offset(center.x, center.y + r * 1.3f), 1.dp.toPx())
+                        drawCircle(Led, 3.dp.toPx(), center)
+                    }
+                    P("LAT/LON ▸ SET", FPixel, 9, Color(0xFF6B5420))
+                }
+            }
+            // BATTERY: cream with a big number and cell bars
+            SysTile(Color(0xFFDCD9CF), Modifier.weight(1f), { Sys.open(c, Intent.ACTION_POWER_USAGE_SUMMARY) }) {
+                Column(Modifier.padding(10.u())) {
+                    P("BATT", FMono, 9, Screen0, 0.1f)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        P("$battery", FAnton, 34, Screen0, lh = 1f)
+                        P("%", FMono, 11, Screen0, modifier = Modifier.padding(bottom = 4.u()))
+                    }
+                    Box(Modifier.weight(1f))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.u())) {
+                        for (i in 0 until 8) {
+                            Box(Modifier.weight(1f).height(10.u()).background(if (battery > i * 12.5f) Screen0 else Color(0x33000000)))
+                        }
+                    }
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+            // SOUND: HUD grey with a level meter
+            SysTile(Color(0xFF6F6F6C), Modifier.weight(1f), { Sys.open(c, Settings.ACTION_SOUND_SETTINGS) }) {
+                Column(Modifier.padding(10.u())) {
+                    P("SOUND", FAnton, 15, Screen0, lh = 1f)
+                    Box(Modifier.weight(1f))
+                    Row(Modifier.height(34.u()), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.u())) {
+                        for (i in 0 until 7) {
+                            val on = st.vol > i / 7f
+                            Box(Modifier.weight(1f).fillMaxHeight((i + 2) / 9f).background(if (on) Screen0 else Color(0x33000000)))
+                        }
+                    }
+                    P("VOL ${(st.vol * 100).roundToInt()}", FMono, 7, Screen0, 0.06f, modifier = Modifier.padding(top = 3.u()))
+                }
+            }
+            // APPS: navy grid of squares
+            SysTile(Color(0xFF15182E), Modifier.weight(1f), { Sys.open(c, Settings.ACTION_APPLICATION_SETTINGS) }) {
+                Column(Modifier.padding(10.u())) {
+                    P("APPS", FAnton, 15, Color(0xFFE9E9EE), lh = 1f)
+                    Box(Modifier.weight(1f))
+                    for (r in 0 until 3) {
+                        Row(Modifier.padding(top = 3.u()), horizontalArrangement = Arrangement.spacedBy(3.u())) {
+                            for (q in 0 until 4) Box(Modifier.size(9.u()).background(if (r == 1 && q == 2) Poster else Color(0x55E9E9EE)))
+                        }
+                    }
+                }
+            }
+            // SHADE: the phone's own panel, black with a big down arrow
+            SysTile(Color(0xFF111111), Modifier.weight(1f).border(1.dp, Color(0xFF2A2A2A), RoundedCornerShape(18.u())), { Shade.open(c) }) {
+                Column(Modifier.padding(10.u())) {
+                    P("HYPEROS", FMono, 8, C.Grey, 0.1f)
+                    Box(Modifier.weight(1f))
+                    P("↓", FAnton, 40, C.Paper, lh = 1f)
+                    P("SYSTEM SHADE", FMono, 7, C.Grey, 0.06f)
+                }
+            }
         }
     }
 }
@@ -725,23 +1091,7 @@ private fun NotifCard(sbn: StatusBarNotification) {
         if (Notifs.reply(c, sbn, t.trim())) { sent = t.trim(); text = ""; open = null }
     }
 
-    Box(
-        Modifier.fillMaxWidth()
-            .graphicsLayer { translationX = dx.value; alpha = 1f - (abs(dx.value) / (size.width * 0.9f)).coerceIn(0f, 1f) }
-            .pointerInput(sbn.key) {
-                // flick it either way to clear it
-                detectHorizontalDragGestures(
-                    onDragEnd = {
-                        scope.launch {
-                            if (abs(dx.value) > size.width * 0.32f && sbn.isClearable) {
-                                dx.animateTo(if (dx.value > 0) size.width * 1.2f else -size.width * 1.2f, tween(160))
-                                Notifs.dismiss(sbn)
-                            } else dx.animateTo(0f, spring(dampingRatio = 0.7f))
-                        }
-                    },
-                ) { ch, d -> ch.consume(); scope.launch { dx.snapTo(dx.value + d) } }
-            },
-    ) {
+    Box(Modifier.fillMaxWidth()) {
         Board(accent) {
             // header: LED app tag + time
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -768,6 +1118,7 @@ private fun NotifCard(sbn: StatusBarNotification) {
                 if (reply != null) Chip("↩ REPLY", open == "reply", accent) { open = if (open == "reply") null else "reply" }
                 extras.forEach { a -> Chip(a.title.toString().uppercase().take(14), false, accent) { Notifs.act(c, a) } }
                 Chip("Zz", open == "snooze", accent) { open = if (open == "snooze") null else "snooze" }
+                if (sbn.isClearable) Chip("✕", false, accent) { Notifs.dismiss(sbn) }
             }
             AnimatedVisibility(open == "reply", enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Column(Modifier.padding(top = 10.u())) {
