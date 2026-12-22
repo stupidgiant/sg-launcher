@@ -156,21 +156,15 @@ private object Sys {
 
     /** The phone's own brightness ceiling (Xiaomi goes far past 255). */
     fun maxBrightness(c: Context): Int {
-        val base = try {
-            val pm = c.getSystemService(Context.POWER_SERVICE)
-            (pm.javaClass.getMethod("getMaximumScreenBrightnessSetting").invoke(pm) as Int).coerceAtLeast(1)
-        } catch (_: Exception) {
-            val id = c.resources.getIdentifier("config_screenBrightnessSettingMaximum", "integer", "android")
-            if (id != 0) c.resources.getInteger(id).coerceAtLeast(1) else 255
-        }
-        // HyperOS keeps brightness on a much longer scale (2047 or more) than it admits; take the
-        // biggest value we've ever seen it store and round up to the scale that fits it
+        // Android's own scale is 0..255. Only go higher if the phone itself stores a bigger number,
+        // never because of one we wrote (that is how the slider got stuck on bright before).
         val prefs = c.getSharedPreferences("sys_panel", 0)
         val cur = Settings.System.getInt(c.contentResolver, Settings.System.SCREEN_BRIGHTNESS, 0)
-        val seen = maxOf(prefs.getInt("bright_seen", 0), cur)
-        if (seen > prefs.getInt("bright_seen", 0)) prefs.edit().putInt("bright_seen", seen).apply()
-        val xiaomi = Build.MANUFACTURER.lowercase().let { "xiaomi" in it || "redmi" in it || "poco" in it }
-        var m = if (xiaomi) maxOf(base, 2047) else base
+        if (!prefs.contains("bright_ours")) prefs.edit().putInt("bright_ours", cur).apply()
+        val ours = prefs.getInt("bright_ours", cur)
+        var seen = prefs.getInt("bright_max", 255)
+        if (cur > seen && cur != ours) { seen = cur; prefs.edit().putInt("bright_max", cur).apply() }
+        var m = 255
         while (seen > m) m = m * 2 + 1
         return m
     }
@@ -182,7 +176,9 @@ private object Sys {
         if (!canWrite(c)) return
         val cr = c.contentResolver
         Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, (f.coerceIn(0.01f, 1f) * maxBrightness(c)).roundToInt())
+        val v = (f.coerceIn(0.01f, 1f) * maxBrightness(c)).roundToInt().coerceAtLeast(1)
+        c.getSharedPreferences("sys_panel", 0).edit().putInt("bright_ours", v).apply()
+        Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, v)
     }
 
     fun autoBrightness(c: Context) =
@@ -751,7 +747,22 @@ private fun LTile(
     bg: Color, modifier: Modifier, onTap: () -> Unit, onLong: (() -> Unit)? = null,
     content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
-    Box(modifier.clip(RoundedCornerShape(6.u())).background(bg).tap(bg.hashCode() + (onLong?.hashCode() ?: 0), onLong) { onTap() }, content = content)
+    // one detector for the tile's whole life, always calling the newest action: the panel refreshes
+    // every second or so, and restarting the detector then would cancel a hold halfway
+    val tapNow by androidx.compose.runtime.rememberUpdatedState(onTap)
+    val holdNow by androidx.compose.runtime.rememberUpdatedState(onLong)
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box(
+        modifier.clip(RoundedCornerShape(6.u())).background(bg).pointerInput(Unit) {
+            detectTapGestures(
+                onTap = { tapNow() },
+                onLongPress = {
+                    holdNow?.let { h -> haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); h() }
+                },
+            )
+        },
+        content = content,
+    )
 }
 
 private fun inkOn(bg: Color) = if (bg == C.Panel || bg == C.Ink || bg == C.Purple) C.Paper else C.Ink
@@ -796,7 +807,7 @@ fun PanelScreen(go: (Screen) -> Unit) {
                     "wifi" -> WifiSheet(st)
                     "bt" -> BtSheet()
                     "data" -> DataSheet()
-                    else -> OutputSheet { sheet = null }
+                    else -> OutputSheet()
                 }
             }
         }
@@ -807,8 +818,8 @@ fun PanelScreen(go: (Screen) -> Unit) {
 @Composable
 private fun Links(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) {
     val c = LocalContext.current
-    val ssid = remember(st.wifi, st.link) { Links.ssid(c) }
-    val bt = remember(st.bt) { Links.btConnected(c) }
+    val ssid = remember(st) { Links.ssid(c) }
+    val bt = remember(st) { Links.btConnected(c) }
     val carrier = remember { Links.carrier(c) }
     Row(Modifier.fillMaxWidth().height(128.u()), horizontalArrangement = Arrangement.spacedBy(8.u())) {
         LinkTile("WI-FI", if (st.wifi) C.Cyan else C.Panel, st.wifi,
@@ -879,11 +890,11 @@ private fun Sliders(st: SysState, onChange: () -> Unit) {
                 Box(Modifier.weight(1f))
                 // AUTO: the phone's own adaptive brightness
                 Box(
-                    Modifier.background(if (st.auto) C.Ink else Color.Transparent, RoundedCornerShape(50))
-                        .border(1.5.dp, C.Ink, RoundedCornerShape(50))
+                    Modifier.background(C.Ink, RoundedCornerShape(50))
+                        .border(1.5.dp, if (st.auto) C.Lime else C.Dim, RoundedCornerShape(50))
                         .tap("auto") { Sys.toggleAuto(c); onChange() }
                         .padding(horizontal = 10.u(), vertical = 4.u()),
-                ) { P(if (st.auto) "AUTO ●" else "AUTO ○", FMono, 9, if (st.auto) C.Lime else C.Ink, 0.08f) }
+                ) { P(if (st.auto) "AUTO ●" else "AUTO ○", FMono, 9, if (st.auto) C.Lime else C.Paper, 0.08f) }
             }
         }
         TorchFader(st, Modifier.weight(1f).fillMaxHeight()) { Sys.torch(c, !Sys.torchOn); onChange() }
@@ -1089,7 +1100,7 @@ private fun WifiSheet(st: SysState) {
                 Sys.open(c, Settings.Panel.ACTION_WIFI)
             }
         }
-        if (nets.isEmpty()) P("SCANNING…", FMono, 10, C.Grey, 0.08f)
+        if (nets.isEmpty()) P("SCANNING… (NEEDS WI-FI AND LOCATION ON)", FMono, 10, C.Grey, 0.04f, lines = 2)
     }
     Box(Modifier.height(8.u()))
     Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
@@ -1140,8 +1151,9 @@ private fun DataSheet() {
 }
 
 @Composable
-private fun OutputSheet(onDone: () -> Unit) {
+private fun OutputSheet() {
     val c = LocalContext.current
+    val scope = rememberCoroutineScope()
     var outs by remember { mutableStateOf(Audio.outputs(c)) }
     var now by remember { mutableStateOf(Audio.current(c)) }
     LaunchedEffect(Unit) { while (true) { delay(1200); outs = Audio.outputs(c); now = Audio.current(c) } }
@@ -1149,8 +1161,13 @@ private fun OutputSheet(onDone: () -> Unit) {
     outs.forEach { o ->
         val me = o.name.equals(now.name, true) || (o.kind == now.kind && o.kind == "PHONE")
         Row2(o.name, if (me) "PLAYING HERE ●" else o.kind, C.Magenta, me) {
-            if (!Audio.select(c, o)) Audio.openSwitcher(c)
-            now = Audio.current(c)
+            if (!me) scope.launch {
+                // Android often ignores an app moving the sound; check it really went, else open the phone's switcher
+                val asked = Audio.select(c, o)
+                delay(500)
+                now = Audio.current(c)
+                if (!asked || (now.kind != o.kind && !now.name.equals(o.name, true))) Audio.openSwitcher(c)
+            }
         }
     }
     Box(Modifier.height(8.u()))
@@ -1192,9 +1209,12 @@ private object Links {
 
     @android.annotation.SuppressLint("MissingPermission")
     fun bonded(c: Context): List<Dev> = try {
+        val playing = Audio.outputs(c).filter { it.kind == "BLUETOOTH" }.map { it.name }
         if (!hasBt(c)) emptyList()
         else c.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.bondedDevices?.map { d ->
-            val connected = runCatching { d.javaClass.getMethod("isConnected").invoke(d) as Boolean }.getOrDefault(false)
+            // Android has no public "is it connected"; if the hidden one is blocked, anything we can play sound on counts
+            val connected = runCatching { d.javaClass.getMethod("isConnected").invoke(d) as Boolean }.getOrDefault(false) ||
+                playing.any { it.equals(d.name, true) }
             val battery = runCatching { (d.javaClass.getMethod("getBatteryLevel").invoke(d) as Int).takeIf { it in 0..100 } }.getOrNull()
             Dev(d.name ?: d.address, connected, battery)
         } ?: emptyList()
@@ -1246,15 +1266,9 @@ private object Audio {
 
     /** Android's own output switcher (the one in the media player), or Bluetooth settings as a last resort. */
     fun openSwitcher(c: Context) {
-        val tries = listOf(
-            Intent("com.android.settings.panel.action.MEDIA_OUTPUT").putExtra("com.android.settings.panel.extra.PACKAGE_NAME", "com.spotify.music"),
-            Intent("android.settings.panel.action.MEDIA_OUTPUT"),
-            Intent("miui.intent.action.ACTIVITY_MIPLAY_DETAIL"),
-        )
-        for (i in tries) {
-            try { c.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
-        }
-        try { c.sendBroadcast(Intent("com.android.systemui.action.LAUNCH_MEDIA_OUTPUT_DIALOG").setPackage("com.android.systemui").putExtra("package_name", c.packageName)) } catch (_: Exception) {}
+        val shown = Build.VERSION.SDK_INT >= 34 &&
+            try { android.media.MediaRouter2.getInstance(c).showSystemOutputSwitcher() } catch (_: Exception) { false }
+        if (!shown) Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS)
     }
 }
 
