@@ -27,6 +27,7 @@ object Buzz {
 
     /** Next Config.BUZZ_AT (today if it's still ahead, else tomorrow). */
     fun schedule(c: Context) {
+        HabitBuzz.schedule(c)
         val now = LocalDateTime.now()
         var at = now.toLocalDate().atTime(Config.BUZZ_AT)
         if (!at.isAfter(now)) at = at.plusDays(1)
@@ -74,7 +75,7 @@ object Buzz {
 class BuzzReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED,
+            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED, Intent.ACTION_TIMEZONE_CHANGED,
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> Buzz.schedule(c)
             else -> {
                 val p = goAsync()

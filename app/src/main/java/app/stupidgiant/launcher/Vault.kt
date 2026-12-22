@@ -308,14 +308,40 @@ object Triage {
     }
 }
 
-/** The habits already in the daily template's frontmatter. */
+/** Habits kept in the daily note's frontmatter. Each has hours; outside them it's hidden and silent. */
 object Habits {
-    data class H(val key: String, val label: String, val count: Boolean = false, val goal: Int = 1)
+    enum class Art { WATER, TOOTH, SKIN, RED }
+
+    class H(
+        val key: String, val label: String, val jp: String, val art: Art, val color: androidx.compose.ui.graphics.Color,
+        val from: java.time.LocalTime, val to: java.time.LocalTime, val remind: List<java.time.LocalTime>,
+        val nudge: String = "", val count: Boolean = false, val goal: Int = 1,
+    ) {
+        private val overnight = to < from
+        fun live(t: java.time.LocalTime) = if (overnight) t >= from || t < to else t >= from && t < to
+        /** The note it belongs to: brushing at 1 am still counts for the day that just ended. */
+        fun day(now: java.time.LocalDateTime): LocalDate =
+            if (overnight && now.toLocalTime() < to) now.toLocalDate().minusDays(1) else now.toLocalDate()
+    }
+
+    private fun t(h: Int, m: Int = 0) = java.time.LocalTime.of(h, m)
+    private fun c(v: Long) = androidx.compose.ui.graphics.Color(v)
+
     val LIST = listOf(
-        H("WaterIntake", "WATER", count = true, goal = 8),
-        H("brushAM", "TEETH AM"), H("brushPM", "TEETH PM"),
-        H("skinAM", "SKIN AM"), H("skinPM", "SKIN PM"),
+        H("WaterIntake", "WATER", "水分補給", Art.WATER, c(0xFF2E9BFF), t(7), t(23), listOf(t(11), t(13), t(15), t(17), t(19), t(21)), count = true, goal = 8),
+        H("brushAM", "TEETH AM", "歯磨き", Art.TOOTH, c(0xFFF2F1EC), t(5), t(14), listOf(t(9, 30)), "Morning brush."),
+        H("skinAM", "SKIN AM", "朝の肌", Art.SKIN, c(0xFFFF8FC0), t(5), t(14), listOf(t(9, 30)), "Morning skin."),
+        H("redLight", "RED LIGHT", "赤い光", Art.RED, c(0xFFFF2A1A), t(20), t(4), listOf(t(21)), "It's night. Red light on."),
+        H("brushPM", "TEETH PM", "歯磨き", Art.TOOTH, c(0xFFF2F1EC), t(20), t(4), listOf(t(22, 30)), "Brush before bed."),
+        H("skinPM", "SKIN PM", "夜の肌", Art.SKIN, c(0xFFC0AEFF), t(20), t(4), listOf(t(22, 30)), "Night skin."),
     )
+
+    /** Every habit's value from the note it belongs to right now. */
+    fun current(root: File, now: java.time.LocalDateTime): Map<String, String> =
+        LIST.groupBy { it.day(now) }.flatMap { (d, hs) ->
+            val m = read(Vault.daily(root, d, create = false))
+            hs.mapNotNull { h -> m[h.key]?.let { h.key to it } }
+        }.toMap()
 
     fun read(f: File?): Map<String, String> {
         if (f == null || !f.exists()) return emptyMap()

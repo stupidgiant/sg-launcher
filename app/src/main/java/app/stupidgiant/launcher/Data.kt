@@ -388,7 +388,7 @@ class SignalListener : NotificationListenerService() {
         val active = try { activeNotifications } catch (e: Exception) { null } ?: run { if (instance === this) instance = null; return }
         items.value = active
             .filter {
-                it.packageName != packageName && !it.isOngoing &&
+                (it.packageName != packageName || it.notification.channelId in setOf(Buzz.CHANNEL, HabitBuzz.CHANNEL)) && !it.isOngoing &&
                     (it.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0
             }
             .sortedByDescending { it.postTime }
