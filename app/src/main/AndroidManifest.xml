@@ -65,6 +65,15 @@
 
         <!-- REF capture, also in every app's share sheet -->
         <activity
+            android:name=".ShadeActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.stupidgiant.launcher.shade"
+            android:theme="@style/ShadeTheme"
+            android:windowSoftInputMode="adjustResize" />
+        <activity
             android:name=".RefActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"
             android:excludeFromRecents="true"

@@ -1,0 +1,135 @@
+package app.stupidgiant.launcher
+
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Bundle
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+
+/**
+ * Our panels replacing the phone's own shade everywhere: a strip the height of the status bar,
+ * laid over every app by the accessibility helper. Swipe down on its left half for messages,
+ * right half for settings. The real shade is still one tap away (SHADE tile).
+ */
+object ShadeSwap {
+    private const val PREFS = "shade_swap"
+    fun on(c: Context) = c.getSharedPreferences(PREFS, 0).getBoolean("on", true)
+    fun set(c: Context, v: Boolean) {
+        c.getSharedPreferences(PREFS, 0).edit().putBoolean("on", v).apply()
+        LockService.instance?.let { if (v) attach(it) else detach(it) }
+    }
+
+    private var strip: View? = null
+
+    fun attach(svc: android.accessibilityservice.AccessibilityService) {
+        if (strip != null || !on(svc)) return
+        val wm = svc.getSystemService(WindowManager::class.java) ?: return
+        val res = svc.resources
+        val sbId = res.getIdentifier("status_bar_height", "dimen", "android")
+        val h = if (sbId != 0) res.getDimensionPixelSize(sbId) else (28 * res.displayMetrics.density).toInt()
+        val trigger = 24 * res.displayMetrics.density
+        val v = View(svc)
+        var x0 = 0f
+        var y0 = 0f
+        var fired = false
+        v.setOnTouchListener { view, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; fired = false }
+                MotionEvent.ACTION_MOVE -> if (!fired && e.rawY - y0 > trigger) {
+                    fired = true
+                    ShadeActivity.open(svc, x0 < view.width / 2f)
+                }
+            }
+            true
+        }
+        val lp = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, h,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP
+            if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        try { wm.addView(v, lp); strip = v } catch (_: Exception) {}
+    }
+
+    fun detach(svc: android.accessibilityservice.AccessibilityService) {
+        val v = strip ?: return
+        try { svc.getSystemService(WindowManager::class.java)?.removeView(v) } catch (_: Exception) {}
+        strip = null
+    }
+}
+
+/** The panels as their own screen over whatever app you're in; closing goes back to that app. */
+class ShadeActivity : ComponentActivity() {
+    companion object {
+        fun open(c: Context, left: Boolean) {
+            c.startActivity(
+                Intent(c, ShadeActivity::class.java).putExtra("left", left)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+        }
+    }
+
+    private var left by mutableStateOf(true)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        left = intent.getBooleanExtra("left", true)
+        enableEdgeToEdge()
+        slideIn()
+        // on the lock screen: ask for the fingerprint first, then show (replies stay private)
+        val km = getSystemService(KeyguardManager::class.java)
+        if (km?.isKeyguardLocked == true) {
+            setShowWhenLocked(true)
+            km.requestDismissKeyguard(this, null)
+        }
+        setContent {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val u = maxWidth.value / 390f
+                val d = LocalDensity.current
+                CompositionLocalProvider(LocalU provides u, LocalDensity provides Density(d.density, 1f)) {
+                    if (left) InboxScreen { close() } else PanelScreen { close() }
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        left = intent.getBooleanExtra("left", left)
+    }
+
+    private fun slideIn() {
+        if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.shade_in, R.anim.shade_stay)
+        else @Suppress("DEPRECATION") overridePendingTransition(R.anim.shade_in, R.anim.shade_stay)
+    }
+
+    private fun close() {
+        finish()
+        if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, R.anim.shade_stay, R.anim.shade_out)
+        else @Suppress("DEPRECATION") overridePendingTransition(0, R.anim.shade_out)
+    }
+
+    // Home from inside the panel: just put it away
+    override fun onUserLeaveHint() { super.onUserLeaveHint(); finish() }
+}
