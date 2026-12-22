@@ -82,19 +82,21 @@ object ShadeSwap {
 /** The panels as their own screen over whatever app you're in; closing goes back to that app. */
 class ShadeActivity : ComponentActivity() {
     companion object {
-        fun open(c: Context, left: Boolean) {
+        fun open(c: Context, left: Boolean, sheet: String? = null) {
             c.startActivity(
-                Intent(c, ShadeActivity::class.java).putExtra("left", left)
+                Intent(c, ShadeActivity::class.java).putExtra("left", left).putExtra("sheet", sheet)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             )
         }
     }
 
     private var left by mutableStateOf(true)
+    private var sheet by mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         left = intent.getBooleanExtra("left", true)
+        sheet = intent.getStringExtra("sheet")
         enableEdgeToEdge()
         slideIn()
         // on the lock screen: ask for the fingerprint first, then show (replies stay private)
@@ -108,7 +110,7 @@ class ShadeActivity : ComponentActivity() {
                 val u = maxWidth.value / 390f
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalU provides u, LocalDensity provides Density(d.density, 1f)) {
-                    if (left) InboxScreen { close() } else PanelScreen { close() }
+                    if (left) InboxScreen { close() } else androidx.compose.runtime.key(sheet) { PanelScreen(sheet) { close() } }
                 }
             }
         }
@@ -117,6 +119,7 @@ class ShadeActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         left = intent.getBooleanExtra("left", left)
+        sheet = intent.getStringExtra("sheet")
     }
 
     private fun slideIn() {
