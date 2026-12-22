@@ -193,9 +193,6 @@ private fun Slab(
     ) { androidx.compose.runtime.CompositionLocalProvider(LocalAccent provides accent) { content() } }
 }
 
-@Composable
-private fun Float.u() = androidx.compose.ui.unit.Dp(this * LocalU.current)
-
 /** Sixty ticks along the clock, filling up through the minute. Rests while the screen sleeps. */
 @Composable
 private fun SecondsTape(modifier: Modifier) {
