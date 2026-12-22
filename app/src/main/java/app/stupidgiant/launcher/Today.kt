@@ -99,13 +99,13 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
     val day = now.toLocalDate()
     val clock = "%02d:%02d".format(now.hour, now.minute)
     val tick = Vault.tick.intValue
-    val board by produceState(Board(null), tick, day) {
+    val board by produceState(Board(null), tick, day, now.hour) {
         value = withContext(Dispatchers.IO) {
             val root = Vault.root(ctx) ?: return@withContext Board(null)
             val (t, o) = Tasks.load(root, day)
             Board(
                 root, t, o, Ideas.load(root),
-                Habits.read(Vault.daily(root, day, create = false)),
+                Habits.current(root, java.time.LocalDateTime.now()),
                 Triage.accepted(ctx, day), Ideas.snoozed(ctx, day),
                 Ideas.postedSince(root, day.minusDays(6)),
             )
@@ -307,21 +307,10 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
 
         val habits = {
             item(key = "habits") {
-                Card("HABITS", B.Habits, "${Habits.LIST.count { Habits.done(it, board.habits[it.key]) }}/${Habits.LIST.size} DONE") {
-                    val f = Vault.dailyFile(root, day)
-                    Habits.LIST.chunked(2).forEach { pair ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(3.u())) {
-                            pair.forEach { h ->
-                                val v = board.habits[h.key]
-                                val n = v?.toIntOrNull() ?: 0
-                                val on = Habits.done(h, v)
-                                HabitTile(h.label, if (h.count) "$n/${h.goal}" else if (on) "DONE" else "--", on || n > 0,
-                                    onTap = { io { Vault.daily(root, day, create = true); Habits.set(f, h.key, if (h.count) "${n + 1}" else if (on) "" else "true") } },
-                                    onHold = { io { if (h.count && n > 0) Habits.set(f, h.key, "${n - 1}") } },
-                                )
-                            }
-                            if (pair.size == 1) Box(Modifier.weight(1f))
-                        }
+                val live = Habits.LIST.filter { it.live(now.toLocalTime()) }
+                Card("HABITS", B.Habits, "${live.count { Habits.done(it, board.habits[it.key]) }}/${live.size} DONE") {
+                    HabitBoard(now, board.habits) { h, v ->
+                        io { Vault.daily(root, h.day(now), create = true)?.let { Habits.set(it, h.key, v) }; HabitBuzz.cancel(ctx, h) }
                     }
                 }
             }
@@ -609,26 +598,6 @@ private fun Check(text: String, done: Boolean, color: Color, onTap: (() -> Unit)
             maxLines = 2, overflow = TextOverflow.Ellipsis,
         )
         if (!done) Txt("HOLD NOW · SWIPE LATER · 2× EDIT", FMono, 7, C.Grey, 0.04f)
-    }
-}
-
-@Composable
-fun RowScope.HabitTile(label: String, value: String, on: Boolean, onTap: () -> Unit, onHold: () -> Unit) {
-    val haptic = LocalHapticFeedback.current
-    val tapped by rememberUpdatedState(onTap)
-    val held by rememberUpdatedState(onHold)
-    Column(
-        Modifier.weight(1f).height(58.u()).background(if (on) C.Ink else Color.Transparent).border(2.u(), ink())
-            .pointerInput(label, value) {
-                detectTapGestures(
-                    onTap = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); tapped() },
-                    onLongPress = { haptic.performHapticFeedback(HapticFeedbackType.LongPress); held() },
-                )
-            }
-            .padding(horizontal = 8.u(), vertical = 4.u()),
-    ) {
-        Txt(label, FMono, 9, if (on) B.Habits else C.Ink, 0.08f)
-        Txt(value, FPixel, 26, if (on) B.Habits else C.Ink)
     }
 }
 
