@@ -85,7 +85,7 @@ object VolumePop {
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT,
-            ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = (10 * d).toInt(); y = (-40 * d).toInt() }
+            ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = (6 * d).toInt(); y = (-40 * d).toInt() }
             try { s.getSystemService(WindowManager::class.java).addView(nv, lp) } catch (_: Exception) { return }
             nv.translationX = VolumeView.W * d
             view = nv
@@ -118,22 +118,24 @@ object VolumePop {
 
 /** The light bar's sibling: orange rising through 音量, with the ringer and the sound output under it. */
 private class VolumeView(c: Context) : View(c) {
-    companion object { const val W = 84f; const val H = 400f; private const val CARD = 264f }
+    companion object {
+        /** The window is a little wider than the strip, so it's still easy to grab. */
+        const val W = 46f; const val H = 308f
+        private const val BAR = 28f; private const val CARD = 236f
+    }
 
     private val d = resources.displayMetrics.density
     private val anton = ResourcesCompat.getFont(c, R.font.anton)
-    private val archivo = ResourcesCompat.getFont(c, R.font.archivo)
-    private val mono = ResourcesCompat.getFont(c, R.font.jetbrains_mono)
     private val dot = ResourcesCompat.getFont(c, R.font.dotgothic16)
     private val am = c.getSystemService(AudioManager::class.java)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val clip = Path()
     private var target = 0f
     private var level = -1f
-    private var out = ""
+    private var away = false
 
-    private val navy = 0xFF232849.toInt()
-    private val cream = 0xFFEEDDBF.toInt()
+    private val pink = 0xFFFF2E93.toInt()
+    private val paper = 0xFFF2F1EC.toInt()
     private val poster = 0xFFFF5A1F.toInt()
     private val black = 0xFF090909.toInt()
     private val pale = 0xFFFFE9DC.toInt()
@@ -141,18 +143,19 @@ private class VolumeView(c: Context) : View(c) {
     fun refresh() {
         target = am.getStreamVolume(AudioManager.STREAM_MUSIC) / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
         if (level < 0f) level = target
-        out = Audio.current(context).name
+        away = Audio.current(context).kind != "PHONE"
         invalidate()
     }
 
-    private fun text(cv: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, f: android.graphics.Typeface?) {
-        p.typeface = f; p.textSize = size * d; p.color = color
-        cv.drawText(s, x * d, y * d, p)
+    /** Centred on the strip. */
+    private fun text(cv: Canvas, s: String, y: Float, size: Float, color: Int, f: android.graphics.Typeface?) {
+        p.typeface = f; p.textSize = size * d; p.color = color; p.textAlign = Paint.Align.CENTER
+        cv.drawText(s, (W - BAR / 2) * d, y * d, p)
     }
 
     private inline fun card(cv: Canvas, top: Float, bottom: Float, color: Int, draw: () -> Unit) {
         cv.save()
-        clip.reset(); clip.addRoundRect(RectF(0f, top * d, width.toFloat(), bottom * d), 18 * d, 18 * d, Path.Direction.CW)
+        clip.reset(); clip.addRoundRect(RectF((W - BAR) * d, top * d, W * d, bottom * d), 5 * d, 5 * d, Path.Direction.CW)
         cv.clipPath(clip); cv.drawColor(color); draw(); cv.restore()
     }
 
@@ -163,30 +166,19 @@ private class VolumeView(c: Context) : View(c) {
         card(cv, 0f, CARD, 0xFF2A1408.toInt()) {
             p.color = poster
             cv.drawRect(0f, CARD * d * (1f - level), width.toFloat(), CARD * d, p)
-            text(cv, "vol", 10f, 32f, 26f, pale, archivo)
-            text(cv, if (target <= 0f) "MUTE ○" else "ON ● ${Math.round(target * 100)}%", 10f, 47f, 8f, pale, mono)
-            text(cv, "SLIDE ▲▼", 10f, 58f, 6.5f, pale, mono)
-            text(cv, "音", 18f, 198f, 48f, pale, dot)
-            text(cv, "量", 18f, 248f, 48f, pale, dot)
+            text(cv, "${Math.round(target * 100)}", 20f, 14f, pale, anton)
+            text(cv, "音", 204f, 20f, pale, dot)
+            text(cv, "量", 226f, 20f, pale, dot)
         }
-        val (mode, kanji) = when (am.ringerMode) {
-            AudioManager.RINGER_MODE_SILENT -> "SILENT" to "静音"
-            AudioManager.RINGER_MODE_VIBRATE -> "VIBRATE" to "振動"
-            else -> "RING" to "通常"
+        // ringer: rings, vibrates, silent
+        val ring = when (am.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> "静"
+            AudioManager.RINGER_MODE_VIBRATE -> "振"
+            else -> "鳴"
         }
-        card(cv, 272f, 332f, cream) {
-            text(cv, kanji, 10f, 292f, 17f, black, dot)
-            p.color = black
-            cv.drawRect(0f, 302f * d, 68f * d, 320f * d, p)
-            text(cv, mode, 10f, 315.5f, 11f, cream, archivo)
-        }
-        card(cv, 340f, 400f, navy) {
-            text(cv, "OUT", 10f, 366f, 20f, 0xFFE9E9EE.toInt(), anton)
-            text(cv, "出力", 44f, 363f, 14f, poster, dot)
-            p.typeface = mono; p.textSize = 7.5f * d
-            val n = p.breakText(out.uppercase(), true, 66 * d, null)
-            text(cv, out.uppercase().take(n), 10f, 386f, 7.5f, 0xFFBFC0CC.toInt(), mono)
-        }
+        card(cv, 242f, 272f, paper) { text(cv, ring, 263.5f, 18f, black, dot) }
+        // where the sound goes; filled when it isn't the phone itself
+        card(cv, 278f, 308f, if (away) pink else 0xFF1E1E1C.toInt()) { text(cv, "出", 299.5f, 18f, if (away) black else paper, dot) }
     }
 
     private var sliding = false
@@ -199,8 +191,8 @@ private class VolumeView(c: Context) : View(c) {
             MotionEvent.ACTION_DOWN -> { sliding = y < CARD; if (sliding) slide(y) }
             MotionEvent.ACTION_MOVE -> if (sliding) slide(y)
             MotionEvent.ACTION_UP -> if (!sliding) {
-                if (y in 272f..332f) { Sys.cycleRinger(context); refresh() }
-                else if (y >= 340f) { VolumePop.drop(); ShadeActivity.open(context, false, "out") }
+                if (y in 239f..275f) { Sys.cycleRinger(context); refresh() }
+                else if (y > 275f) { VolumePop.drop(); ShadeActivity.open(context, false, "out") }
             }
         }
         return true

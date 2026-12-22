@@ -739,9 +739,33 @@ private fun Appear(i: Int, content: @Composable () -> Unit) {
     Box(Modifier.graphicsLayer { alpha = a.value; translationY = (1f - a.value) * -36.dp.toPx() }) { content() }
 }
 
-private fun inkOn(bg: Color) = if (bg == Navy || bg == C.Ink) C.Paper else C.Ink
+/** A launcher tile: flat colour, square-ish corners, Anton title, mono caption. */
+@Composable
+private fun LTile(
+    bg: Color, modifier: Modifier, onTap: () -> Unit, onLong: (() -> Unit)? = null,
+    content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    // one detector for the tile's whole life, always calling the newest action: the panel refreshes
+    // every second or so, and restarting the detector then would cancel a hold halfway
+    val tapNow by androidx.compose.runtime.rememberUpdatedState(onTap)
+    val holdNow by androidx.compose.runtime.rememberUpdatedState(onLong)
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    Box(
+        modifier.clip(RoundedCornerShape(6.u())).background(bg).pointerInput(Unit) {
+            detectTapGestures(
+                onTap = { tapNow() },
+                onLongPress = {
+                    holdNow?.let { h -> haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); h() }
+                },
+            )
+        },
+        content = content,
+    )
+}
 
-/** Swipe down on the right half: the switches, the label deck. */
+private fun inkOn(bg: Color) = if (bg == C.Panel || bg == C.Ink || bg == C.Purple) C.Paper else C.Ink
+
+/** Swipe down on the right half: the switches, the launcher's own colours. */
 @Composable
 fun PanelScreen(start: String? = null, go: (Screen) -> Unit) {
     val ctx = LocalContext.current
@@ -774,15 +798,26 @@ fun PanelScreen(start: String? = null, go: (Screen) -> Unit) {
 
 /* ---- settings deck ---- */
 
+/** Mosaic on the left, the tall light on the right. */
 @Composable
 private fun Deck(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) {
     val c = LocalContext.current
-    Row(Modifier.fillMaxWidth().height(354.u()), horizontalArrangement = Arrangement.spacedBy(10.u())) {
-        Column(Modifier.weight(2.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(10.u())) {
-            NavyBoard(st, Modifier.fillMaxWidth().height(176.u()), onChange, onSheet)
-            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(10.u())) {
-                CreamLabel(st, Modifier.weight(1f).fillMaxHeight(), onChange)
-                HudDial(st, Modifier.weight(1f).fillMaxHeight(), onChange)
+    val ssid = remember(st) { Links.ssid(c) }
+    val bt = remember(st) { Links.btConnected(c) }
+    val carrier = remember { Links.carrier(c) }
+    Row(Modifier.fillMaxWidth().height(372.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
+        Column(Modifier.weight(2.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.u())) {
+            WifiTile(st, ssid, Modifier.fillMaxWidth().height(112.u()), { Sys.open(c, Settings.Panel.ACTION_WIFI); onChange() }) { onSheet("wifi") }
+            Row(Modifier.fillMaxWidth().height(104.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                LinkTile("BLUETOOTH", "ブルートゥース", if (st.bt) C.Purple else C.Panel, if (!st.bt) "OFF" else bt ?: "ON",
+                    Modifier.weight(1f), { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS); onChange() }) { onSheet("bt") }
+                val cell = st.link == "CELL"
+                LinkTile("DATA", "通信", if (cell) C.Cyan else C.Panel, carrier.ifBlank { if (cell) "MOBILE" else "IDLE" },
+                    Modifier.weight(1f), { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY); onChange() }) { onSheet("data") }
+            }
+            Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                ModeTile(st, Modifier.weight(1f).fillMaxHeight(), onChange)
+                BrightDial(st, Modifier.weight(1f).fillMaxHeight(), onChange)
             }
         }
         // reads the live state: the tap handler outlives the screen it was made with
@@ -790,156 +825,184 @@ private fun Deck(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) 
     }
 }
 
-/** CBRPNK board: the radios. */
+/** The big one: the network's name, over waves that run across the tile. */
 @Composable
-private fun NavyBoard(st: SysState, modifier: Modifier, onChange: () -> Unit, onSheet: (String) -> Unit) {
-    val c = LocalContext.current
-    Column(modifier.clip(RoundedCornerShape(18.u())).background(Navy).padding(14.u())) {
-        Row(verticalAlignment = Alignment.Top) {
-            Column(Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    P("SG—SYS", FAnton, 36, Color(0xFFE9E9EE), 0.02f, lh = 1f)
-                    Box(Modifier.padding(start = 3.u(), top = 4.u()).size(7.u()).background(Poster, CircleShape))
-                }
-                P("RADIOS // LINKS // ON YOUR TERMS. THE PHONE ANSWERS TO STUPIDGIANT.", FMono, 6, Poster, 0.04f, lines = 2, modifier = Modifier.padding(top = 4.u(), end = 6.u()))
-            }
-            // the big arrow: all of Android's settings
-            Canvas(Modifier.size(44.u()).tap { Sys.open(c, Settings.ACTION_SETTINGS) }) {
-                val w = size.width
-                val t = w * 0.26f
-                val p = Path().apply {
-                    moveTo(w * 0.18f, 0f); lineTo(w, 0f); lineTo(w, w * 0.82f); lineTo(w - t, w * 0.82f)
-                    lineTo(w - t, t * 1.4f); lineTo(t * 0.75f, w); lineTo(0f, w - t * 0.75f); lineTo(w - t * 1.4f, t)
-                    lineTo(w * 0.18f, t); close()
-                }
-                drawPath(p, Color(0xFFD9D9DE))
-            }
+private fun WifiTile(st: SysState, ssid: String?, modifier: Modifier, onTap: () -> Unit, onLong: () -> Unit) {
+    val bg = if (st.wifi) C.Lime else C.Panel
+    val ink = inkOn(bg)
+    LTile(bg, modifier, onTap, onLong) {
+        Canvas(Modifier.fillMaxSize()) {
+            val o = Offset(size.width, size.height)
+            for (i in 1..5) drawCircle(ink.copy(alpha = if (st.wifi) 0.9f - i * 0.14f else 0.16f), size.height * 0.2f * i, o, style = Stroke(5.dp.toPx()))
         }
-        Box(Modifier.weight(1f))
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Radio("WI-FI", st.wifi, if (st.link == "WIFI") "LINKED" else if (st.wifi) "ON" else "OFF", { onSheet("wifi") }) {
-                Sys.open(c, Settings.Panel.ACTION_WIFI); onChange()
+        Column(Modifier.fillMaxSize().padding(10.u())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                P("WI-FI", FAnton, 34, ink, lh = 1f)
+                P("無線", FPixel, 18, ink, modifier = Modifier.padding(start = 8.u()))
+                Box(Modifier.weight(1f))
+                P("HOLD ▸", FMono, 7, ink.copy(alpha = 0.7f), 0.08f)
             }
-            Radio("BLUETOOTH", st.bt, if (st.bt) "ON" else "OFF", { onSheet("bt") }) { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS); onChange() }
-            Radio("DATA", st.link == "CELL", st.link, { onSheet("data") }) { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY); onChange() }
-        }
-        Box(Modifier.padding(vertical = 8.u()).fillMaxWidth().height(1.dp).background(Color(0x44FFFFFF)))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            P("#${Build.MODEL.uppercase().replace(" ", "")}", FMono, 9, Color(0xFFBFC0CC), 0.04f, modifier = Modifier.weight(1f))
-            P("HOLD ▸ LIST   SYS ${Build.VERSION.RELEASE}", FMono, 7, Color(0xFF8D8FA3), 0.06f)
+            Box(Modifier.weight(1f))
+            val name = when { st.link == "WIFI" -> ssid ?: "CONNECTED"; st.wifi -> "SEARCHING"; else -> "OFF" }
+            Box(Modifier.background(ink).padding(horizontal = 6.u(), vertical = 2.u())) { P(name.uppercase().take(20), FMono, 10, bg, 0.04f) }
         }
     }
 }
 
 @Composable
-private fun Radio(name: String, on: Boolean, state: String, onHold: () -> Unit, onTap: () -> Unit) {
-    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
-    // hold: what's nearby, connected, and the way to its settings
-    Column(
-        Modifier.tap(name, { haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); onHold() }) { onTap() }
-            .padding(vertical = 4.u()),
-    ) {
-        P(name, FArchivo, 10, Color(0xFFE9E9EE), 0.04f)
-        Box(Modifier.height(5.u()))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            // the pill from the reference: outline with a sliding knob
-            Box(
-                Modifier.width(30.u()).height(13.u()).border(1.5.dp, if (on) Color(0xFFE9E9EE) else Color(0x66E9E9EE), RoundedCornerShape(50)).padding(2.u()),
-                contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-            ) { Box(Modifier.width(13.u()).fillMaxHeight().background(if (on) Poster else Color(0x66E9E9EE), RoundedCornerShape(50))) }
-            Box(Modifier.width(5.u()))
-            P(state, FMono, 8, if (on) Poster else Color(0xFF8D8FA3), 0.06f)
+private fun LinkTile(name: String, jp: String, bg: Color, state: String, modifier: Modifier, onTap: () -> Unit, onLong: () -> Unit) {
+    val ink = inkOn(bg)
+    LTile(bg, modifier.fillMaxHeight(), onTap, onLong) {
+        Column(Modifier.fillMaxSize().padding(9.u())) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                P(jp, FPixel, if (jp.length > 3) 11 else 18, ink, modifier = Modifier.weight(1f))
+                P("HOLD ▸", FMono, 6, ink.copy(alpha = 0.7f), 0.04f)
+            }
+            Box(Modifier.weight(1f))
+            P(name, FAnton, 24, ink, lh = 1f)
+            P(state.uppercase(), FMono, 8, ink.copy(alpha = 0.85f), 0.04f, modifier = Modifier.padding(top = 3.u()))
         }
     }
 }
 
-/** RAD sticker: ringer and Do Not Disturb. */
+/** Ringer on paper; the strip along the bottom is Do Not Disturb. */
 @Composable
-private fun CreamLabel(st: SysState, modifier: Modifier, onChange: () -> Unit) {
+private fun ModeTile(st: SysState, modifier: Modifier, onChange: () -> Unit) {
     val c = LocalContext.current
     val (mode, kanji) = when (st.ringer) {
         AudioManager.RINGER_MODE_SILENT -> "SILENT" to "静音"
         AudioManager.RINGER_MODE_VIBRATE -> "VIBRATE" to "振動"
         else -> "RING" to "通常"
     }
-    Column(modifier.clip(RoundedCornerShape(18.u())).background(Cream).tap { Sys.cycleRinger(c); onChange() }) {
-        Row(Modifier.padding(start = 10.u(), end = 10.u(), top = 10.u()), verticalAlignment = Alignment.CenterVertically) {
-            P("MODE", FArchivo, 17, Screen0, modifier = Modifier.weight(1f))
-            P(kanji, FPixel, 15, Screen0)
-        }
-        Box(Modifier.padding(top = 6.u()).fillMaxWidth(0.82f).background(Screen0).padding(start = 10.u(), top = 3.u(), bottom = 3.u())) {
-            P(mode, FArchivo, 13, Cream, 0.06f)
-        }
-        Column(Modifier.padding(horizontal = 10.u(), vertical = 6.u())) {
-            Row(
-                Modifier.tap("dnd") { Sys.toggleDnd(c); onChange() },
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                P("DND:", FMono, 8, Screen0)
-                Box(Modifier.width(4.u()))
-                P(if (st.dnd) "ON ●" else "OFF ○", FMono, 8, if (st.dnd) Poster else Screen0)
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.u())) {
+        LTile(C.Paper, Modifier.fillMaxWidth().weight(1f), { Sys.cycleRinger(c); onChange() }) {
+            Column(Modifier.fillMaxSize().padding(9.u())) {
+                P(kanji, FPixel, 26, C.Red, lh = 1f)
+                Box(Modifier.weight(1f))
+                P(mode, FAnton, 28, C.Ink, lh = 1f)
             }
-            P("Part No: SG-${Build.VERSION.SDK_INT}", FMono, 7, Color(0xFF3B3326))
         }
-        Box(Modifier.weight(1f))
-        Box(Modifier.padding(start = 10.u(), bottom = 10.u())) { Barcode(80, 16, Screen0) }
+        LTile(if (st.dnd) C.Red else C.Panel, Modifier.fillMaxWidth().height(38.u()), { Sys.toggleDnd(c); onChange() }) {
+            Row(Modifier.fillMaxSize().padding(horizontal = 9.u()), verticalAlignment = Alignment.CenterVertically) {
+                val ink = if (st.dnd) C.Ink else C.Paper
+                P(if (st.dnd) "DND ON" else "DND OFF", FAnton, 15, ink, modifier = Modifier.weight(1f))
+                P("停止", FPixel, 14, ink)
+            }
+        }
     }
 }
 
-/** HUD dial: drag up/down for brightness, tap AUTO. */
+/** Brightness: drag up or down anywhere on it, tap AUTO. */
 @Composable
-private fun HudDial(st: SysState, modifier: Modifier, onChange: () -> Unit) {
+private fun BrightDial(st: SysState, modifier: Modifier, onChange: () -> Unit) {
     val c = LocalContext.current
     var bright by remember { mutableFloatStateOf(st.bright) }
     var dragging by remember { mutableStateOf(false) }
     if (!dragging) bright = st.bright
-    val ink = Color(0xFF1C1C1C)
-    Column(modifier.clip(RoundedCornerShape(18.u())).background(Hud).padding(8.u())) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.border(1.dp, ink).padding(horizontal = 3.u())) { P("${(bright * 100).roundToInt()}".padStart(3, '0'), FMono, 8, ink) }
-            Box(Modifier.weight(1f))
+    Column(
+        modifier.clip(RoundedCornerShape(6.u())).background(C.Panel)
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragStart = { if (!Sys.canWrite(c)) Sys.askWrite(c) else dragging = true },
+                    onDragEnd = { dragging = false; onChange() },
+                    onDragCancel = { dragging = false },
+                ) { ch, dy ->
+                    if (!dragging) return@detectVerticalDragGestures
+                    ch.consume()
+                    bright = (bright - dy / (size.height * 1.4f)).coerceIn(0.01f, 1f)
+                    Sys.setBrightness(c, bright)
+                }
+            }
+            .padding(9.u()),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            P("輝度", FPixel, 16, C.Lime, modifier = Modifier.weight(1f))
             Box(
-                Modifier.border(1.dp, ink).background(if (st.auto) ink else Color.Transparent)
-                    .tap("auto") { Sys.toggleAuto(c); onChange() }.padding(horizontal = 3.u()),
-            ) { P("AUTO", FMono, 8, if (st.auto) Hud else ink) }
+                Modifier.background(if (st.auto) C.Lime else Color.Transparent).border(1.dp, C.Lime)
+                    .tap("auto") { Sys.toggleAuto(c); onChange() }.padding(horizontal = 5.u(), vertical = 2.u()),
+            ) { P("AUTO", FMono, 8, if (st.auto) C.Ink else C.Lime) }
         }
-        // the dial
-        Canvas(
-            Modifier.fillMaxWidth().weight(1f).padding(vertical = 4.u())
-                .pointerInput(Unit) {
-                    detectDragGestures(
-                        onDragStart = { if (!Sys.canWrite(c)) Sys.askWrite(c) else dragging = true },
-                        onDragEnd = { dragging = false; onChange() },
-                        onDragCancel = { dragging = false },
-                    ) { ch, d ->
-                        if (!dragging) return@detectDragGestures
-                        ch.consume()
-                        bright = (bright - d.y / (size.height * 1.4f)).coerceIn(0.01f, 1f)
-                        Sys.setBrightness(c, bright)
+        Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.minDimension * 0.44f
+                // forty ticks round the dial, lit up to the level
+                for (i in 0..39) {
+                    val a = Math.toRadians(135.0 + 270.0 * i / 39)
+                    val on = i / 39f <= bright
+                    val dir = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
+                    drawLine(if (on) C.Lime else C.Dim, center + dir * (r * 0.78f), center + dir * r, 2.dp.toPx())
+                }
+            }
+            P("${(bright * 100).roundToInt()}", FAnton, 26, C.Paper, lh = 1f)
+        }
+        P("BRIGHT ▲▼", FMono, 7, C.Grey, 0.06f)
+    }
+}
+
+/** Under the deck: sound and battery wide, then the small jumps. */
+@Composable
+private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) {
+    val c = LocalContext.current
+    val battery by rememberBattery()
+    var pop by remember { mutableStateOf(VolumePop.on(c)) }
+    var swap by remember { mutableStateOf(ShadeSwap.on(c)) }
+    val out = remember(st) { Audio.current(c).name }
+    Column(verticalArrangement = Arrangement.spacedBy(6.u())) {
+        Row(Modifier.fillMaxWidth().height(104.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
+            // tap: where the sound goes · hold: our volume pop-up on/off
+            LTile(C.Magenta, Modifier.weight(1f).fillMaxHeight(), { onSheet("out") }, { pop = !pop; VolumePop.set(c, pop) }) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val o = Offset(size.width * 0.86f, size.height * 0.34f)
+                    drawCircle(C.Ink, size.height * 0.24f, o, style = Stroke(4.dp.toPx()))
+                    drawCircle(C.Ink, size.height * 0.08f, o)
+                }
+                Column(Modifier.fillMaxSize().padding(9.u())) {
+                    P("音声出力", FPixel, 14, C.Ink)
+                    Box(Modifier.weight(1f))
+                    P(out.uppercase(), FAnton, 22, C.Ink, lh = 1f)
+                    P("VOL ${(st.vol * 100).roundToInt()} · POP-UP ${if (pop) "ON" else "OFF"}", FMono, 7, C.Ink, 0.04f, modifier = Modifier.padding(top = 3.u()))
+                }
+            }
+            val bg = if (battery <= 15) C.Red else C.Paper
+            LTile(bg, Modifier.weight(1f).fillMaxHeight(), { Sys.open(c, Intent.ACTION_POWER_USAGE_SUMMARY) }) {
+                Column(Modifier.fillMaxSize().padding(9.u())) {
+                    Row { P("電池", FPixel, 14, C.Ink, modifier = Modifier.weight(1f)); batteryLeft(c, st)?.let { P(it, FMono, 9, C.Ink, 0.04f) } }
+                    Box(Modifier.weight(1f))
+                    P("$battery%", FAnton, 34, C.Ink, lh = 1f)
+                    Row(Modifier.padding(top = 4.u()), horizontalArrangement = Arrangement.spacedBy(2.u())) {
+                        for (i in 0 until 10) Box(Modifier.weight(1f).height(8.u()).background(if (battery > i * 10) C.Ink else Color(0x33000000)))
                     }
-                },
-        ) {
-            val r = size.minDimension * 0.42f
-            val ctr = center
-            drawCircle(ink, r, ctr, style = Stroke(1.5.dp.toPx()))
-            // brightness arc around the dial
-            drawArc(
-                ink, 135f, 270f * bright, false,
-                Offset(ctr.x - r - 5.dp.toPx(), ctr.y - r - 5.dp.toPx()), Size((r + 5.dp.toPx()) * 2, (r + 5.dp.toPx()) * 2),
-                style = Stroke(3.dp.toPx(), cap = StrokeCap.Butt),
-            )
-            val k = r * 0.22f
-            drawCircle(ink, k * 0.5f, ctr, style = Stroke(1.5.dp.toPx()))
-            drawLine(ink, Offset(ctr.x - k * 1.4f, ctr.y), Offset(ctr.x - k * 0.5f, ctr.y), 1.5.dp.toPx())
-            drawLine(ink, Offset(ctr.x + k * 0.5f, ctr.y), Offset(ctr.x + k * 1.4f, ctr.y), 1.5.dp.toPx())
-            drawLine(ink, Offset(ctr.x, ctr.y - k * 1.4f), Offset(ctr.x, ctr.y - k * 0.5f), 1.5.dp.toPx())
+                }
+            }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            P("BRT ▲▼", FMono, 7, ink, 0.04f, modifier = Modifier.weight(1f))
-            P("輝度", FPixel, 13, ink)
+        val all = listOf(
+            Jump("ROTATE", "回転", if (st.rotate) C.Lime else C.Panel, { Sys.toggleRotate(c); onChange() }),
+            Jump("HOTSPOT", "共有", C.Orange, { Sys.open(c, "android.settings.TETHER_SETTINGS") }),
+            Jump("NFC", "決済", C.Panel, { Sys.open(c, Settings.Panel.ACTION_NFC) }),
+            Jump("PLANE", "飛行", C.Panel, { Sys.open(c, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }),
+            Jump("GPS", "位置", C.Panel, { Sys.open(c, Settings.ACTION_LOCATION_SOURCE_SETTINGS) }),
+            Jump("APPS", "一覧", C.Purple, { Sys.open(c, Settings.ACTION_APPLICATION_SETTINGS) }),
+            Jump("SHADE", if (swap) "通知●" else "通知○", C.Panel, { Shade.open(c) }, { swap = !swap; ShadeSwap.set(c, swap) }),
+            Jump("SETTINGS", "設定", C.Cyan, { Sys.open(c, Settings.ACTION_SETTINGS) }),
+        )
+        all.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                row.forEach { s ->
+                    val ink = inkOn(s.bg)
+                    LTile(s.bg, Modifier.weight(1f).aspectRatio(1f), s.tap, s.hold) {
+                        Column(Modifier.fillMaxSize().padding(8.u())) {
+                            P(s.jp, FPixel, 20, ink)
+                            Box(Modifier.weight(1f))
+                            P(s.name, FAnton, 16, ink, lh = 1f)
+                        }
+                    }
+                }
+            }
         }
     }
 }
+
+private class Jump(val name: String, val jp: String, val bg: Color, val tap: () -> Unit, val hold: (() -> Unit)? = null)
 
 /** The wave poster: the torch. Lit orange when on. */
 @Composable
@@ -955,7 +1018,7 @@ private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
     )
     val ink = if (on) Color(0xFFFFE9DC) else Poster
     Box(
-        modifier.clip(RoundedCornerShape(18.u())).background(Color(0xFF2A1408))
+        modifier.clip(RoundedCornerShape(6.u())).background(Color(0xFF2A1408))
             .tap { onTap() }
             // drag anywhere on it: up = brighter, all the way down = off
             .pointerInput(dims) {
@@ -994,156 +1057,6 @@ private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
     }
 }
 
-/** One designed square for the grid. */
-@Composable
-private fun SysTile(bg: Color, modifier: Modifier, onTap: () -> Unit, onLong: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    Box(modifier.aspectRatio(1f).clip(RoundedCornerShape(18.u())).background(bg).tap(bg, onLong) { onTap() }) { content() }
-}
-
-/** The rest of the switches, each one its own little label in the deck's style. */
-@Composable
-private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) {
-    val c = LocalContext.current
-    val battery by rememberBattery()
-    val gap = 10.u()
-    val hudInk = Color(0xFF1C1C1C)
-    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-            // ROTATE: HUD grey, a turning arrow
-            SysTile(Hud, Modifier.weight(1f), { Sys.toggleRotate(c); onChange() }) {
-                Column(Modifier.padding(10.u())) {
-                    Row { P("ROT", FMono, 9, hudInk, 0.1f, modifier = Modifier.weight(1f)); P(if (st.rotate) "AUTO" else "LOCK", FMono, 9, hudInk) }
-                    Canvas(Modifier.fillMaxWidth().weight(1f).padding(8.u())) {
-                        val r = size.minDimension / 2.6f
-                        drawArc(hudInk, -60f, 300f, false, Offset(center.x - r, center.y - r), Size(r * 2, r * 2), style = Stroke(3.dp.toPx()))
-                        val tip = Offset(center.x + r * 0.5f, center.y - r * 0.87f)
-                        drawLine(hudInk, tip, Offset(tip.x - 9.dp.toPx(), tip.y - 4.dp.toPx()), 3.dp.toPx())
-                        drawLine(hudInk, tip, Offset(tip.x - 3.dp.toPx(), tip.y + 9.dp.toPx()), 3.dp.toPx())
-                        if (!st.rotate) drawRect(hudInk, Offset(center.x - 5.dp.toPx(), center.y - 4.dp.toPx()), Size(10.dp.toPx(), 8.dp.toPx()))
-                    }
-                    P("AUTO-ROTATE", FMono, 7, hudInk, 0.06f)
-                }
-            }
-            // NFC: cream sticker with the black band and tap waves
-            SysTile(Cream, Modifier.weight(1f), { Sys.open(c, Settings.Panel.ACTION_NFC) }) {
-                Column(Modifier.padding(top = 10.u())) {
-                    P("NFC", FArchivo, 20, Screen0, modifier = Modifier.padding(horizontal = 10.u()))
-                    Box(Modifier.padding(top = 4.u()).fillMaxWidth(0.8f).background(Screen0).padding(start = 10.u(), top = 2.u(), bottom = 2.u())) {
-                        P("TAP-559", FArchivo, 10, Cream, 0.06f)
-                    }
-                    Canvas(Modifier.fillMaxWidth().weight(1f).padding(10.u())) {
-                        for (i in 1..3) {
-                            val r = size.minDimension * 0.16f * i
-                            drawArc(Screen0, -45f, 90f, false, Offset(size.width * 0.25f - r, center.y - r), Size(r * 2, r * 2), style = Stroke(2.dp.toPx()))
-                        }
-                    }
-                }
-            }
-            // HOTSPOT: navy, orange radio rings
-            SysTile(Navy, Modifier.weight(1f), { Sys.open(c, "android.settings.TETHER_SETTINGS") }) {
-                Column(Modifier.padding(10.u())) {
-                    Row(verticalAlignment = Alignment.Top) {
-                        P("HOTSPOT", FAnton, 15, Color(0xFFE9E9EE), lh = 1f, modifier = Modifier.weight(1f))
-                        Box(Modifier.padding(top = 2.u()).size(5.u()).background(Poster, CircleShape))
-                    }
-                    Canvas(Modifier.fillMaxWidth().weight(1f)) {
-                        drawCircle(Poster, 3.dp.toPx(), center)
-                        for (i in 1..3) drawCircle(Poster.copy(alpha = 1f - i * 0.25f), size.minDimension * 0.13f * i, center, style = Stroke(1.5.dp.toPx()))
-                    }
-                    P("SHARE ▸ LINK", FMono, 7, Color(0xFF8D8FA3), 0.06f)
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-            // PLANE: poster orange, 飛行 big
-            SysTile(Poster, Modifier.weight(1f), { Sys.open(c, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }) {
-                Column(Modifier.padding(10.u())) {
-                    P("air", FArchivo, 18, Screen0, lh = 1f)
-                    Box(Modifier.weight(1f))
-                    P("飛行", FPixel, 30, Screen0, lh = 1f)
-                    P("MODE C50-01", FMono, 7, Screen0, 0.06f)
-                }
-            }
-            // GPS: LED board, crosshair on a grid
-            SysTile(Screen0, Modifier.weight(1f).dotGrid(Color(0xFF1C1C1C)), { Sys.open(c, Settings.ACTION_LOCATION_SOURCE_SETTINGS) }) {
-                Column(Modifier.padding(10.u())) {
-                    Row { P("GPS", FPixel, 14, Led, modifier = Modifier.weight(1f)); P("位置", FPixel, 12, Led) }
-                    Canvas(Modifier.fillMaxWidth().weight(1f).padding(6.u())) {
-                        val r = size.minDimension / 2.4f
-                        drawCircle(Led, r, center, style = Stroke(1.5.dp.toPx()))
-                        drawLine(Led, Offset(center.x - r * 1.3f, center.y), Offset(center.x + r * 1.3f, center.y), 1.dp.toPx())
-                        drawLine(Led, Offset(center.x, center.y - r * 1.3f), Offset(center.x, center.y + r * 1.3f), 1.dp.toPx())
-                        drawCircle(Led, 3.dp.toPx(), center)
-                    }
-                    P("LAT/LON ▸ SET", FPixel, 9, Color(0xFF6B5420))
-                }
-            }
-            // BATTERY: cream with a big number and cell bars
-            SysTile(Color(0xFFDCD9CF), Modifier.weight(1f), { Sys.open(c, Intent.ACTION_POWER_USAGE_SUMMARY) }) {
-                Column(Modifier.padding(10.u())) {
-                    val left = batteryLeft(c, st)
-                    Row { P("BATT", FMono, 9, Screen0, 0.1f, modifier = Modifier.weight(1f)); left?.let { P(it, FMono, 9, Screen0, 0.04f) } }
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        P("$battery", FAnton, 34, Screen0, lh = 1f)
-                        P("%", FMono, 11, Screen0, modifier = Modifier.padding(bottom = 4.u()))
-                    }
-                    Box(Modifier.weight(1f))
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.u())) {
-                        for (i in 0 until 8) {
-                            Box(Modifier.weight(1f).height(10.u()).background(if (battery > i * 12.5f) Screen0 else Color(0x33000000)))
-                        }
-                    }
-                }
-            }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-            // SOUND: where it's playing, over a level meter. Hold: our volume pop-up on/off
-            var pop by remember { mutableStateOf(VolumePop.on(c)) }
-            val out = remember(st) { Audio.current(c).name }
-            SysTile(Color(0xFF6F6F6C), Modifier.weight(1f), { onSheet("out") }, { pop = !pop; VolumePop.set(c, pop) }) {
-                Column(Modifier.padding(10.u())) {
-                    Row { P("SOUND", FAnton, 15, Screen0, lh = 1f, modifier = Modifier.weight(1f)); P("音", FPixel, 14, Screen0) }
-                    P("▸ " + out.uppercase(), FMono, 7, Screen0, 0.02f, modifier = Modifier.padding(top = 3.u()))
-                    Box(Modifier.weight(1f))
-                    Row(Modifier.height(26.u()), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(3.u())) {
-                        for (i in 0 until 7) {
-                            val on = st.vol > i / 7f
-                            Box(Modifier.weight(1f).fillMaxHeight((i + 2) / 9f).background(if (on) Screen0 else Color(0x33000000)))
-                        }
-                    }
-                    P(if (pop) "SG VOLUME · ON" else "SG VOLUME · OFF", FMono, 6, Screen0, 0.02f, modifier = Modifier.padding(top = 3.u()))
-                }
-            }
-            // APPS: navy grid of squares
-            SysTile(Color(0xFF15182E), Modifier.weight(1f), { Sys.open(c, Settings.ACTION_APPLICATION_SETTINGS) }) {
-                Column(Modifier.padding(10.u())) {
-                    P("APPS", FAnton, 15, Color(0xFFE9E9EE), lh = 1f)
-                    Box(Modifier.weight(1f))
-                    for (r in 0 until 3) {
-                        Row(Modifier.padding(top = 3.u()), horizontalArrangement = Arrangement.spacedBy(3.u())) {
-                            for (q in 0 until 4) Box(Modifier.size(9.u()).background(if (r == 1 && q == 2) Poster else Color(0x55E9E9EE)))
-                        }
-                    }
-                }
-            }
-            // SHADE: the phone's own panel, black with a big down arrow
-            // tap: the phone's own shade · hold: switch our panels replacing it on/off
-            var swap by remember { mutableStateOf(ShadeSwap.on(c)) }
-            SysTile(
-                Color(0xFF111111), Modifier.weight(1f).border(1.dp, Color(0xFF2A2A2A), RoundedCornerShape(18.u())),
-                { Shade.open(c) }, { swap = !swap; ShadeSwap.set(c, swap) },
-            ) {
-                Column(Modifier.padding(10.u())) {
-                    P("HYPEROS", FMono, 8, C.Grey, 0.1f)
-                    Box(Modifier.weight(1f))
-                    P("↓", FAnton, 40, C.Paper, lh = 1f)
-                    P(if (swap) "SG SHADE · ON" else "SG SHADE · OFF", FMono, 7, if (swap) C.Lime else C.Grey, 0.06f)
-                }
-            }
-        }
-    }
-}
-
 /* ---- the hold sheets ---- */
 
 @Composable
@@ -1156,7 +1069,7 @@ private fun Sheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                 .graphicsLayer { translationY = rise.value * size.height * 1.1f }
                 .padding(start = 8.u(), end = 8.u(), bottom = 20.u())
                 .clip(RoundedCornerShape(10.u())).background(C.Ink)
-                .border(1.dp, Navy, RoundedCornerShape(10.u()))
+                .border(1.dp, C.Panel, RoundedCornerShape(10.u()))
                 .heightIn(max = 560.u())
                 .tap { }
                 .verticalScroll(rememberScrollState())
@@ -1179,7 +1092,7 @@ private fun SheetHead(title: String, jp: String, accent: Color, sub: String) {
 @Composable
 private fun Row2(left: String, right: String, accent: Color, strong: Boolean = false, onTap: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.u())).background(if (strong) accent else Navy).tap(left + right) { onTap() }
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.u())).background(if (strong) accent else C.Panel).tap(left + right) { onTap() }
             .padding(horizontal = 12.u(), vertical = 11.u()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -1205,15 +1118,15 @@ private fun WifiSheet(st: SysState) {
     var nets by remember { mutableStateOf(Links.scan(c)) }
     LaunchedEffect(granted) { if (granted) { Links.startScan(c); repeat(6) { delay(1500); nets = Links.scan(c) } } }
     val here = Links.ssid(c)
-    SheetHead("WI-FI", "無線", Poster, if (st.wifi) "ON · ${nets.size} NEARBY" else "OFF")
+    SheetHead("WI-FI", "無線", C.Lime, if (st.wifi) "ON · ${nets.size} NEARBY" else "OFF")
     if (!granted) {
         P("Android only shows network names to apps with location access.", FArchivo, 13, C.Grey, lines = 3)
         Box(Modifier.height(8.u()))
-        SheetButton("ALLOW · SEE NETWORKS", Poster, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.ACCESS_FINE_LOCATION) }
+        SheetButton("ALLOW · SEE NETWORKS", C.Lime, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.ACCESS_FINE_LOCATION) }
     } else {
         nets.forEach { n ->
             val me = n.ssid == here
-            Row2(n.ssid, (if (me) "CONNECTED · " else "") + "▂▄▆█".take(n.bars) + (if (n.locked) " 🔒" else ""), Poster, me) {
+            Row2(n.ssid, (if (me) "CONNECTED · " else "") + "▂▄▆█".take(n.bars) + (if (n.locked) " 🔒" else ""), C.Lime, me) {
                 Sys.open(c, Settings.Panel.ACTION_WIFI)
             }
         }
@@ -1221,9 +1134,9 @@ private fun WifiSheet(st: SysState) {
     }
     Box(Modifier.height(8.u()))
     Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
-        SheetButton(if (st.wifi) "SWITCH" else "TURN ON", Poster, Modifier.weight(1f)) { Sys.open(c, Settings.Panel.ACTION_WIFI) }
+        SheetButton(if (st.wifi) "SWITCH" else "TURN ON", C.Lime, Modifier.weight(1f)) { Sys.open(c, Settings.Panel.ACTION_WIFI) }
         // the QR share of the password lives in the network's own page
-        SheetButton("SHARE PASSWORD", Navy, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_WIFI_SETTINGS) }
+        SheetButton("SHARE PASSWORD", C.Panel, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_WIFI_SETTINGS) }
     }
 }
 
@@ -1234,14 +1147,14 @@ private fun BtSheet() {
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted = it }
     var devs by remember(granted) { mutableStateOf(Links.bonded(c)) }
     LaunchedEffect(granted) { while (granted) { delay(2000); devs = Links.bonded(c) } }
-    SheetHead("BLUETOOTH", "接続", Poster, "${devs.count { it.connected }} CONNECTED")
+    SheetHead("BLUETOOTH", "接続", C.Purple, "${devs.count { it.connected }} CONNECTED")
     if (!granted && Build.VERSION.SDK_INT >= 31) {
         P("Let the launcher see your paired devices.", FArchivo, 13, C.Grey)
         Box(Modifier.height(8.u()))
-        SheetButton("ALLOW · SEE DEVICES", Poster, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
+        SheetButton("ALLOW · SEE DEVICES", C.Purple, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
     } else {
         devs.sortedByDescending { it.connected }.forEach { d ->
-            Row2(d.name, (if (d.connected) "CONNECTED" else "PAIRED") + (d.battery?.let { " · $it%" } ?: ""), Poster, d.connected) {
+            Row2(d.name, (if (d.connected) "CONNECTED" else "PAIRED") + (d.battery?.let { " · $it%" } ?: ""), C.Purple, d.connected) {
                 Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS)
             }
         }
@@ -1249,22 +1162,22 @@ private fun BtSheet() {
     }
     Box(Modifier.height(8.u()))
     Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
-        SheetButton("PAIR NEW", Poster, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS) }
-        SheetButton("SOUND OUT", Navy, Modifier.weight(1f)) { Audio.openSwitcher(c) }
+        SheetButton("PAIR NEW", C.Purple, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS) }
+        SheetButton("SOUND OUT", C.Panel, Modifier.weight(1f)) { Audio.openSwitcher(c) }
     }
 }
 
 @Composable
 private fun DataSheet() {
     val c = LocalContext.current
-    SheetHead("DATA", "通信", Poster, Links.carrier(c).uppercase().ifBlank { "MOBILE" })
-    Row2("Mobile network", "SIM · ROAMING · 5G", Poster) { Sys.open(c, Settings.ACTION_DATA_ROAMING_SETTINGS) }
-    Row2("Data usage", "THIS MONTH", Poster) { Sys.open(c, "android.settings.DATA_USAGE_SETTINGS") }
-    Row2("Hotspot", "NAME · PASSWORD · QR", Poster, strong = true) { Sys.open(c, "android.settings.TETHER_SETTINGS") }
+    SheetHead("DATA", "通信", C.Cyan, Links.carrier(c).uppercase().ifBlank { "MOBILE" })
+    Row2("Mobile network", "SIM · ROAMING · 5G", C.Cyan) { Sys.open(c, Settings.ACTION_DATA_ROAMING_SETTINGS) }
+    Row2("Data usage", "THIS MONTH", C.Cyan) { Sys.open(c, "android.settings.DATA_USAGE_SETTINGS") }
+    Row2("Hotspot", "NAME · PASSWORD · QR", C.Cyan, strong = true) { Sys.open(c, "android.settings.TETHER_SETTINGS") }
     Box(Modifier.height(4.u()))
     P("The hotspot page has the QR code to share the password.", FArchivo, 12, C.Grey, lines = 2)
     Box(Modifier.height(8.u()))
-    SheetButton("DATA ON / OFF", Poster, Modifier.fillMaxWidth()) { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }
+    SheetButton("DATA ON / OFF", C.Cyan, Modifier.fillMaxWidth()) { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }
 }
 
 @Composable
@@ -1274,10 +1187,10 @@ private fun OutputSheet() {
     var outs by remember { mutableStateOf(Audio.outputs(c)) }
     var now by remember { mutableStateOf(Audio.current(c)) }
     LaunchedEffect(Unit) { while (true) { delay(1200); outs = Audio.outputs(c); now = Audio.current(c) } }
-    SheetHead("SOUND OUT", "音声出力", Cream, "${outs.size} AVAILABLE")
+    SheetHead("SOUND OUT", "音声出力", C.Magenta, "${outs.size} AVAILABLE")
     outs.forEach { o ->
         val me = o.name.equals(now.name, true) || (o.kind == now.kind && o.kind == "PHONE")
-        Row2(o.name, if (me) "PLAYING HERE ●" else o.kind, Cream, me) {
+        Row2(o.name, if (me) "PLAYING HERE ●" else o.kind, C.Magenta, me) {
             if (!me) scope.launch {
                 // Android often ignores an app moving the sound; check it really went, else open the phone's switcher
                 val asked = Audio.select(c, o)
@@ -1288,7 +1201,7 @@ private fun OutputSheet() {
         }
     }
     Box(Modifier.height(8.u()))
-    SheetButton("MORE OUTPUTS", Cream, Modifier.fillMaxWidth()) { Audio.openSwitcher(c) }
+    SheetButton("MORE OUTPUTS", C.Magenta, Modifier.fillMaxWidth()) { Audio.openSwitcher(c) }
 }
 
 /* ---- what the sheets read ---- */
