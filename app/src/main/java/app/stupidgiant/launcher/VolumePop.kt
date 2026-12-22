@@ -1,0 +1,214 @@
+package app.stupidgiant.launcher
+
+import android.accessibilityservice.AccessibilityService
+import android.app.KeyguardManager
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.Handler
+import android.os.Looper
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import androidx.core.content.res.ResourcesCompat
+
+/**
+ * Our volume pop-up in place of the phone's. The accessibility helper takes the volume keys, moves
+ * the media volume itself and slides this in from the right. The keys are left alone on the lock
+ * screen (camera shortcut), in calls, while something rings or an alarm sounds, and in the camera.
+ */
+object VolumePop {
+    private const val PREFS = "volume_pop"
+    fun on(c: Context) = c.getSharedPreferences(PREFS, 0).getBoolean("on", true)
+    fun set(c: Context, v: Boolean) = c.getSharedPreferences(PREFS, 0).edit().putBoolean("on", v).apply()
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var held = 0
+    private var repeat: Runnable? = null
+    private var view: VolumeView? = null
+    private val hide = Runnable { leave() }
+
+    private fun ours(s: AccessibilityService, front: String?): Boolean {
+        if (!on(s)) return false
+        if (s.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return false
+        val am = s.getSystemService(AudioManager::class.java)
+        if (am.mode != AudioManager.MODE_NORMAL) return false
+        if (front != null && ("camera" in front || "clock" in front)) return false
+        return am.activePlaybackConfigurations.none {
+            it.audioAttributes.usage == AudioAttributes.USAGE_ALARM || it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE
+        }
+    }
+
+    /** True = the key was ours and the phone never sees it. */
+    fun key(s: AccessibilityService, e: KeyEvent, front: String?): Boolean {
+        val dir = when (e.keyCode) { KeyEvent.KEYCODE_VOLUME_UP -> 1; KeyEvent.KEYCODE_VOLUME_DOWN -> -1; else -> return false }
+        if (e.action == KeyEvent.ACTION_UP) {
+            val mine = held == e.keyCode
+            if (mine) { held = 0; repeat?.let { handler.removeCallbacks(it) }; repeat = null }
+            return mine
+        }
+        if (held == e.keyCode) return true
+        if (!ours(s, front)) return false
+        held = e.keyCode
+        repeat?.let { handler.removeCallbacks(it) }
+        step(s, dir)
+        // keep moving while it's held
+        repeat = object : Runnable {
+            override fun run() { if (held != 0) { step(s, dir); handler.postDelayed(this, 80L) } }
+        }.also { handler.postDelayed(it, 420L) }
+        return true
+    }
+
+    private fun step(s: AccessibilityService, dir: Int) {
+        try {
+            val am = s.getSystemService(AudioManager::class.java)
+            val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val now = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            am.setStreamVolume(AudioManager.STREAM_MUSIC, (now + dir * maxOf(1, max / 15)).coerceIn(0, max), 0)
+        } catch (_: Exception) {
+        }
+        show(s)
+    }
+
+    private fun show(s: AccessibilityService) {
+        val v = view ?: VolumeView(s).also { nv ->
+            val d = s.resources.displayMetrics.density
+            val lp = WindowManager.LayoutParams(
+                (VolumeView.W * d).toInt(), (VolumeView.H * d).toInt(),
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT,
+            ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = (10 * d).toInt(); y = (-40 * d).toInt() }
+            try { s.getSystemService(WindowManager::class.java).addView(nv, lp) } catch (_: Exception) { return }
+            nv.translationX = VolumeView.W * d
+            view = nv
+        }
+        v.animate().cancel()
+        v.animate().translationX(0f).setDuration(170).setInterpolator(android.view.animation.DecelerateInterpolator()).start()
+        v.refresh()
+        stay()
+    }
+
+    /** Touched or stepped: another moment on screen. */
+    fun stay() { handler.removeCallbacks(hide); handler.postDelayed(hide, 1700L) }
+
+    private fun leave() {
+        val v = view ?: return
+        v.animate().translationX(v.width.toFloat()).setDuration(160).withEndAction { remove(v) }.start()
+    }
+
+    private fun remove(v: VolumeView) {
+        try { v.context.getSystemService(WindowManager::class.java).removeView(v) } catch (_: Exception) {}
+        if (view === v) view = null
+    }
+
+    fun drop() {
+        held = 0
+        handler.removeCallbacksAndMessages(null)
+        view?.let { it.animate().cancel(); remove(it) }
+    }
+}
+
+/** The light bar's sibling: orange rising through 音量, with the ringer and the sound output under it. */
+private class VolumeView(c: Context) : View(c) {
+    companion object { const val W = 84f; const val H = 400f; private const val CARD = 264f }
+
+    private val d = resources.displayMetrics.density
+    private val anton = ResourcesCompat.getFont(c, R.font.anton)
+    private val archivo = ResourcesCompat.getFont(c, R.font.archivo)
+    private val mono = ResourcesCompat.getFont(c, R.font.jetbrains_mono)
+    private val dot = ResourcesCompat.getFont(c, R.font.dotgothic16)
+    private val am = c.getSystemService(AudioManager::class.java)
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val clip = Path()
+    private var target = 0f
+    private var level = -1f
+    private var out = ""
+
+    private val navy = 0xFF232849.toInt()
+    private val cream = 0xFFEEDDBF.toInt()
+    private val poster = 0xFFFF5A1F.toInt()
+    private val black = 0xFF090909.toInt()
+    private val pale = 0xFFFFE9DC.toInt()
+
+    fun refresh() {
+        target = am.getStreamVolume(AudioManager.STREAM_MUSIC) / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
+        if (level < 0f) level = target
+        out = Audio.current(context).name
+        invalidate()
+    }
+
+    private fun text(cv: Canvas, s: String, x: Float, y: Float, size: Float, color: Int, f: android.graphics.Typeface?) {
+        p.typeface = f; p.textSize = size * d; p.color = color
+        cv.drawText(s, x * d, y * d, p)
+    }
+
+    private inline fun card(cv: Canvas, top: Float, bottom: Float, color: Int, draw: () -> Unit) {
+        cv.save()
+        clip.reset(); clip.addRoundRect(RectF(0f, top * d, width.toFloat(), bottom * d), 18 * d, 18 * d, Path.Direction.CW)
+        cv.clipPath(clip); cv.drawColor(color); draw(); cv.restore()
+    }
+
+    override fun onDraw(cv: Canvas) {
+        level += (target - level) * 0.35f
+        if (kotlin.math.abs(target - level) > 0.002f) postInvalidateOnAnimation() else level = target
+
+        card(cv, 0f, CARD, 0xFF2A1408.toInt()) {
+            p.color = poster
+            cv.drawRect(0f, CARD * d * (1f - level), width.toFloat(), CARD * d, p)
+            text(cv, "vol", 10f, 32f, 26f, pale, archivo)
+            text(cv, if (target <= 0f) "MUTE ○" else "ON ● ${Math.round(target * 100)}%", 10f, 47f, 8f, pale, mono)
+            text(cv, "SLIDE ▲▼", 10f, 58f, 6.5f, pale, mono)
+            text(cv, "音", 18f, 198f, 48f, pale, dot)
+            text(cv, "量", 18f, 248f, 48f, pale, dot)
+        }
+        val (mode, kanji) = when (am.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> "SILENT" to "静音"
+            AudioManager.RINGER_MODE_VIBRATE -> "VIBRATE" to "振動"
+            else -> "RING" to "通常"
+        }
+        card(cv, 272f, 332f, cream) {
+            text(cv, kanji, 10f, 292f, 17f, black, dot)
+            p.color = black
+            cv.drawRect(0f, 302f * d, 68f * d, 320f * d, p)
+            text(cv, mode, 10f, 315.5f, 11f, cream, archivo)
+        }
+        card(cv, 340f, 400f, navy) {
+            text(cv, "OUT", 10f, 366f, 20f, 0xFFE9E9EE.toInt(), anton)
+            text(cv, "出力", 44f, 363f, 14f, poster, dot)
+            p.typeface = mono; p.textSize = 7.5f * d
+            val n = p.breakText(out.uppercase(), true, 66 * d, null)
+            text(cv, out.uppercase().take(n), 10f, 386f, 7.5f, 0xFFBFC0CC.toInt(), mono)
+        }
+    }
+
+    private var sliding = false
+
+    @android.annotation.SuppressLint("ClickableViewAccessibility")
+    override fun onTouchEvent(e: MotionEvent): Boolean {
+        VolumePop.stay()
+        val y = e.y / d
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { sliding = y < CARD; if (sliding) slide(y) }
+            MotionEvent.ACTION_MOVE -> if (sliding) slide(y)
+            MotionEvent.ACTION_UP -> if (!sliding) {
+                if (y in 272f..332f) { Sys.cycleRinger(context); refresh() }
+                else if (y >= 340f) { VolumePop.drop(); ShadeActivity.open(context, false, "out") }
+            }
+        }
+        return true
+    }
+
+    private fun slide(y: Float) {
+        val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+        try { am.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round((1f - y / CARD).coerceIn(0f, 1f) * max), 0) } catch (_: Exception) {}
+        refresh()
+    }
+}
