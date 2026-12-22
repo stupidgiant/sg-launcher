@@ -806,18 +806,6 @@ fun FocusScreen(go: (Screen) -> Unit) {
 }
 
 
-/** Open the app, or its Play Store page if it isn't on the phone yet. */
-private fun openOrStore(ctx: android.content.Context, ref: AppRef) {
-    if (Apps.launch(ctx, ref)) return
-    try {
-        ctx.startActivity(
-            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=${ref.pkg}"))
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    } catch (_: Exception) {
-    }
-}
-
 /** A swipe on a tile, one direction only: the other way still reaches the screen's own gesture. */
 @Composable
 private fun Flick(up: Boolean, onFlick: () -> Unit) {
