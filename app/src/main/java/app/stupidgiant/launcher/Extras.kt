@@ -153,7 +153,6 @@ class LockService : AccessibilityService() {
     }
 
     override fun onServiceConnected() { instance = this; ShadeSwap.attach(this) }
-    override fun onUnbind(intent: android.content.Intent?): Boolean { ShadeSwap.detach(this); return super.onUnbind(intent) }
 
     // ---- websites: while a browser is in front, look at its address bar every few seconds
     private val browsers = setOf(
@@ -224,7 +223,7 @@ class LockService : AccessibilityService() {
         Toast.makeText(this, "Daily limit hit. Doomscroll tile > PC unlock.", Toast.LENGTH_LONG).show()
     }
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { instance = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }
 
     companion object {
