@@ -132,8 +132,8 @@ private class VolumeView(c: Context) : View(c) {
     private var level = -1f
     private var out = ""
 
-    private val navy = 0xFF232849.toInt()
-    private val cream = 0xFFEEDDBF.toInt()
+    private val pink = 0xFFFF2E93.toInt()
+    private val paper = 0xFFF2F1EC.toInt()
     private val poster = 0xFFFF5A1F.toInt()
     private val black = 0xFF090909.toInt()
     private val pale = 0xFFFFE9DC.toInt()
@@ -152,7 +152,7 @@ private class VolumeView(c: Context) : View(c) {
 
     private inline fun card(cv: Canvas, top: Float, bottom: Float, color: Int, draw: () -> Unit) {
         cv.save()
-        clip.reset(); clip.addRoundRect(RectF(0f, top * d, width.toFloat(), bottom * d), 18 * d, 18 * d, Path.Direction.CW)
+        clip.reset(); clip.addRoundRect(RectF(0f, top * d, width.toFloat(), bottom * d), 6 * d, 6 * d, Path.Direction.CW)
         cv.clipPath(clip); cv.drawColor(color); draw(); cv.restore()
     }
 
@@ -174,18 +174,18 @@ private class VolumeView(c: Context) : View(c) {
             AudioManager.RINGER_MODE_VIBRATE -> "VIBRATE" to "振動"
             else -> "RING" to "通常"
         }
-        card(cv, 272f, 332f, cream) {
+        card(cv, 272f, 332f, paper) {
             text(cv, kanji, 10f, 292f, 17f, black, dot)
             p.color = black
             cv.drawRect(0f, 302f * d, 68f * d, 320f * d, p)
-            text(cv, mode, 10f, 315.5f, 11f, cream, archivo)
+            text(cv, mode, 10f, 315.5f, 11f, paper, archivo)
         }
-        card(cv, 340f, 400f, navy) {
-            text(cv, "OUT", 10f, 366f, 20f, 0xFFE9E9EE.toInt(), anton)
-            text(cv, "出力", 44f, 363f, 14f, poster, dot)
+        card(cv, 340f, 400f, pink) {
+            text(cv, "OUT", 10f, 366f, 20f, black, anton)
+            text(cv, "出力", 44f, 363f, 14f, black, dot)
             p.typeface = mono; p.textSize = 7.5f * d
             val n = p.breakText(out.uppercase(), true, 66 * d, null)
-            text(cv, out.uppercase().take(n), 10f, 386f, 7.5f, 0xFFBFC0CC.toInt(), mono)
+            text(cv, out.uppercase().take(n), 10f, 386f, 7.5f, black, mono)
         }
     }
 
