@@ -99,7 +99,10 @@ fun HomeScreen(go: (Screen) -> Unit) {
             val counting = remember(now) { SignalListener.enabled(ctx) }
             Abs(r = 10, b = 28) { RollTxt(if (counting) "[%02d]".format(waiting) else "[--]", FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt(if (counting) "PEOPLE WAITING" else "COUNT OFF · SETUP", FArchivo, 12, if (counting) C.Ink else C.Red, 0.06f) }
+            Abs(r = 34, b = 10) { Txt("↑ DISCORD", FMono, 7, C.Ink, 0.1f) }
             BubblesFx(fxChat.v)
+            // swipe up: Discord
+            Flick(up = true) { openOrStore(ctx, Config.DISCORD) }
         }
 
         // Everyday render + counter
@@ -337,21 +340,8 @@ fun Home2Screen(go: (Screen) -> Unit) {
             Abs(r = 8, b = 6) { Txt("05", FAnton, 26, C.Ink, 0f, 1.1f) }
             Abs(l = 8, b = 8) { Txt("↑ PAYPAL", FMono, 7, C.Ink, 0.1f) }
             DialFx(fxDial.v)
-            // swipe up: PayPal. Only upward swipes are taken; down still pulls the shade.
-            val hapticBank = LocalHapticFeedback.current
-            Box(Modifier.fillMaxSize().pointerInput(Unit) {
-                val min = 40.dp.toPx()
-                awaitEachGesture {
-                    val down = awaitFirstDown(requireUnconsumed = false)
-                    val start = awaitVerticalTouchSlopOrCancellation(down.id) { c, over -> if (over < 0) c.consume() } ?: return@awaitEachGesture
-                    var dy = start.position.y - down.position.y
-                    val ok = verticalDrag(start.id) { c -> c.consume(); dy = c.position.y - down.position.y }
-                    if (ok && -dy > min) {
-                        hapticBank.performHapticFeedback(HapticFeedbackType.LongPress)
-                        open(Config.PAYPAL)
-                    }
-                }
-            })
+            // swipe up: PayPal
+            Flick(up = true) { open(Config.PAYPAL) }
         }
 
         // Maps: tap = Google Maps, hold = directions home, hold + drag left / right = Google / Organic Maps
@@ -378,9 +368,11 @@ fun Home2Screen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 0) { Txt("CHESS", FAnton, 58, C.Paper, 0f, 1.1f) }
             Abs(r = 8, t = 6) { Txt("♞", FArchivo, 24, C.Lime) }
             Abs(l = 10, t = 70) { Txt("チェス · 02", FPixel, 13, C.Lime) }
-            Abs(l = 10, t = 92) { Txt("64 SQUARES · NO CLOCK", FMono, 8, C.Grey, 0.12f) }
+            Abs(l = 10, t = 92) { Txt("64 SQUARES · ↓ CLOCK", FMono, 8, C.Grey, 0.12f) }
             Abs(l = 8, b = 8) { Stripes(110, 10, C.Ink, C.Paper, 4) }
             KnightFx(fxKnight.v)
+            // swipe down: the clock, for playing on a real board
+            Flick(up = false) { openOrStore(ctx, Config.CHESS_CLOCK) }
         }
 
         // Gremlin: hold and drag left for Claude, right for ChatGPT
@@ -813,3 +805,24 @@ fun FocusScreen(go: (Screen) -> Unit) {
     }
 }
 
+
+/** A swipe on a tile, one direction only: the other way still reaches the screen's own gesture. */
+@Composable
+private fun Flick(up: Boolean, onFlick: () -> Unit) {
+    val haptic = LocalHapticFeedback.current
+    val act by androidx.compose.runtime.rememberUpdatedState(onFlick)
+    Box(Modifier.fillMaxSize().pointerInput(up) {
+        val min = 40.dp.toPx()
+        val sign = if (up) -1f else 1f
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val start = awaitVerticalTouchSlopOrCancellation(down.id) { c, over -> if (over * sign > 0) c.consume() } ?: return@awaitEachGesture
+            var dy = start.position.y - down.position.y
+            val ok = verticalDrag(start.id) { c -> c.consume(); dy = c.position.y - down.position.y }
+            if (ok && dy * sign > min) {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                act()
+            }
+        }
+    })
+}

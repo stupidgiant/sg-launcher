@@ -111,6 +111,9 @@ object Config {
     /** Offline maps: hold the Maps tile and drag right. CoMaps / OsmAnd are tried if Organic Maps isn't installed. */
     val OMAPS = AppRef("Organic Maps", "app.organicmaps", listOf("Organic Maps", "CoMaps", "OsmAnd"), more = listOf("app.comaps", "net.osmand", "net.osmand.plus"))
     val BALATRO = AppRef("Balatro", "com.playstack.balatro.android")
+    val DISCORD = AppRef("Discord", "com.discord")
+    /** Chess.com's over-the-board clock. */
+    val CHESS_CLOCK = AppRef("Chess Clock", "com.chess.clock")
     val CHESS = AppRef("Chess", "com.chess", listOf("Lichess"))
     /** Put your own bank's package or name first if it isn't found. Falls back to the drawer. */
     val BANK = AppRef("Bank", null, listOf("BBVA", "Santander", "CaixaBank", "Revolut", "Wise", "N26", "Ficohsa", "Atlantida", "BAC", "Banpais", "Banco"))
