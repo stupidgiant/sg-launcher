@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -61,6 +62,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -100,14 +102,27 @@ fun SgStatusBar(on: Boolean) {
     val battery by rememberBattery()
     val waiting by SignalListener.waiting.collectAsState()
     val net by rememberNet()
-    val y = 9
-    val h = 24
+    val y = 7
+    val h = 28
+    // the SG panels, unless they're switched off (SHADE tile): then the phone's own
+    fun messages() { if (ShadeSwap.on(ctx)) ShadeActivity.open(ctx, true) else Shade.open(ctx) }
+    fun settings() { if (ShadeSwap.on(ctx)) ShadeActivity.open(ctx, false) else Shade.quick(ctx) }
 
-    Block(C.Lime, Modifier.offset(6.u(), y.u()).size(62.u(), h.u()).pullDown { Shade.open(ctx) }, contentAlignment = Alignment.Center) {
-        Txt(now.format(DateTimeFormatter.ofPattern("HH:mm")), FAnton, 17, C.Ink, 0.02f, 1.1f)
+    // CLOCK: lime slab with a slanted end; the seconds run along the bottom as a tape
+    Slab(C.Lime, 6, y, 84, h, right = 12, onPull = { messages() }) {
+        Abs(l = 6, t = 2) { VTxt("時刻", FPixel, 10, C.Ink) }
+        Abs(l = 21, t = 1) { Txt(now.format(DateTimeFormatter.ofPattern("HH:mm")), FAnton, 20, C.Ink, 0.02f, 1.1f) }
+        SecondsTape(Modifier.align(Alignment.BottomStart))
     }
-    Block(C.Paper, Modifier.offset(71.u(), y.u()).size(64.u(), h.u()).pullDown { Shade.open(ctx) }, contentAlignment = Alignment.Center) {
-        Txt(now.format(DateTimeFormatter.ofPattern("EEE dd", Locale.ENGLISH)).uppercase(), FMono, 9, C.Ink, 0.1f)
+    // DATE: slots into the clock's slant; the weekday as a kanji stamp
+    Slab(C.Paper, 81, y, 66, h, left = 12, right = 12, onPull = { messages() }) {
+        Abs(l = 13, t = 5) {
+            Box(Modifier.size(18.u()).background(ink()), contentAlignment = Alignment.Center) {
+                Txt("月火水木金土日"[now.dayOfWeek.value - 1].toString(), FPixel, 14, if (LocalNight.current) Color.Black else C.Paper)
+            }
+        }
+        Abs(l = 34, t = 4) { Txt(now.format(DateTimeFormatter.ofPattern("dd")), FAnton, 15, C.Ink, 0f, 1f) }
+        Abs(l = 34, b = 3) { Txt(now.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)).uppercase(), FMono, 6, C.Ink, 0.1f) }
     }
     // keep clear of the camera hole: find where it sits in the launcher's own units
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -119,37 +134,102 @@ fun SgStatusBar(on: Boolean) {
     fun clear(x: Int, w: Int) = holes.none { (l, r) -> l < x + w + 3 && r > x - 3 }
 
     if (waiting > 0) {
-        // the full tile after the date if the hole leaves room, else a short one just past the hole
-        val spots = listOf(138) + holes.map { (_, r) -> kotlin.math.ceil(r).toInt() + 4 }
+        // UNREAD: a ticket after the date, or just past the hole; the long one says what it is
+        val spots = listOf(140) + holes.map { (_, r) -> kotlin.math.ceil(r).toInt() + 4 }
         val place = spots.firstNotNullOfOrNull { x ->
             val room = 252 - x
             when {
-                room >= 88 && clear(x, 88) -> x to 88
-                room >= 40 && clear(x, 40) -> x to 40
+                room >= 84 && clear(x + 6, 78) -> x to 84
+                room >= 38 && clear(x + 6, 32) -> x to 38
                 else -> null
             }
         }
         if (place != null) {
             val (x, w) = place
-            Block(C.Magenta, Modifier.offset(x.u(), y.u()).size(w.u(), h.u()).pullDown { Shade.open(ctx) }, contentAlignment = Alignment.Center) {
-                Txt(if (w >= 88) "● $waiting WAITING" else "● $waiting", FMono, 9, C.Ink, 0.06f)
+            Slab(C.Magenta, x, y, w, h, left = 12, onPull = { messages() }) {
+                Abs(r = 7, t = 2) { Txt("$waiting", FAnton, 20, C.Ink, 0f, 1.1f) }
+                if (w >= 84) {
+                    Abs(l = 15, t = 4) { Txt("未読", FPixel, 11, C.Ink) }
+                    Abs(l = 13, b = 4) { Txt("WAITING", FMono, 6, C.Ink, 0.08f) }
+                }
             }
         }
     }
-    Block(if (battery <= 15) C.Red else C.Cyan, Modifier.offset(256.u(), y.u()).size(128.u(), h.u()).pullDown { Shade.quick(ctx) }) {
-        val inkC = ink()
-        Row(Modifier.fillMaxSize().padding(horizontal = 8.u()), verticalAlignment = Alignment.CenterVertically) {
-            WifiIcon(net.wifi, net.level, inkC)
-            Box(Modifier.width(6.u()))
-            BluetoothIcon(net.bt, net.btAudio, inkC)
-            Box(Modifier.width(6.u()))
-            if (!net.wifi && net.mobile) { Txt("MOB", FMono, 8, C.Ink, 0.04f); Box(Modifier.width(5.u())) }
+
+    // LINKS + BATTERY: a dark instrument, so the colour is in the readings and not in a slab
+    val low = battery <= 15
+    val lit = if (low) C.Red else C.Cyan
+    Slab(C.Ink, 254, y, 130, h, left = 12, edge = lit, onPull = { settings() }) {
+        Row(Modifier.fillMaxSize().padding(start = 17.u(), end = 7.u()), verticalAlignment = Alignment.CenterVertically) {
+            WifiIcon(net.wifi, net.level, lit)
+            Box(Modifier.width(7.u()))
+            BluetoothIcon(net.bt, net.btAudio, lit)
+            if (!net.wifi && net.mobile) { Box(Modifier.width(6.u())); Txt("MOB", FMono, 7, lit, 0.04f) }
             Box(Modifier.weight(1f))
-            Txt("$battery", FMono, 9, C.Ink, 0.02f)
-            Box(Modifier.width(4.u()))
-            Box(Modifier.size(20.u(), 10.u()).border(1.u(), inkC)) {
-                Box(Modifier.fillMaxWidth(battery.coerceIn(0, 100) / 100f).height(10.u()).background(inkC))
+            Cells(battery, lit)
+            Box(Modifier.width(5.u()))
+            Txt("$battery", FAnton, 17, lit, 0f, 1.1f)
+        }
+    }
+}
+
+/** A bar label with slanted ends, in the launcher's units, so neighbours lock into each other. */
+@Composable
+private fun Slab(
+    color: Color, x: Int, y: Int, w: Int, h: Int, left: Int = 0, right: Int = 0, edge: Color? = null,
+    onPull: () -> Unit, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
+) {
+    val night = LocalNight.current
+    val accent = edge ?: nightAccent(color)
+    val shape = remember(w, left, right) {
+        androidx.compose.foundation.shape.GenericShape { s, _ ->
+            val k = s.width / w
+            moveTo(left * k, 0f); lineTo(s.width, 0f); lineTo(s.width - right * k, s.height); lineTo(0f, s.height); close()
+        }
+    }
+    val line = if (night || edge != null) Modifier.border(1.5f.u(), accent, shape) else Modifier
+    Box(
+        Modifier.offset(x.u(), y.u()).size(w.u(), h.u()).clip(shape).background(if (night) Color.Black else color).then(line).pullDown(onPull),
+    ) { androidx.compose.runtime.CompositionLocalProvider(LocalAccent provides accent) { content() } }
+}
+
+@Composable
+private fun Float.u() = androidx.compose.ui.unit.Dp(this * LocalU.current)
+
+/** Sixty ticks along the clock, filling up through the minute. Rests while the screen sleeps. */
+@Composable
+private fun SecondsTape(modifier: Modifier) {
+    val sleep = LocalSleep.current
+    val owner = LocalLifecycleOwner.current
+    var sec by remember { androidx.compose.runtime.mutableIntStateOf(java.time.LocalTime.now().second) }
+    LaunchedEffect(owner, sleep) {
+        if (!sleep) owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { sec = java.time.LocalTime.now().second; kotlinx.coroutines.delay(1000L - System.currentTimeMillis() % 1000L) }
+        }
+    }
+    if (sleep) return
+    val c = ink()
+    Canvas(modifier.fillMaxWidth().height(4.u())) {
+        val step = size.width / 60f
+        for (i in 0 until 60) {
+            val on = i <= sec
+            drawRect(if (on) c else c.copy(alpha = 0.25f), Offset(i * step, if (on) 0f else size.height * 0.5f), Size(step * 0.55f, size.height))
+        }
+    }
+}
+
+/** Battery as ten slanted cells. */
+@Composable
+private fun Cells(battery: Int, c: Color) {
+    Canvas(Modifier.size(38.u(), 11.u())) {
+        val step = size.width / 10f
+        val lean = step * 0.7f
+        for (i in 0 until 10) {
+            val x = i * step
+            val p = Path().apply {
+                moveTo(x + lean, 0f); lineTo(x + lean + step * 0.55f, 0f); lineTo(x + step * 0.55f, size.height); lineTo(x, size.height); close()
             }
+            drawPath(p, if (battery > i * 10) c else c.copy(alpha = 0.22f))
         }
     }
 }
