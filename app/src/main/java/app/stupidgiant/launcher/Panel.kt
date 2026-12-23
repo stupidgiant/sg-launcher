@@ -91,6 +91,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.delay
@@ -456,7 +457,7 @@ fun InboxScreen(go: (Screen) -> Unit) {
     val rest = items.filter { !isMessage(it) }
     var thread by remember { mutableStateOf<String?>(null) }
     // keep in step with the real shade while the panel is open
-    LaunchedEffect(Unit) { while (true) { SignalListener.sync(app); delay(2000) } }
+    WhileOn { while (true) { SignalListener.sync(app); delay(2000) } }
 
     Box(Modifier.fillMaxSize()) {
         PanelFrame(go) {
@@ -763,6 +764,13 @@ private fun LTile(
     )
 }
 
+/** Runs [block] only while this is really on screen: stops when the phone locks, starts again when it's back. */
+@Composable
+internal fun WhileOn(key: Any? = Unit, block: suspend () -> Unit) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner, key) { owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { block() } }
+}
+
 /** The colours these switches wear everywhere: blue Bluetooth, green signal, yellow light… */
 private object K {
     val Wifi = C.Cyan
@@ -783,7 +791,7 @@ fun PanelScreen(start: String? = null, go: (Screen) -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf(start) } // wifi | bt | data | out
     LaunchedEffect(Unit) { Sys.watchTorch(app) }
-    LaunchedEffect(tick) { while (true) { st = read(app); delay(1200) } }
+    WhileOn(tick) { while (true) { st = read(app); delay(1200) } }
     fun poke() { st = read(app); tick++ }
     Box(Modifier.fillMaxSize()) {
         PanelFrame(go) {
@@ -1186,7 +1194,7 @@ private fun BtSheet() {
     var granted by remember { mutableStateOf(Links.hasBt(c)) }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted = it }
     var devs by remember(granted) { mutableStateOf(Links.bonded(c)) }
-    LaunchedEffect(granted) { while (granted) { delay(2000); devs = Links.bonded(c) } }
+    WhileOn(granted) { while (granted) { delay(2000); devs = Links.bonded(c) } }
     SheetHead("BLUETOOTH", "接続", K.Bt, "${devs.count { it.connected }} CONNECTED")
     if (!granted && Build.VERSION.SDK_INT >= 31) {
         P("Let the launcher see your paired devices.", FArchivo, 13, C.Grey)
@@ -1226,7 +1234,7 @@ private fun OutputSheet() {
     val scope = rememberCoroutineScope()
     var outs by remember { mutableStateOf(Audio.outputs(c)) }
     var now by remember { mutableStateOf(Audio.current(c)) }
-    LaunchedEffect(Unit) { while (true) { delay(1200); outs = Audio.outputs(c); now = Audio.current(c) } }
+    WhileOn { while (true) { delay(1200); outs = Audio.outputs(c); now = Audio.current(c) } }
     SheetHead("SOUND OUT", "音声出力", C.Magenta, "${outs.size} AVAILABLE")
     outs.forEach { o ->
         val me = o.name.equals(now.name, true) || (o.kind == now.kind && o.kind == "PHONE")
@@ -1354,8 +1362,8 @@ internal object Audio {
         if (listOf("xiaomi", "redmi", "poco").any { it in Build.MANUFACTURER.lowercase() }) {
             for ((pkg, cls) in listOf(
                 "miui.systemui.plugin" to "miui.systemui.miplay.MiPlayDetailActivity",
+                "com.miui.systemui" to "com.miui.systemui.miplay.MiPlayDetailActivity",
                 "com.android.systemui" to "miui.systemui.miplay.MiPlayDetailActivity",
-                "com.android.systemui" to "com.miui.systemui.miplay.MiPlayDetailActivity",
             )) {
                 try { c.startActivity(Intent().setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
             }
@@ -1569,7 +1577,7 @@ private fun Players() {
     val c = LocalContext.current
     var list by remember { mutableStateOf(sessions(c)) }
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); list = sessions(c); tick++ } }
+    WhileOn { while (true) { delay(1000); list = sessions(c); tick++ } }
     Column(verticalArrangement = Arrangement.spacedBy(10.u())) {
         list.forEach { PlayerCard(it, tick) }
     }

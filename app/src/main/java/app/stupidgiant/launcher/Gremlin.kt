@@ -54,7 +54,7 @@ fun Gremlin(x: Int, y: Int, w: Int, h: Int) {
     val squash by animateFloatAsState(if (held) 0.9f else 1f, spring(dampingRatio = 0.4f), label = "squash")
 
     // idle blink every few seconds
-    LaunchedEffect(Unit) {
+    WhileOn {
         while (true) {
             delay(3200L + (Math.random() * 2500).toLong())
             blink = true; delay(120); blink = false
