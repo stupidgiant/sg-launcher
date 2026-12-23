@@ -120,7 +120,7 @@ object VolumePop {
 private class VolumeView(c: Context) : View(c) {
     companion object {
         /** The window is a little wider than the strip, so it's still easy to grab. */
-        const val W = 46f; const val H = 308f
+        const val W = 46f; const val H = 328f
         private const val BAR = 28f; private const val CARD = 236f
     }
 
@@ -170,15 +170,24 @@ private class VolumeView(c: Context) : View(c) {
             text(cv, "音", 204f, 20f, pale, dot)
             text(cv, "量", 226f, 20f, pale, dot)
         }
-        // ringer: rings, vibrates, silent
-        val ring = when (am.ringerMode) {
-            AudioManager.RINGER_MODE_SILENT -> "静"
-            AudioManager.RINGER_MODE_VIBRATE -> "振"
-            else -> "鳴"
+        val (icon, ring) = when (am.ringerMode) {
+            AudioManager.RINGER_MODE_SILENT -> "silent" to "静"
+            AudioManager.RINGER_MODE_VIBRATE -> "vibrate" to "振"
+            else -> "ring" to "鳴"
         }
-        card(cv, 242f, 272f, paper) { text(cv, ring, 263.5f, 18f, black, dot) }
-        // where the sound goes; filled when it isn't the phone itself
-        card(cv, 278f, 308f, if (away) pink else 0xFF1E1E1C.toInt()) { text(cv, "出", 299.5f, 18f, if (away) black else paper, dot) }
+        card(cv, 242f, 282f, paper) { icon(cv, icon, 247f, black); text(cv, ring, 277.5f, 11f, black, dot) }
+        // where the sound goes; pink when it isn't the phone itself
+        val ink = if (away) black else paper
+        card(cv, 288f, 328f, if (away) pink else 0xFF1E1E1C.toInt()) { icon(cv, if (away) "phones" else "speaker", 293f, ink); text(cv, "出", 323.5f, 11f, ink, dot) }
+    }
+
+    private val shapes = HashMap<String, Path>()
+
+    private fun icon(cv: Canvas, name: String, top: Float, color: Int) {
+        val shape = shapes.getOrPut(name) { androidx.core.graphics.PathParser.createPathFromPathData(SgIcons.D.getValue(name)) }
+        val k = 18f * d / 24f
+        cv.save(); cv.translate((W - BAR / 2 - 9f) * d, top * d); cv.scale(k, k)
+        p.color = color; cv.drawPath(shape, p); cv.restore()
     }
 
     private var sliding = false
@@ -191,8 +200,8 @@ private class VolumeView(c: Context) : View(c) {
             MotionEvent.ACTION_DOWN -> { sliding = y < CARD; if (sliding) slide(y) }
             MotionEvent.ACTION_MOVE -> if (sliding) slide(y)
             MotionEvent.ACTION_UP -> if (!sliding) {
-                if (y in 239f..275f) { Sys.cycleRinger(context); refresh() }
-                else if (y > 275f) { VolumePop.drop(); ShadeActivity.open(context, false, "out") }
+                if (y in 239f..285f) { Sys.cycleRinger(context); refresh() }
+                else if (y > 285f) { VolumePop.drop(); ShadeActivity.open(context, false, "out") }
             }
         }
         return true

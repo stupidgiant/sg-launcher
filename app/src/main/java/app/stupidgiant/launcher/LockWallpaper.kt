@@ -69,7 +69,7 @@ class LockWallpaper : WallpaperService() {
         override fun onVisibilityChanged(v: Boolean) {
             visible = v
             handler.removeCallbacks(draw)
-            if (v) frame()
+            if (v) { SignalListener.sync(this@LockWallpaper); frame() }
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {

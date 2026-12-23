@@ -91,6 +91,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.core.app.NotificationCompat
 import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.delay
@@ -456,7 +457,7 @@ fun InboxScreen(go: (Screen) -> Unit) {
     val rest = items.filter { !isMessage(it) }
     var thread by remember { mutableStateOf<String?>(null) }
     // keep in step with the real shade while the panel is open
-    LaunchedEffect(Unit) { while (true) { SignalListener.sync(app); delay(2000) } }
+    WhileOn { while (true) { SignalListener.sync(app); delay(2000) } }
 
     Box(Modifier.fillMaxSize()) {
         PanelFrame(go) {
@@ -763,7 +764,23 @@ private fun LTile(
     )
 }
 
-private fun inkOn(bg: Color) = if (bg == C.Panel || bg == C.Ink || bg == C.Purple) C.Paper else C.Ink
+/** Runs [block] only while this is really on screen: stops when the phone locks, starts again when it's back. */
+@Composable
+internal fun WhileOn(key: Any? = Unit, block: suspend () -> Unit) {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(owner, key) { owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { block() } }
+}
+
+/** The colours these switches wear everywhere: blue Bluetooth, green signal, yellow light… */
+private object K {
+    val Wifi = C.Cyan
+    val Bt = Color(0xFF1F5BFF)
+    val Data = Color(0xFF1FD655)
+    val Sun = Color(0xFFFFD60A)
+    val Pin = Color(0xFFFF3B30)
+}
+
+private fun inkOn(bg: Color) = if (bg == C.Panel || bg == C.Ink || bg == C.Purple || bg == K.Bt) C.Paper else C.Ink
 
 /** Swipe down on the right half: the switches, the launcher's own colours. */
 @Composable
@@ -774,7 +791,7 @@ fun PanelScreen(start: String? = null, go: (Screen) -> Unit) {
     var tick by remember { mutableIntStateOf(0) }
     var sheet by remember { mutableStateOf(start) } // wifi | bt | data | out
     LaunchedEffect(Unit) { Sys.watchTorch(app) }
-    LaunchedEffect(tick) { while (true) { st = read(app); delay(1200) } }
+    WhileOn(tick) { while (true) { st = read(app); delay(1200) } }
     fun poke() { st = read(app); tick++ }
     Box(Modifier.fillMaxSize()) {
         PanelFrame(go) {
@@ -809,10 +826,10 @@ private fun Deck(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) 
         Column(Modifier.weight(2.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.u())) {
             WifiTile(st, ssid, Modifier.fillMaxWidth().height(112.u()), { Sys.open(c, Settings.Panel.ACTION_WIFI); onChange() }) { onSheet("wifi") }
             Row(Modifier.fillMaxWidth().height(104.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
-                LinkTile("BLUETOOTH", "ブルートゥース", if (st.bt) C.Purple else C.Panel, if (!st.bt) "OFF" else bt ?: "ON",
+                LinkTile("BLUETOOTH", "ブルートゥース", "bt", K.Bt, st.bt, if (!st.bt) "OFF" else bt ?: "ON",
                     Modifier.weight(1f), { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS); onChange() }) { onSheet("bt") }
                 val cell = st.link == "CELL"
-                LinkTile("DATA", "通信", if (cell) C.Cyan else C.Panel, carrier.ifBlank { if (cell) "MOBILE" else "IDLE" },
+                LinkTile("DATA", "通信", "data", K.Data, cell, carrier.ifBlank { if (cell) "MOBILE" else "IDLE" },
                     Modifier.weight(1f), { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY); onChange() }) { onSheet("data") }
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.u())) {
@@ -821,20 +838,17 @@ private fun Deck(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) 
             }
         }
         // reads the live state: the tap handler outlives the screen it was made with
-        PosterTorch(st, Modifier.weight(1f).fillMaxHeight()) { Sys.torch(c, !Sys.torchOn); onChange() }
+        PosterTorch(st, Modifier.weight(1f).fillMaxHeight()) { onChange() }
     }
 }
 
 /** The big one: the network's name, over waves that run across the tile. */
 @Composable
 private fun WifiTile(st: SysState, ssid: String?, modifier: Modifier, onTap: () -> Unit, onLong: () -> Unit) {
-    val bg = if (st.wifi) C.Lime else C.Panel
+    val bg = if (st.wifi) K.Wifi else C.Panel
     val ink = inkOn(bg)
     LTile(bg, modifier, onTap, onLong) {
-        Canvas(Modifier.fillMaxSize()) {
-            val o = Offset(size.width, size.height)
-            for (i in 1..5) drawCircle(ink.copy(alpha = if (st.wifi) 0.9f - i * 0.14f else 0.16f), size.height * 0.2f * i, o, style = Stroke(5.dp.toPx()))
-        }
+        SgIcon("wifi", 84, if (st.wifi) C.Ink else K.Wifi, Modifier.align(Alignment.BottomEnd).padding(end = 10.u(), bottom = 4.u()))
         Column(Modifier.fillMaxSize().padding(10.u())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 P("WI-FI", FAnton, 34, ink, lh = 1f)
@@ -844,19 +858,21 @@ private fun WifiTile(st: SysState, ssid: String?, modifier: Modifier, onTap: () 
             }
             Box(Modifier.weight(1f))
             val name = when { st.link == "WIFI" -> ssid ?: "CONNECTED"; st.wifi -> "SEARCHING"; else -> "OFF" }
-            Box(Modifier.background(ink).padding(horizontal = 6.u(), vertical = 2.u())) { P(name.uppercase().take(20), FMono, 10, bg, 0.04f) }
+            Box(Modifier.background(ink).padding(horizontal = 6.u(), vertical = 2.u())) { P(name.uppercase().take(18), FMono, 10, bg, 0.04f) }
         }
     }
 }
 
 @Composable
-private fun LinkTile(name: String, jp: String, bg: Color, state: String, modifier: Modifier, onTap: () -> Unit, onLong: () -> Unit) {
+private fun LinkTile(name: String, jp: String, icon: String, color: Color, on: Boolean, state: String, modifier: Modifier, onTap: () -> Unit, onLong: () -> Unit) {
+    val bg = if (on) color else C.Panel
     val ink = inkOn(bg)
     LTile(bg, modifier.fillMaxHeight(), onTap, onLong) {
         Column(Modifier.fillMaxSize().padding(9.u())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                P(jp, FPixel, if (jp.length > 3) 11 else 18, ink, modifier = Modifier.weight(1f))
-                P("HOLD ▸", FMono, 6, ink.copy(alpha = 0.7f), 0.04f)
+                SgIcon(icon, 30, if (on) ink else color)
+                Box(Modifier.weight(1f))
+                P(jp, FPixel, if (jp.length > 3) 10 else 18, ink)
             }
             Box(Modifier.weight(1f))
             P(name, FAnton, 24, ink, lh = 1f)
@@ -877,14 +893,20 @@ private fun ModeTile(st: SysState, modifier: Modifier, onChange: () -> Unit) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.u())) {
         LTile(C.Paper, Modifier.fillMaxWidth().weight(1f), { Sys.cycleRinger(c); onChange() }) {
             Column(Modifier.fillMaxSize().padding(9.u())) {
-                P(kanji, FPixel, 26, C.Red, lh = 1f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SgIcon(when (mode) { "RING" -> "ring"; "VIBRATE" -> "vibrate"; else -> "silent" }, 30, C.Ink)
+                    Box(Modifier.weight(1f))
+                    P(kanji, FPixel, 20, C.Red, lh = 1f)
+                }
                 Box(Modifier.weight(1f))
                 P(mode, FAnton, 28, C.Ink, lh = 1f)
             }
         }
-        LTile(if (st.dnd) C.Red else C.Panel, Modifier.fillMaxWidth().height(38.u()), { Sys.toggleDnd(c); onChange() }) {
+        LTile(if (st.dnd) C.Purple else C.Panel, Modifier.fillMaxWidth().height(38.u()), { Sys.toggleDnd(c); onChange() }) {
             Row(Modifier.fillMaxSize().padding(horizontal = 9.u()), verticalAlignment = Alignment.CenterVertically) {
-                val ink = if (st.dnd) C.Ink else C.Paper
+                val ink = C.Paper
+                SgIcon("moon", 18, if (st.dnd) C.Paper else C.Purple)
+                Box(Modifier.width(6.u()))
                 P(if (st.dnd) "DND ON" else "DND OFF", FAnton, 15, ink, modifier = Modifier.weight(1f))
                 P("停止", FPixel, 14, ink)
             }
@@ -916,11 +938,12 @@ private fun BrightDial(st: SysState, modifier: Modifier, onChange: () -> Unit) {
             .padding(9.u()),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            P("輝度", FPixel, 16, C.Lime, modifier = Modifier.weight(1f))
+            SgIcon("sun", 22, K.Sun)
+            P("輝度", FPixel, 14, K.Sun, modifier = Modifier.weight(1f).padding(start = 5.u()))
             Box(
-                Modifier.background(if (st.auto) C.Lime else Color.Transparent).border(1.dp, C.Lime)
+                Modifier.background(if (st.auto) K.Sun else Color.Transparent).border(1.dp, K.Sun)
                     .tap("auto") { Sys.toggleAuto(c); onChange() }.padding(horizontal = 5.u(), vertical = 2.u()),
-            ) { P("AUTO", FMono, 8, if (st.auto) C.Ink else C.Lime) }
+            ) { P("AUTO", FMono, 8, if (st.auto) C.Ink else K.Sun) }
         }
         Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
@@ -930,7 +953,7 @@ private fun BrightDial(st: SysState, modifier: Modifier, onChange: () -> Unit) {
                     val a = Math.toRadians(135.0 + 270.0 * i / 39)
                     val on = i / 39f <= bright
                     val dir = Offset(kotlin.math.cos(a).toFloat(), kotlin.math.sin(a).toFloat())
-                    drawLine(if (on) C.Lime else C.Dim, center + dir * (r * 0.78f), center + dir * r, 2.dp.toPx())
+                    drawLine(if (on) K.Sun else C.Dim, center + dir * (r * 0.78f), center + dir * r, 2.dp.toPx())
                 }
             }
             P("${(bright * 100).roundToInt()}", FAnton, 26, C.Paper, lh = 1f)
@@ -946,16 +969,14 @@ private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Un
     val battery by rememberBattery()
     var pop by remember { mutableStateOf(VolumePop.on(c)) }
     var swap by remember { mutableStateOf(ShadeSwap.on(c)) }
-    val out = remember(st) { Audio.current(c).name }
+    val now = remember(st) { Audio.current(c) }
+    val out = now.name
+    val away = now.kind != "PHONE"
     Column(verticalArrangement = Arrangement.spacedBy(6.u())) {
         Row(Modifier.fillMaxWidth().height(104.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
             // tap: where the sound goes · hold: our volume pop-up on/off
             LTile(C.Magenta, Modifier.weight(1f).fillMaxHeight(), { onSheet("out") }, { pop = !pop; VolumePop.set(c, pop) }) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val o = Offset(size.width * 0.86f, size.height * 0.34f)
-                    drawCircle(C.Ink, size.height * 0.24f, o, style = Stroke(4.dp.toPx()))
-                    drawCircle(C.Ink, size.height * 0.08f, o)
-                }
+                SgIcon(if (away) "phones" else "speaker", 40, C.Ink, Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()))
                 Column(Modifier.fillMaxSize().padding(9.u())) {
                     P("音声出力", FPixel, 14, C.Ink)
                     Box(Modifier.weight(1f))
@@ -963,10 +984,10 @@ private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Un
                     P("VOL ${(st.vol * 100).roundToInt()} · POP-UP ${if (pop) "ON" else "OFF"}", FMono, 7, C.Ink, 0.04f, modifier = Modifier.padding(top = 3.u()))
                 }
             }
-            val bg = if (battery <= 15) C.Red else C.Paper
+            val bg = if (battery <= 15) C.Red else C.Lime
             LTile(bg, Modifier.weight(1f).fillMaxHeight(), { Sys.open(c, Intent.ACTION_POWER_USAGE_SUMMARY) }) {
                 Column(Modifier.fillMaxSize().padding(9.u())) {
-                    Row { P("電池", FPixel, 14, C.Ink, modifier = Modifier.weight(1f)); batteryLeft(c, st)?.let { P(it, FMono, 9, C.Ink, 0.04f) } }
+                    Row(verticalAlignment = Alignment.CenterVertically) { SgIcon("battery", 26, C.Ink); P("電池", FPixel, 14, C.Ink, modifier = Modifier.weight(1f).padding(start = 3.u())); batteryLeft(c, st)?.let { P(it, FMono, 9, C.Ink, 0.04f) } }
                     Box(Modifier.weight(1f))
                     P("$battery%", FAnton, 34, C.Ink, lh = 1f)
                     Row(Modifier.padding(top = 4.u()), horizontalArrangement = Arrangement.spacedBy(2.u())) {
@@ -975,23 +996,30 @@ private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Un
                 }
             }
         }
+        val sw = remember(st) { Switches(c) }
         val all = listOf(
-            Jump("ROTATE", "回転", if (st.rotate) C.Lime else C.Panel, { Sys.toggleRotate(c); onChange() }),
-            Jump("HOTSPOT", "共有", C.Orange, { Sys.open(c, "android.settings.TETHER_SETTINGS") }),
-            Jump("NFC", "決済", C.Panel, { Sys.open(c, Settings.Panel.ACTION_NFC) }),
-            Jump("PLANE", "飛行", C.Panel, { Sys.open(c, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }),
-            Jump("GPS", "位置", C.Panel, { Sys.open(c, Settings.ACTION_LOCATION_SOURCE_SETTINGS) }),
-            Jump("APPS", "一覧", C.Purple, { Sys.open(c, Settings.ACTION_APPLICATION_SETTINGS) }),
-            Jump("SHADE", if (swap) "通知●" else "通知○", C.Panel, { Shade.open(c) }, { swap = !swap; ShadeSwap.set(c, swap) }),
-            Jump("SETTINGS", "設定", C.Cyan, { Sys.open(c, Settings.ACTION_SETTINGS) }),
+            Jump("ROTATE", "回転", "rotate", C.Paper, st.rotate, { Sys.toggleRotate(c); onChange() }),
+            Jump("HOTSPOT", "共有", "hotspot", K.Data, sw.hotspot, { Sys.open(c, "android.settings.TETHER_SETTINGS") }),
+            Jump("NFC", "決済", "nfc", C.Cyan, sw.nfc, { Sys.open(c, Settings.Panel.ACTION_NFC) }),
+            Jump("PLANE", "飛行", "plane", C.Orange, sw.plane, { Sys.open(c, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }),
+            Jump("GPS", "位置", "pin", K.Pin, sw.gps, { Sys.open(c, Settings.ACTION_LOCATION_SOURCE_SETTINGS) }),
+            Jump("APPS", "一覧", "apps", C.Purple, true, { Sys.open(c, Settings.ACTION_APPLICATION_SETTINGS) }),
+            Jump("SHADE", "通知", "shade", C.Lime, swap, { Shade.open(c) }, { swap = !swap; ShadeSwap.set(c, swap) }),
+            Jump("SETTINGS", "設定", "gear", C.Grey, true, { Sys.open(c, Settings.ACTION_SETTINGS) }),
         )
         all.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.u())) {
                 row.forEach { s ->
-                    val ink = inkOn(s.bg)
-                    LTile(s.bg, Modifier.weight(1f).aspectRatio(1f), s.tap, s.hold) {
+                    // on: the whole tile in its colour · off: dark, with just the symbol coloured
+                    val bg = if (s.on) s.color else C.Panel
+                    val ink = inkOn(bg)
+                    LTile(bg, Modifier.weight(1f).aspectRatio(1f), s.tap, s.hold) {
                         Column(Modifier.fillMaxSize().padding(8.u())) {
-                            P(s.jp, FPixel, 20, ink)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                SgIcon(s.icon, 26, if (s.on) ink else s.color)
+                                Box(Modifier.weight(1f))
+                                P(s.jp, FPixel, 14, ink)
+                            }
                             Box(Modifier.weight(1f))
                             P(s.name, FAnton, 16, ink, lh = 1f)
                         }
@@ -1002,7 +1030,22 @@ private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Un
     }
 }
 
-private class Jump(val name: String, val jp: String, val bg: Color, val tap: () -> Unit, val hold: (() -> Unit)? = null)
+private class Jump(
+    val name: String, val jp: String, val icon: String, val color: Color, val on: Boolean,
+    val tap: () -> Unit, val hold: (() -> Unit)? = null,
+)
+
+/** The switches Android lets an app see but not flip. */
+private class Switches(c: Context) {
+    val plane = Settings.Global.getInt(c.contentResolver, Settings.Global.AIRPLANE_MODE_ON, 0) == 1
+    val gps = runCatching { c.getSystemService(android.location.LocationManager::class.java).isLocationEnabled }.getOrDefault(false)
+    val nfc = runCatching { android.nfc.NfcAdapter.getDefaultAdapter(c)?.isEnabled == true }.getOrDefault(false)
+    // not public; reads as off if the phone hides it
+    val hotspot = runCatching {
+        val w = c.getSystemService(WifiManager::class.java)
+        w.javaClass.getMethod("isWifiApEnabled").invoke(w) as Boolean
+    }.getOrDefault(false)
+}
 
 /** The wave poster: the torch. Lit orange when on. */
 @Composable
@@ -1019,7 +1062,12 @@ private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
     val ink = if (on) Color(0xFFFFE9DC) else Poster
     Box(
         modifier.clip(RoundedCornerShape(6.u())).background(Color(0xFF2A1408))
-            .tap { onTap() }
+            // tap: straight to 100%, tap again: off
+            .tap {
+                if (Sys.torchOn) Sys.torch(c, false)
+                else { level = 1f; Sys.torchLevel = 1f; Sys.torch(c, true) }
+                onTap()
+            }
             // drag anywhere on it: up = brighter, all the way down = off
             .pointerInput(dims) {
                 detectVerticalDragGestures(
@@ -1118,15 +1166,15 @@ private fun WifiSheet(st: SysState) {
     var nets by remember { mutableStateOf(Links.scan(c)) }
     LaunchedEffect(granted) { if (granted) { Links.startScan(c); repeat(6) { delay(1500); nets = Links.scan(c) } } }
     val here = Links.ssid(c)
-    SheetHead("WI-FI", "無線", C.Lime, if (st.wifi) "ON · ${nets.size} NEARBY" else "OFF")
+    SheetHead("WI-FI", "無線", K.Wifi, if (st.wifi) "ON · ${nets.size} NEARBY" else "OFF")
     if (!granted) {
         P("Android only shows network names to apps with location access.", FArchivo, 13, C.Grey, lines = 3)
         Box(Modifier.height(8.u()))
-        SheetButton("ALLOW · SEE NETWORKS", C.Lime, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.ACCESS_FINE_LOCATION) }
+        SheetButton("ALLOW · SEE NETWORKS", K.Wifi, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.ACCESS_FINE_LOCATION) }
     } else {
         nets.forEach { n ->
             val me = n.ssid == here
-            Row2(n.ssid, (if (me) "CONNECTED · " else "") + "▂▄▆█".take(n.bars) + (if (n.locked) " 🔒" else ""), C.Lime, me) {
+            Row2(n.ssid, (if (me) "CONNECTED · " else "") + "▂▄▆█".take(n.bars) + (if (n.locked) " 🔒" else ""), K.Wifi, me) {
                 Sys.open(c, Settings.Panel.ACTION_WIFI)
             }
         }
@@ -1134,7 +1182,7 @@ private fun WifiSheet(st: SysState) {
     }
     Box(Modifier.height(8.u()))
     Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
-        SheetButton(if (st.wifi) "SWITCH" else "TURN ON", C.Lime, Modifier.weight(1f)) { Sys.open(c, Settings.Panel.ACTION_WIFI) }
+        SheetButton(if (st.wifi) "SWITCH" else "TURN ON", K.Wifi, Modifier.weight(1f)) { Sys.open(c, Settings.Panel.ACTION_WIFI) }
         // the QR share of the password lives in the network's own page
         SheetButton("SHARE PASSWORD", C.Panel, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_WIFI_SETTINGS) }
     }
@@ -1146,15 +1194,15 @@ private fun BtSheet() {
     var granted by remember { mutableStateOf(Links.hasBt(c)) }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted = it }
     var devs by remember(granted) { mutableStateOf(Links.bonded(c)) }
-    LaunchedEffect(granted) { while (granted) { delay(2000); devs = Links.bonded(c) } }
-    SheetHead("BLUETOOTH", "接続", C.Purple, "${devs.count { it.connected }} CONNECTED")
+    WhileOn(granted) { while (granted) { delay(2000); devs = Links.bonded(c) } }
+    SheetHead("BLUETOOTH", "接続", K.Bt, "${devs.count { it.connected }} CONNECTED")
     if (!granted && Build.VERSION.SDK_INT >= 31) {
         P("Let the launcher see your paired devices.", FArchivo, 13, C.Grey)
         Box(Modifier.height(8.u()))
-        SheetButton("ALLOW · SEE DEVICES", C.Purple, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
+        SheetButton("ALLOW · SEE DEVICES", K.Bt, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
     } else {
         devs.sortedByDescending { it.connected }.forEach { d ->
-            Row2(d.name, (if (d.connected) "CONNECTED" else "PAIRED") + (d.battery?.let { " · $it%" } ?: ""), C.Purple, d.connected) {
+            Row2(d.name, (if (d.connected) "CONNECTED" else "PAIRED") + (d.battery?.let { " · $it%" } ?: ""), K.Bt, d.connected) {
                 Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS)
             }
         }
@@ -1162,7 +1210,7 @@ private fun BtSheet() {
     }
     Box(Modifier.height(8.u()))
     Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
-        SheetButton("PAIR NEW", C.Purple, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS) }
+        SheetButton("PAIR NEW", K.Bt, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS) }
         SheetButton("SOUND OUT", C.Panel, Modifier.weight(1f)) { Audio.openSwitcher(c) }
     }
 }
@@ -1170,14 +1218,14 @@ private fun BtSheet() {
 @Composable
 private fun DataSheet() {
     val c = LocalContext.current
-    SheetHead("DATA", "通信", C.Cyan, Links.carrier(c).uppercase().ifBlank { "MOBILE" })
-    Row2("Mobile network", "SIM · ROAMING · 5G", C.Cyan) { Sys.open(c, Settings.ACTION_DATA_ROAMING_SETTINGS) }
-    Row2("Data usage", "THIS MONTH", C.Cyan) { Sys.open(c, "android.settings.DATA_USAGE_SETTINGS") }
-    Row2("Hotspot", "NAME · PASSWORD · QR", C.Cyan, strong = true) { Sys.open(c, "android.settings.TETHER_SETTINGS") }
+    SheetHead("DATA", "通信", K.Data, Links.carrier(c).uppercase().ifBlank { "MOBILE" })
+    Row2("Mobile network", "SIM · ROAMING · 5G", K.Data) { Sys.open(c, Settings.ACTION_DATA_ROAMING_SETTINGS) }
+    Row2("Data usage", "THIS MONTH", K.Data) { Sys.open(c, "android.settings.DATA_USAGE_SETTINGS") }
+    Row2("Hotspot", "NAME · PASSWORD · QR", K.Data, strong = true) { Sys.open(c, "android.settings.TETHER_SETTINGS") }
     Box(Modifier.height(4.u()))
     P("The hotspot page has the QR code to share the password.", FArchivo, 12, C.Grey, lines = 2)
     Box(Modifier.height(8.u()))
-    SheetButton("DATA ON / OFF", C.Cyan, Modifier.fillMaxWidth()) { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }
+    SheetButton("DATA ON / OFF", K.Data, Modifier.fillMaxWidth()) { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }
 }
 
 @Composable
@@ -1186,7 +1234,7 @@ private fun OutputSheet() {
     val scope = rememberCoroutineScope()
     var outs by remember { mutableStateOf(Audio.outputs(c)) }
     var now by remember { mutableStateOf(Audio.current(c)) }
-    LaunchedEffect(Unit) { while (true) { delay(1200); outs = Audio.outputs(c); now = Audio.current(c) } }
+    WhileOn { while (true) { delay(1200); outs = Audio.outputs(c); now = Audio.current(c) } }
     SheetHead("SOUND OUT", "音声出力", C.Magenta, "${outs.size} AVAILABLE")
     outs.forEach { o ->
         val me = o.name.equals(now.name, true) || (o.kind == now.kind && o.kind == "PHONE")
@@ -1194,9 +1242,9 @@ private fun OutputSheet() {
             if (!me) scope.launch {
                 // Android often ignores an app moving the sound; check it really went, else open the phone's switcher
                 val asked = Audio.select(c, o)
-                delay(500)
+                delay(if (asked) 800 else 0)
                 now = Audio.current(c)
-                if (!asked || (now.kind != o.kind && !now.name.equals(o.name, true))) Audio.openSwitcher(c)
+                if (!asked || now.kind != o.kind || (o.kind != "PHONE" && !now.name.equals(o.name, true))) Audio.openSwitcher(c)
             }
         }
     }
@@ -1275,13 +1323,25 @@ internal object Audio {
             .distinctBy { it.name + it.kind }
     } catch (_: Exception) { emptyList() }
 
-    /** What media is playing through right now (the system's own pick). */
+    /** Where media really comes out right now, asked of the audio system itself (Android 13+). */
     fun current(c: Context): Out = try {
-        val r = c.getSystemService(android.media.MediaRouter::class.java).getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO)
-        val name = r.name?.toString() ?: "Phone speaker"
-        val bt = r.deviceType == android.media.MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH
-        Out(if (!bt && outputs(c).none { it.kind == "WIRED" || it.kind == "USB" }) "Phone speaker" else name, if (bt) "BLUETOOTH" else "PHONE", 0)
+        val real = if (Build.VERSION.SDK_INT >= 33) {
+            c.getSystemService(AudioManager::class.java).getAudioDevicesForAttributes(
+                android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build(),
+            ).firstOrNull()?.let { d ->
+                val k = kind(d.type).ifEmpty { "OTHER" }
+                Out(if (k == "PHONE") "Phone speaker" else d.productName?.toString()?.ifBlank { k } ?: k, k, d.type)
+            }
+        } else null
+        real ?: guess(c)
     } catch (_: Exception) { Out("Phone speaker", "PHONE", 0) }
+
+    private fun guess(c: Context): Out {
+        val r = c.getSystemService(android.media.MediaRouter::class.java).getSelectedRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO)
+        val bt = r.deviceType == android.media.MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH
+        val wired = outputs(c).firstOrNull { it.kind == "WIRED" || it.kind == "USB" }
+        return if (bt) Out(r.name?.toString() ?: "Bluetooth", "BLUETOOTH", 0) else wired ?: Out("Phone speaker", "PHONE", 0)
+    }
 
     /** Try to move the sound there ourselves; false means use the phone's own switcher. */
     fun select(c: Context, o: Out): Boolean = try {
@@ -1294,8 +1354,20 @@ internal object Audio {
         if (route != null) { mr.selectRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO, route); true } else false
     } catch (_: Exception) { false }
 
-    /** Android's own output switcher (the one in the media player), or Bluetooth settings as a last resort. */
+    /**
+     * The phone's own output picker. Xiaomi swapped Android's for its MiPlay screen, which lives in one of
+     * these places depending on the version; other phones get Android's; Bluetooth settings if all else fails.
+     */
     fun openSwitcher(c: Context) {
+        if (listOf("xiaomi", "redmi", "poco").any { it in Build.MANUFACTURER.lowercase() }) {
+            for ((pkg, cls) in listOf(
+                "miui.systemui.plugin" to "miui.systemui.miplay.MiPlayDetailActivity",
+                "com.miui.systemui" to "com.miui.systemui.miplay.MiPlayDetailActivity",
+                "com.android.systemui" to "miui.systemui.miplay.MiPlayDetailActivity",
+            )) {
+                try { c.startActivity(Intent().setClassName(pkg, cls).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return } catch (_: Exception) {}
+            }
+        }
         val shown = Build.VERSION.SDK_INT >= 34 &&
             try { android.media.MediaRouter2.getInstance(c).showSystemOutputSwitcher() } catch (_: Exception) { false }
         if (!shown) Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS)
@@ -1505,7 +1577,7 @@ private fun Players() {
     val c = LocalContext.current
     var list by remember { mutableStateOf(sessions(c)) }
     var tick by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) { while (true) { delay(1000); list = sessions(c); tick++ } }
+    WhileOn { while (true) { delay(1000); list = sessions(c); tick++ } }
     Column(verticalArrangement = Arrangement.spacedBy(10.u())) {
         list.forEach { PlayerCard(it, tick) }
     }

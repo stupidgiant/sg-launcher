@@ -380,8 +380,20 @@ class SignalListener : NotificationListenerService() {
         if (instance === this) instance = null
         try { requestRebind(android.content.ComponentName(this, SignalListener::class.java)) } catch (_: Exception) {}
     }
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = refresh()
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) = refresh()
+    override fun onNotificationPosted(sbn: StatusBarNotification?) = later()
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) = later()
+
+    /**
+     * Reading the whole list is heavy, and music or downloads post many times a minute. Bursts become
+     * one read, and with the screen off there is none: the launcher and lock screen re-read on waking.
+     */
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    private val read = Runnable { refresh() }
+    private fun later() {
+        if (getSystemService(android.os.PowerManager::class.java)?.isInteractive == false) return
+        main.removeCallbacks(read)
+        main.postDelayed(read, 250L)
+    }
 
     fun refresh() {
         // a failed read means we've lost the connection: drop the handle so the next sync reconnects
