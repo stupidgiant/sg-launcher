@@ -99,7 +99,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             val counting = remember(now) { SignalListener.enabled(ctx) }
             Abs(r = 10, b = 28) { RollTxt(if (counting) "[%02d]".format(waiting) else "[--]", FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt(if (counting) "PEOPLE WAITING" else "COUNT OFF · SETUP", FArchivo, 12, if (counting) C.Ink else C.Red, 0.06f) }
-            Abs(r = 34, b = 10) { Txt("↑ DISCORD", FMono, 7, C.Ink, 0.1f) }
+            Abs(l = 10, b = 25) { Txt("↑ DISCORD", FMono, 7, C.Ink, 0.1f) }
             BubblesFx(fxChat.v)
             // swipe up: Discord
             Flick(up = true) { openOrStore(ctx, Config.DISCORD) }
@@ -143,8 +143,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
             }
         }) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 54.u(), end = 0.u())
-                    .rotate(-35f).width(110.u()).height(16.u()).background(C.Orange),
+                Modifier.align(Alignment.TopEnd).padding(top = 62.u(), end = 4.u())
+                    .rotate(-35f).width(74.u()).height(16.u()).background(C.Orange),
             )
             Abs(l = 8, t = 2) { Txt("01", FAnton, 46, C.Paper, 0f, 1.1f) }
             Abs(l = 10, t = 58) { Txt("● REC", FPixel, 12, C.Orange) }
@@ -352,7 +352,7 @@ fun Home2Screen(go: (Screen) -> Unit) {
         Tile(6, 374, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }, onLongClick = { fxFan.play(1100) { open(Config.BALATRO) } }) {
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(bottom = 30.u())
-                    .rotate(-28f).width(130.u()).height(14.u()).background(C.Orange),
+                    .rotate(-28f).width(108.u()).height(14.u()).background(C.Orange),
             )
             Abs(l = 8, t = 0) { Txt("BALATRO", FAnton, 46, C.Paper, 0f, 1.1f) }
             Abs(r = 8, t = 4) { Txt("♠", FArchivo, 20, C.Orange) }
@@ -465,7 +465,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 1) { Txt(if (showHidden) "HIDDEN" else "DRAWER", FAnton, 32, C.Ink, 0f, 1.1f) }
             Abs(r = 10, t = 16) { Txt(if (showHidden) "TAP = BACK TO APPS · ${apps.size}" else "TAP = HIDDEN · ${apps.size} APPS", FMono, 8, C.Ink, 0.1f) }
         } else Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
-            Abs(l = 8, t = 2) { DecodeTxt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("DRAWER", FAnton, 68, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS", FMono, 9, C.Ink, 0.1f) }
             Abs(r = 50, t = 44) { Txt(if (showHidden) "HIDDEN · TAP TO LEAVE" else "NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
@@ -782,7 +782,7 @@ fun FocusScreen(go: (Screen) -> Unit) {
         val (toMidnight, dayGone) = untilMidnight(tickNow)
         Tile(6, 680, 378, 76, C.Magenta) {
             Abs(l = 10, t = 6) { Txt("TILL MIDNIGHT", FMono, 8, C.Ink, 0.14f) }
-            Abs(l = 8, t = 14) { Txt(hoursMinutes(toMidnight), FAnton, 34, C.Ink, 0f, 1.1f) }
+            Abs(l = 8, t = 17) { Txt(hoursMinutes(toMidnight), FAnton, 27, C.Ink, 0f, 1.1f) }
             Abs(r = 10, t = 6) { Txt("今日", FPixel, 13, C.Ink) }
             // 24 cells, one per hour: gone = filled, now = part filled, left = outlined
             Row(Modifier.align(Alignment.BottomStart).padding(start = 10.u(), end = 10.u(), bottom = 9.u()).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.u())) {

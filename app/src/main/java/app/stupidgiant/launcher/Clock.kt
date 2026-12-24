@@ -159,9 +159,9 @@ private fun Digits(d: String, color: Color, sleep: Boolean) {
     }
     val colon by animateFloatAsState(if (on) 1f else 0.2f, tween(260), label = "colon")
     Row {
-        Txt(d.take(2), FAnton, 112, color, -0.016f, 1.05f)
-        Txt(":", FAnton, 112, color, -0.016f, 1.05f, modifier = Modifier.graphicsLayer { alpha = colon })
-        Txt(d.drop(3), FAnton, 112, color, -0.016f, 1.05f)
+        Txt(d.take(2), FAnton, 104, color, -0.016f, 1.05f)
+        Txt(":", FAnton, 104, color, -0.016f, 1.05f, modifier = Modifier.graphicsLayer { alpha = colon })
+        Txt(d.drop(3), FAnton, 104, color, -0.016f, 1.05f)
     }
 }
 

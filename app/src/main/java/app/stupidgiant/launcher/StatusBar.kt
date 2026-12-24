@@ -62,7 +62,10 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -95,9 +98,63 @@ fun SgStatusBar(on: Boolean) {
         onDispose { owner.lifecycle.removeObserver(obs) }
     }
     if (!on) return
+    // HyperOS sometimes keeps its own clock and icons on top whatever we ask. With the accessibility helper
+    // on, our bar goes in a window above them, on a solid strip, so they can't show through.
+    val svc = LockService.instance
+    if (svc != null) {
+        val life by owner.lifecycle.currentStateAsState()
+        if (life == Lifecycle.State.RESUMED && focused) BarWindow(svc) { BarContent() }
+        return
+    }
     // the system bar is showing (pulled down for a moment, or the phone won't hide it): don't draw over it
     if (WindowInsets.statusBars.getTop(LocalDensity.current) > 0) return
 
+    BarContent()
+}
+
+/** Hosts [content] in a full-width window above the system's status bar, for as long as it's in the tree. */
+@Composable
+private fun BarWindow(svc: LockService, content: @Composable () -> Unit) {
+    val activity = LocalContext.current as? androidx.activity.ComponentActivity ?: return
+    val parent = androidx.compose.runtime.rememberCompositionContext()
+    val latest by androidx.compose.runtime.rememberUpdatedState(content)
+    val u = LocalU.current
+    val density = LocalDensity.current
+    val swap = ShadeSwap.on(svc)
+    DisposableEffect(svc, u, swap) {
+        val wm = svc.getSystemService(android.view.WindowManager::class.java)
+        val v = androidx.compose.ui.platform.ComposeView(svc).apply {
+            setViewTreeLifecycleOwner(activity)
+            setViewTreeSavedStateRegistryOwner(activity)
+            setParentCompositionContext(parent)
+            setContent {
+                androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides density) {
+                    Box(Modifier.fillMaxSize().background(if (LocalNight.current) Color.Black else C.Ink)) { latest() }
+                }
+            }
+        }
+        val lp = android.view.WindowManager.LayoutParams(
+            android.view.WindowManager.LayoutParams.MATCH_PARENT, (38 * u * density.density).toInt(),
+            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                // swipes belong to the strip that opens the SG panels; without it, the tiles take them
+                (if (swap) android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0),
+            android.graphics.PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = android.view.Gravity.TOP
+            layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        }
+        val up = runCatching { wm.addView(v, lp) }.isSuccess
+        onDispose { if (up) runCatching { wm.removeViewImmediate(v) }; v.disposeComposition() }
+    }
+}
+
+/** What the bar shows, in the launcher's own units, wherever it's hosted. */
+@Composable
+internal fun BarContent() {
+    val view = LocalView.current
+    val ctx = LocalContext.current
     val now by rememberNow()
     val battery by rememberBattery()
     val waiting by SignalListener.waiting.collectAsState()
@@ -121,7 +178,7 @@ fun SgStatusBar(on: Boolean) {
                 Txt("月火水木金土日"[now.dayOfWeek.value - 1].toString(), FPixel, 14, if (LocalNight.current) Color.Black else C.Paper)
             }
         }
-        Abs(l = 34, t = 4) { Txt(now.format(DateTimeFormatter.ofPattern("dd")), FAnton, 15, C.Ink, 0f, 1f) }
+        Abs(l = 34, t = 3) { Txt(now.format(DateTimeFormatter.ofPattern("dd")), FAnton, 15, C.Ink, 0f, 1f) }
         Abs(l = 34, b = 3) { Txt(now.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)).uppercase(), FMono, 6, C.Ink, 0.1f) }
     }
     // keep clear of the camera hole: find where it sits in the launcher's own units
@@ -166,7 +223,7 @@ fun SgStatusBar(on: Boolean) {
             BluetoothIcon(net.bt, net.btAudio, lit)
             if (!net.wifi && net.mobile) { Box(Modifier.width(6.u())); Txt("MOB", FMono, 7, lit, 0.04f) }
             Box(Modifier.weight(1f))
-            Cells(battery, lit)
+            Cells(battery, lit, if (!net.wifi && net.mobile) 26 else 38)
             Box(Modifier.width(5.u()))
             Txt("$battery", FAnton, 17, lit, 0f, 1.1f)
         }
@@ -217,8 +274,8 @@ private fun SecondsTape(modifier: Modifier) {
 
 /** Battery as ten slanted cells. */
 @Composable
-private fun Cells(battery: Int, c: Color) {
-    Canvas(Modifier.size(38.u(), 11.u())) {
+private fun Cells(battery: Int, c: Color, wide: Int) {
+    Canvas(Modifier.size(wide.u(), 11.u())) {
         val step = size.width / 10f
         val lean = step * 0.7f
         for (i in 0 until 10) {

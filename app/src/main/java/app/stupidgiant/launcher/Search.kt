@@ -422,7 +422,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 1) { Txt("FIND", FAnton, 32, C.Ink, 0f, 1.1f) }
             Abs(r = 10, t = 16) { Txt("TAP = RANK SOURCES ▶", FMono, 8, C.Ink, 0.1f) }
         } else Tile(6, 40, 378, 100, C.Cyan, onClick={ go(Screen.Order) }) {
-            Abs(l = 8, t = 2) { DecodeTxt("FIND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("FIND", FAnton, 78, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 検索 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("TAP TO RANK SOURCES", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 50, t = 44) {

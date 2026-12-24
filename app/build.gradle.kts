@@ -42,6 +42,7 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
@@ -55,4 +56,11 @@ dependencies {
     // receipts: text read on the phone, Latin script model bundled in (no download, works offline)
     implementation("com.google.mlkit:text-recognition:16.0.1")
 }
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    // Shots.kt: draws the screens to pictures on the build machine
+    testImplementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    testImplementation("org.robolectric:robolectric:4.14.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
+}
