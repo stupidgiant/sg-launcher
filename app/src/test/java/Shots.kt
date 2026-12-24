@@ -27,6 +27,10 @@ import java.io.File
 class Shots {
     @get:Rule val rule = createComposeRule()
 
+    @org.junit.Before fun storage() {
+        org.robolectric.shadows.ShadowEnvironment.setExternalStorageDirectory(java.nio.file.Files.createTempDirectory("sd"))
+    }
+
     private fun shot(name: String, content: @Composable () -> Unit) {
         var view: View? = null
         rule.mainClock.autoAdvance = false
