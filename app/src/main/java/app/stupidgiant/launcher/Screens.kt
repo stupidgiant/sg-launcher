@@ -465,7 +465,7 @@ fun DrawerScreen(go: (Screen) -> Unit) {
             Abs(l = 8, t = 1) { Txt(if (showHidden) "HIDDEN" else "DRAWER", FAnton, 32, C.Ink, 0f, 1.1f) }
             Abs(r = 10, t = 16) { Txt(if (showHidden) "TAP = BACK TO APPS · ${apps.size}" else "TAP = HIDDEN · ${apps.size} APPS", FMono, 8, C.Ink, 0.1f) }
         } else Tile(6, 40, 378, 100, if (showHidden) C.Grey else C.Orange, onClick = { showHidden = !showHidden }) {
-            Abs(l = 8, t = 2) { DecodeTxt("DRAWER", FAnton, 80, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("DRAWER", FAnton, 68, C.Ink, -0.01f, 1.0f) }
             Abs(r = 50, t = 8) { Txt("[ 全部 ]", FPixel, 13, C.Ink) }
             Abs(r = 50, t = 30) { Txt("${apps.size} APPS", FMono, 9, C.Ink, 0.1f) }
             Abs(r = 50, t = 44) { Txt(if (showHidden) "HIDDEN · TAP TO LEAVE" else "NOT ON HOME", FMono, 8, C.Ink, 0.1f) }
@@ -782,7 +782,7 @@ fun FocusScreen(go: (Screen) -> Unit) {
         val (toMidnight, dayGone) = untilMidnight(tickNow)
         Tile(6, 680, 378, 76, C.Magenta) {
             Abs(l = 10, t = 6) { Txt("TILL MIDNIGHT", FMono, 8, C.Ink, 0.14f) }
-            Abs(l = 8, t = 14) { Txt(hoursMinutes(toMidnight), FAnton, 27, C.Ink, 0f, 1.1f) }
+            Abs(l = 8, t = 17) { Txt(hoursMinutes(toMidnight), FAnton, 27, C.Ink, 0f, 1.1f) }
             Abs(r = 10, t = 6) { Txt("今日", FPixel, 13, C.Ink) }
             // 24 cells, one per hour: gone = filled, now = part filled, left = outlined
             Row(Modifier.align(Alignment.BottomStart).padding(start = 10.u(), end = 10.u(), bottom = 9.u()).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.u())) {

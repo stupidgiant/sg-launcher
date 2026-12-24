@@ -223,7 +223,7 @@ internal fun BarContent() {
             BluetoothIcon(net.bt, net.btAudio, lit)
             if (!net.wifi && net.mobile) { Box(Modifier.width(6.u())); Txt("MOB", FMono, 7, lit, 0.04f) }
             Box(Modifier.weight(1f))
-            Cells(battery, lit)
+            Cells(battery, lit, if (!net.wifi && net.mobile) 26 else 38)
             Box(Modifier.width(5.u()))
             Txt("$battery", FAnton, 17, lit, 0f, 1.1f)
         }
@@ -274,8 +274,8 @@ private fun SecondsTape(modifier: Modifier) {
 
 /** Battery as ten slanted cells. */
 @Composable
-private fun Cells(battery: Int, c: Color) {
-    Canvas(Modifier.size(38.u(), 11.u())) {
+private fun Cells(battery: Int, c: Color, wide: Int) {
+    Canvas(Modifier.size(wide.u(), 11.u())) {
         val step = size.width / 10f
         val lean = step * 0.7f
         for (i in 0 until 10) {
