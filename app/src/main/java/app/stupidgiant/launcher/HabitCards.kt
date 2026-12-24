@@ -112,7 +112,7 @@ private fun HabitArt(h: Habits.H, run: Habits.Run?, value: String, level: Float,
             }
         }
         Abs(l = 9, t = 7) { Txt(h.label, FAnton, if (h.count) 26 else 20, C.Paper, 0f, 1.1f) }
-        Abs(r = 9, t = 8) { Txt(h.jp, FPixel, 14, if (h.count && fill > 0.85f) C.Paper else h.color) }
+        Abs(r = if (h.count) 34 else 9, t = 8) { Txt(h.jp, FPixel, 14, if (h.count && fill > 0.85f) C.Paper else h.color) }
         Abs(l = 9, b = 6) { Txt(value, FPixel, if (h.count) 34 else 20, if (h.count) C.Paper else if (level >= 1f) h.color else C.Grey) }
         // the streak: lit once today is in it
         if (run != null) Abs(l = 9, t = if (h.count) 42 else 34) {
@@ -129,7 +129,7 @@ private fun HabitArt(h: Habits.H, run: Habits.Run?, value: String, level: Float,
         if (run != null && h.key.endsWith("PM")) Abs(l = 9, b = 36) {
             Txt(if (run.morning) "AM ● DONE" else "AM ○ MISSED", FMono, 7, if (run.morning) h.color else C.Grey, 0.06f)
         }
-        if (h.count) Abs(r = 9, b = 8) { Txt("TAP +1 · HOLD −1", FMono, 7, C.Paper, 0.08f) }
+        if (h.count) Abs(r = 34, b = 8) { Txt("TAP +1 · HOLD −1", FMono, 7, C.Paper, 0.08f) }
     }
 }
 
