@@ -28,7 +28,7 @@ class Shots {
     @get:Rule val rule = createComposeRule()
 
     @org.junit.Before fun storage() {
-        org.robolectric.shadows.ShadowEnvironment.setExternalStorageDirectory(java.nio.file.Files.createTempDirectory("sd"))
+        org.robolectric.shadows.ShadowEnvironment.addExternalDir("sd")
     }
 
     private fun shot(name: String, content: @Composable () -> Unit) {

@@ -29,3 +29,12 @@ jobs:
           path: |
             app/build/shots
             app/build/reports/tests
+      # also in the log, small, so they can be looked at from anywhere the log can
+      - name: Pictures in the log
+        if: always()
+        run: |
+          sudo apt-get install -y -qq imagemagick >/dev/null 2>&1 || true
+          for f in app/build/shots/*.png; do
+            n=$(basename "$f" .png)
+            convert "$f" -quality 82 "/tmp/$n.jpg" && base64 -w 4000 "/tmp/$n.jpg" | sed "s/^/SHOT $n /"
+          done
