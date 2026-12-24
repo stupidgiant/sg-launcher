@@ -317,6 +317,8 @@ object Habits {
         val from: java.time.LocalTime, val to: java.time.LocalTime, val remind: List<java.time.LocalTime>,
         val nudge: String = "", val count: Boolean = false, val goal: Int = 1,
     ) {
+        /** Morning and night of the same thing share a streak. */
+        val group = when (art) { Art.WATER -> "WATER"; Art.TOOTH -> "TEETH"; Art.SKIN -> "SKIN"; Art.RED -> "RED" }
         private val overnight = to < from
         fun live(t: java.time.LocalTime) = if (overnight) t >= from || t < to else t >= from && t < to
         /** The note it belongs to: brushing at 1 am still counts for the day that just ended. */
@@ -335,6 +337,31 @@ object Habits {
         H("brushPM", "TEETH PM", "歯磨き", Art.TOOTH, c(0xFFF2F1EC), t(20), t(4), listOf(t(22, 30)), "Brush before bed."),
         H("skinPM", "SKIN PM", "夜の肌", Art.SKIN, c(0xFFC0AEFF), t(20), t(4), listOf(t(22, 30)), "Night skin."),
     )
+
+    /** [days] in a row with everything in the group done. Today counts once it's done, and doesn't break the run before that. */
+    class Run(val day: LocalDate, val days: Int, val whole: Boolean, val morning: Boolean)
+
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Map<String, String>>>()
+
+    /** A day's habits, re-read only when its note changed: a long streak means a lot of notes. */
+    private fun past(root: File, d: LocalDate): Map<String, String> {
+        val f = Vault.dailyFile(root, d)
+        val at = f.lastModified()
+        if (at == 0L) return emptyMap()
+        memo[f.path]?.let { if (it.first == at) return it.second }
+        return read(f).also { memo[f.path] = at to it }
+    }
+
+    fun runs(root: File, now: java.time.LocalDateTime): Map<String, Run> = LIST.groupBy { it.group }.mapValues { (_, hs) ->
+        fun whole(m: Map<String, String>) = hs.all { done(it, m[it.key]) }
+        val day = hs.last().day(now)
+        val today = read(Vault.daily(root, day, create = false))
+        val now_ = whole(today)
+        var n = if (now_) 1 else 0
+        var d = day.minusDays(1)
+        while (n < 2000 && whole(past(root, d))) { n++; d = d.minusDays(1) }
+        Run(day, n, now_, done(hs.first(), today[hs.first().key]))
+    }
 
     /** Every habit's value from the note it belongs to right now. */
     fun current(root: File, now: java.time.LocalDateTime): Map<String, String> =

@@ -35,6 +35,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.layout.size
+import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -46,15 +48,26 @@ import kotlin.math.sin
 
 /** Only the habits you can do right now, drawn. Water runs the full width, the rest go in pairs. */
 @Composable
-fun HabitBoard(now: LocalDateTime, values: Map<String, String>, onSet: (Habits.H, String) -> Unit) {
+fun HabitBoard(now: LocalDateTime, values: Map<String, String>, runs: Map<String, Habits.Run> = emptyMap(), onSet: (Habits.H, String) -> Unit) {
     val live = Habits.LIST.filter { it.live(now.toLocalTime()) }
+    // finished for the day: the big moment, once the launcher is really in front
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    for ((group, run) in runs) androidx.compose.runtime.key(group) {
+        androidx.compose.runtime.LaunchedEffect(owner, run.whole, run.day) {
+            if (run.whole) {
+                owner.lifecycle.currentStateFlow.first { it.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) }
+                HabitParty.offer(ctx, group, run.day, run.days)
+            }
+        }
+    }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.u())) {
         if (live.isEmpty()) Txt("NOTHING TO DO RIGHT NOW · おやすみ", FPixel, 14, ink())
         live.filter { it.count }.forEach { h ->
             val n = values[h.key]?.toIntOrNull() ?: 0
             Row(Modifier.fillMaxWidth()) {
                 Box(Modifier.weight(1f)) {
-                    HabitArt(h, "$n/${h.goal}", n / h.goal.toFloat(), 118, { onSet(h, "${n + 1}") }, { if (n > 0) onSet(h, "${n - 1}") })
+                    HabitArt(h, runs[h.group], "$n/${h.goal}", n / h.goal.toFloat(), 118, { onSet(h, "${n + 1}") }, { if (n > 0) onSet(h, "${n - 1}") })
                 }
             }
         }
@@ -63,7 +76,7 @@ fun HabitBoard(now: LocalDateTime, values: Map<String, String>, onSet: (Habits.H
                 pair.forEach { h ->
                     val on = Habits.done(h, values[h.key])
                     Box(Modifier.weight(1f)) {
-                        HabitArt(h, if (on) "DONE" else "TAP", if (on) 1f else 0f, 132, { onSet(h, if (on) "" else "true") }, {})
+                        HabitArt(h, runs[h.group], if (on) "DONE" else "TAP", if (on) 1f else 0f, 132, { onSet(h, if (on) "" else "true") }, {})
                     }
                 }
             }
@@ -76,7 +89,7 @@ fun HabitBoard(now: LocalDateTime, values: Map<String, String>, onSet: (Habits.H
 }
 
 @Composable
-private fun HabitArt(h: Habits.H, value: String, level: Float, tall: Int, onTap: () -> Unit, onHold: () -> Unit) {
+private fun HabitArt(h: Habits.H, run: Habits.Run?, value: String, level: Float, tall: Int, onTap: () -> Unit, onHold: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val tapped by rememberUpdatedState(onTap)
     val held by rememberUpdatedState(onHold)
@@ -101,6 +114,21 @@ private fun HabitArt(h: Habits.H, value: String, level: Float, tall: Int, onTap:
         Abs(l = 9, t = 7) { Txt(h.label, FAnton, if (h.count) 26 else 20, C.Paper, 0f, 1.1f) }
         Abs(r = 9, t = 8) { Txt(h.jp, FPixel, 14, if (h.count && fill > 0.85f) C.Paper else h.color) }
         Abs(l = 9, b = 6) { Txt(value, FPixel, if (h.count) 34 else 20, if (h.count) C.Paper else if (level >= 1f) h.color else C.Grey) }
+        // the streak: lit once today is in it
+        if (run != null) Abs(l = 9, t = if (h.count) 42 else 34) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                val c = if (run.whole) C.Orange else if (run.days > 0) C.Paper else C.Dim
+                Flame(17, c)
+                Box(Modifier.size(5.u()))
+                Txt("${run.days}", FAnton, 18, c, 0f, 1f)
+                Box(Modifier.size(4.u()))
+                Txt("日", FPixel, 11, c)
+            }
+        }
+        // the night half of a pair remembers how the morning went
+        if (run != null && h.key.endsWith("PM")) Abs(l = 9, b = 36) {
+            Txt(if (run.morning) "AM ● DONE" else "AM ○ MISSED", FMono, 7, if (run.morning) h.color else C.Grey, 0.06f)
+        }
         if (h.count) Abs(r = 9, b = 8) { Txt("TAP +1 · HOLD −1", FMono, 7, C.Paper, 0.08f) }
     }
 }
@@ -173,7 +201,7 @@ private fun DrawScope.redLight(fill: Float, color: Color) {
     drawRect(color, Offset(c.x - step * 2.7f, c.y - step * 2.7f), Size(step * 5.4f, step * 5.4f), style = Stroke(step * 0.1f))
 }
 
-private fun DrawScope.star(c: Offset, r: Float, color: Color) {
+internal fun DrawScope.star(c: Offset, r: Float, color: Color) {
     val k = r * 0.2f
     drawPath(Path().apply {
         moveTo(c.x, c.y - r); lineTo(c.x + k, c.y - k); lineTo(c.x + r, c.y); lineTo(c.x + k, c.y + k)

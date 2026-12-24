@@ -90,6 +90,7 @@ private class Board(
     val accepted: Set<String> = emptySet(),
     val snoozed: Set<String> = emptySet(),
     val postedWeek: Int = 0,
+    val runs: Map<String, Habits.Run> = emptyMap(),
 )
 
 @Composable
@@ -108,6 +109,7 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
                 Habits.current(root, java.time.LocalDateTime.now()),
                 Triage.accepted(ctx, day), Ideas.snoozed(ctx, day),
                 Ideas.postedSince(root, day.minusDays(6)),
+                Habits.runs(root, java.time.LocalDateTime.now()),
             )
         }
     }
@@ -309,7 +311,8 @@ fun TodayScreen(modifier: Modifier = Modifier, go: (Screen) -> Unit) {
             item(key = "habits") {
                 val live = Habits.LIST.filter { it.live(now.toLocalTime()) }
                 Card("HABITS", B.Habits, "${live.count { Habits.done(it, board.habits[it.key]) }}/${live.size} DONE") {
-                    HabitBoard(now, board.habits) { h, v ->
+                    HabitBoard(now, board.habits, board.runs) { h, v ->
+                        if (!Habits.done(h, v)) HabitParty.forget(ctx, h.group)
                         io { Vault.daily(root, h.day(now), create = true)?.let { Habits.set(it, h.key, v) }; HabitBuzz.cancel(ctx, h) }
                     }
                 }
