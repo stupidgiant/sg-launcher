@@ -29,6 +29,8 @@ class Shots {
 
     @org.junit.Before fun storage() {
         org.robolectric.shadows.ShadowEnvironment.addExternalDir("sd")
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        org.robolectric.Shadows.shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 75)
     }
 
     private fun shot(name: String, content: @Composable () -> Unit) {
@@ -57,5 +59,14 @@ class Shots {
     @Test fun index() = shot("index") { IndexScreen {} }
     @Test fun doom() = shot("doom") { DoomScreen {} }
     @Test fun spend() = shot("spend") { SpendScreen(false) {} }
+    @Test fun journal() = shot("journal") { JournalScreen {} }
+    @Test fun order() = shot("order") { OrderScreen {} }
+    @Test fun drawer() = shot("drawer") { DrawerScreen {} }
+    @Test fun search() = shot("search") { SearchScreen {} }
+    @Test fun ids() = shot("ids") { IdsScreen {} }
+    @Test fun mode() = shot("mode") { ModeScreen {} }
+    @Test fun inspire() = shot("inspire") { InspireScreen {} }
+    @Test fun rides() = shot("rides") { SpendScreen(true) {} }
+    @Test fun inbox() = shot("inbox") { InboxScreen {} }
     @Test fun focus() = shot("focus") { FocusScreen {} }
 }

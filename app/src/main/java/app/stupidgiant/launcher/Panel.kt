@@ -848,7 +848,7 @@ private fun WifiTile(st: SysState, ssid: String?, modifier: Modifier, onTap: () 
     val bg = if (st.wifi) K.Wifi else C.Panel
     val ink = inkOn(bg)
     LTile(bg, modifier, onTap, onLong) {
-        SgIcon("wifi", 84, if (st.wifi) C.Ink else K.Wifi, Modifier.align(Alignment.BottomEnd).padding(end = 10.u(), bottom = 4.u()))
+        SgIcon("wifi", 70, if (st.wifi) C.Ink else K.Wifi, Modifier.align(Alignment.BottomEnd).padding(end = 10.u(), bottom = 4.u()))
         Column(Modifier.fillMaxSize().padding(10.u())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 P("WI-FI", FAnton, 34, ink, lh = 1f)

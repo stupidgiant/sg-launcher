@@ -143,8 +143,8 @@ fun HomeScreen(go: (Screen) -> Unit) {
             }
         }) {
             Box(
-                Modifier.align(Alignment.TopEnd).padding(top = 54.u(), end = 0.u())
-                    .rotate(-35f).width(110.u()).height(16.u()).background(C.Orange),
+                Modifier.align(Alignment.TopEnd).padding(top = 62.u(), end = 4.u())
+                    .rotate(-35f).width(74.u()).height(16.u()).background(C.Orange),
             )
             Abs(l = 8, t = 2) { Txt("01", FAnton, 46, C.Paper, 0f, 1.1f) }
             Abs(l = 10, t = 58) { Txt("● REC", FPixel, 12, C.Orange) }
@@ -352,7 +352,7 @@ fun Home2Screen(go: (Screen) -> Unit) {
         Tile(6, 374, 186, 150, C.Purple, onClick = { open(Config.BALATRO) }, onLongClick = { fxFan.play(1100) { open(Config.BALATRO) } }) {
             Box(
                 Modifier.align(Alignment.BottomEnd).padding(bottom = 30.u())
-                    .rotate(-28f).width(130.u()).height(14.u()).background(C.Orange),
+                    .rotate(-28f).width(108.u()).height(14.u()).background(C.Orange),
             )
             Abs(l = 8, t = 0) { Txt("BALATRO", FAnton, 46, C.Paper, 0f, 1.1f) }
             Abs(r = 8, t = 4) { Txt("♠", FArchivo, 20, C.Orange) }
@@ -782,7 +782,7 @@ fun FocusScreen(go: (Screen) -> Unit) {
         val (toMidnight, dayGone) = untilMidnight(tickNow)
         Tile(6, 680, 378, 76, C.Magenta) {
             Abs(l = 10, t = 6) { Txt("TILL MIDNIGHT", FMono, 8, C.Ink, 0.14f) }
-            Abs(l = 8, t = 14) { Txt(hoursMinutes(toMidnight), FAnton, 34, C.Ink, 0f, 1.1f) }
+            Abs(l = 8, t = 14) { Txt(hoursMinutes(toMidnight), FAnton, 27, C.Ink, 0f, 1.1f) }
             Abs(r = 10, t = 6) { Txt("今日", FPixel, 13, C.Ink) }
             // 24 cells, one per hour: gone = filled, now = part filled, left = outlined
             Row(Modifier.align(Alignment.BottomStart).padding(start = 10.u(), end = 10.u(), bottom = 9.u()).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.u())) {

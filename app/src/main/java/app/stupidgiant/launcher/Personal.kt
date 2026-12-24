@@ -332,7 +332,7 @@ fun OrderScreen(go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, C.Cyan) {
-            Abs(l = 8, t = 2) { DecodeTxt("ORDER", FAnton, 90, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt("ORDER", FAnton, 78, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt("[ 順番 ]", FPixel, 13, C.Ink) }
             Abs(r = 10, t = 30) { Txt("WHO ANSWERS FIRST IN FIND", FMono, 8, C.Ink, 0.1f) }
             Abs(l = 10, b = 6) { Txt("▲ ▼ MOVES A SOURCE · TOP = FIRST RESULT", FMono, 8, C.Ink, 0.1f) }

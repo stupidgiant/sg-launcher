@@ -232,7 +232,7 @@ fun SpendScreen(ridesOnly: Boolean, go: (Screen) -> Unit) {
 
     Box(Modifier.fillMaxSize()) {
         Tile(6, 40, 378, 100, color) {
-            Abs(l = 8, t = 2) { DecodeTxt(if (ridesOnly) "RIDES" else "SPEND", FAnton, 90, C.Ink, -0.01f, 1.0f) }
+            Abs(l = 8, t = 2) { DecodeTxt(if (ridesOnly) "RIDES" else "SPEND", FAnton, 78, C.Ink, -0.01f, 1.0f) }
             Abs(r = 10, t = 8) { Txt(if (ridesOnly) "[ 乗車 ]" else "[ 支出 ]", FPixel, 13, C.Ink) }
             Abs(r = 10, t = 30) { Txt(if (ridesOnly) "UBER · CABIFY · EUR" else if (Bank.configured(c)) "BY HAND + BAC · EUR" else "BY HAND · EUR", FMono, 8, C.Ink, 0.1f) }
             Abs(r = 10, t = 44) { Txt("THE VAULT · SPENDING", FMono, 8, C.Ink, 0.1f) }
@@ -482,7 +482,7 @@ fun RideGateOverlay() {
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.82f)).pointerInput(Unit) { detectTapGestures { } })
 
     Tile(6, 40, 378, 100, C.Cyan) {
-        Abs(l = 8, t = 2) { DecodeTxt(g.name.uppercase(), FAnton, 90, C.Ink, -0.01f, 1.0f) }
+        Abs(l = 8, t = 2) { DecodeTxt(g.name.uppercase(), FAnton, 78, C.Ink, -0.01f, 1.0f) }
         Abs(r = 10, t = 8) { Txt("[ 乗車 ]", FPixel, 13, C.Ink) }
         Abs(r = 10, t = 30) { Txt("WEEKLY CAP €${money(cap)}", FMono, 8, C.Ink, 0.1f) }
         Abs(l = 10, b = 6) { Txt("€${money(spent)} SPENT SINCE MONDAY", FMono, 8, C.Ink, 0.1f) }
