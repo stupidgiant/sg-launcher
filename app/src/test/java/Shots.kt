@@ -59,6 +59,23 @@ class Shots {
     @Test fun index() = shot("index") { IndexScreen {} }
     @Test fun doom() = shot("doom") { DoomScreen {} }
     @Test fun spend() = shot("spend") { SpendScreen(false) {} }
+    private fun runs(whole: Boolean) = mapOf("WATER" to 12, "TEETH" to 5, "SKIN" to 0, "RED" to 31)
+        .mapValues { Habits.Run(java.time.LocalDate.now(), it.value, whole, it.key != "SKIN") }
+
+    @Test fun habitsday() = shot("habitsday") {
+        androidx.compose.foundation.layout.Column(Modifier.size(390.dp, 800.dp)) {
+            Box(Modifier.size(390.dp, 60.dp))
+            HabitBoard(java.time.LocalDate.now().atTime(12, 0), mapOf("WaterIntake" to "5", "brushAM" to "true"), runs(false)) { _, _ -> }
+            Box(Modifier.size(390.dp, 20.dp))
+            HabitBoard(java.time.LocalDate.now().atTime(21, 0), mapOf("WaterIntake" to "8", "redLight" to "true", "brushPM" to "true"), runs(true)) { _, _ -> }
+        }
+    }
+    @Test fun water1() = shot("water1") { HabitPartyFrame("WATER", 12) { 0.18f } }
+    @Test fun water2() = shot("water2") { HabitPartyFrame("WATER", 12) { 0.55f } }
+    @Test fun teeth1() = shot("teeth1") { HabitPartyFrame("TEETH", 5) { 0.12f } }
+    @Test fun teeth2() = shot("teeth2") { HabitPartyFrame("TEETH", 5) { 0.17f } }
+    @Test fun teeth3() = shot("teeth3") { HabitPartyFrame("TEETH", 5) { 0.62f } }
+    @Test fun teethnight() = shot("teethnight") { CompositionLocalProvider(LocalNight provides true) { HabitPartyFrame("TEETH", 1) { 0.62f } } }
     @Test fun journal() = shot("journal") { JournalScreen {} }
     @Test fun order() = shot("order") { OrderScreen {} }
     @Test fun drawer() = shot("drawer") { DrawerScreen {} }
