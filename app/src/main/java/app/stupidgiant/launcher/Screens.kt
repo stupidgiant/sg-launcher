@@ -99,7 +99,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
             val counting = remember(now) { SignalListener.enabled(ctx) }
             Abs(r = 10, b = 28) { RollTxt(if (counting) "[%02d]".format(waiting) else "[--]", FPixel, 30, C.Ink) }
             Abs(l = 10, b = 8) { Txt(if (counting) "PEOPLE WAITING" else "COUNT OFF · SETUP", FArchivo, 12, if (counting) C.Ink else C.Red, 0.06f) }
-            Abs(r = 34, b = 10) { Txt("↑ DISCORD", FMono, 7, C.Ink, 0.1f) }
+            Abs(l = 10, b = 25) { Txt("↑ DISCORD", FMono, 7, C.Ink, 0.1f) }
             BubblesFx(fxChat.v)
             // swipe up: Discord
             Flick(up = true) { openOrStore(ctx, Config.DISCORD) }

@@ -55,6 +55,7 @@ fun MapsTile(x: Int, y: Int, w: Int, h: Int, openApp: (AppRef) -> Unit) {
                     side == -1 -> "LET GO → GOOGLE MAPS"
                     side == 1 -> "LET GO → ORGANIC MAPS"
                     home -> "LET GO → HOME"
+                    java.time.ZonedDateTime.now().offset.totalSeconds == -6 * 3600 -> "14.0723 N · 87.1921 W"
                     else -> "40.4168 N · 3.7038 W"
                 },
                 FMono, 8, C.Ink, 0.12f,

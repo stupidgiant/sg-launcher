@@ -211,6 +211,29 @@ fun Txt(
     spacing: Float = 0f, lh: Float = 1f, outline: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    if (font == FAnton) {
+        // Anton carries a lot of air above its letters, and some phones (HyperOS) ignore a line height that
+        // would trim it: titles then sit a fifth too low, on top of the text under them. So place it by its
+        // baseline ourselves, exactly where the design has it, on every phone.
+        val px = with(androidx.compose.ui.platform.LocalDensity.current) { size.us().toPx() }
+        BasicText(
+            text = text,
+            modifier = modifier.layout { m, c ->
+                val p = m.measure(c.copy(minHeight = 0, maxHeight = Constraints.Infinity))
+                val base = p[androidx.compose.ui.layout.FirstBaseline]
+                val want = px * (lh / 2f + 0.4236f)
+                val y = if (base == androidx.compose.ui.layout.AlignmentLine.Unspecified) 0 else (want - base).toInt()
+                layout(p.width, (px * lh).toInt()) { p.place(0, y) }
+            },
+            style = TextStyle(
+                fontFamily = font, fontSize = size.us(), color = nightText(color), letterSpacing = spacing.em,
+                drawStyle = if (outline) Stroke(width = 5f) else null,
+            ),
+            maxLines = 1,
+            softWrap = false,
+        )
+        return
+    }
     BasicText(
         text = text,
         modifier = modifier,
