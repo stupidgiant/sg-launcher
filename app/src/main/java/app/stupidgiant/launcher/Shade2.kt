@@ -39,7 +39,8 @@ object ShadeSwap {
     private var strip: View? = null
 
     fun attach(svc: android.accessibilityservice.AccessibilityService) {
-        if (strip != null || !on(svc)) return
+        if (!on(svc)) return
+        strip?.let { if (it.isAttachedToWindow) return else detach(svc) }
         val wm = svc.getSystemService(WindowManager::class.java) ?: return
         val res = svc.resources
         val sbId = res.getIdentifier("status_bar_height", "dimen", "android")
@@ -54,7 +55,11 @@ object ShadeSwap {
                 MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; fired = false }
                 MotionEvent.ACTION_MOVE -> if (!fired && e.rawY - y0 > trigger) {
                     fired = true
-                    ShadeActivity.open(svc, x0 < view.width / 2f)
+                    val left = x0 < view.width / 2f
+                    val at = ShadeActivity.shown
+                    ShadeActivity.open(svc, left)
+                    // blocked by HyperOS: the swipe still has to do something
+                    Over.check(svc, { ShadeActivity.shown != at }) { if (left) Shade.open(svc) else Shade.quick(svc) }
                 }
             }
             true
@@ -82,6 +87,20 @@ object ShadeSwap {
 /** The panels as their own screen over whatever app you're in; closing goes back to that app. */
 class ShadeActivity : ComponentActivity() {
     companion object {
+        /** Goes up each time it reaches the screen. */
+        @Volatile var shown = 0
+            private set
+
+        /** Just the reply sheet of one conversation, over the app you're in. */
+        fun reply(c: Context, key: String) {
+            val at = shown
+            c.startActivity(
+                Intent(c, ShadeActivity::class.java).putExtra("left", true).putExtra("thread", key)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            )
+            Over.check(c, { shown != at }) {}
+        }
+
         fun open(c: Context, left: Boolean, sheet: String? = null) {
             c.startActivity(
                 Intent(c, ShadeActivity::class.java).putExtra("left", left).putExtra("sheet", sheet)
@@ -92,11 +111,15 @@ class ShadeActivity : ComponentActivity() {
 
     private var left by mutableStateOf(true)
     private var sheet by mutableStateOf<String?>(null)
+    private var thread by mutableStateOf<String?>(null)
+
+    override fun onResume() { super.onResume(); shown++ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         left = intent.getBooleanExtra("left", true)
         sheet = intent.getStringExtra("sheet")
+        thread = intent.getStringExtra("thread")
         enableEdgeToEdge()
         slideIn()
         // on the lock screen: ask for the fingerprint first, then show (replies stay private)
@@ -110,7 +133,9 @@ class ShadeActivity : ComponentActivity() {
                 val u = maxWidth.value / 390f
                 val d = LocalDensity.current
                 CompositionLocalProvider(LocalU provides u, LocalDensity provides Density(d.density, 1f)) {
-                    if (left) InboxScreen { close() } else androidx.compose.runtime.key(sheet) { PanelScreen(sheet) { close() } }
+                    val t = thread
+                    if (t != null) androidx.compose.runtime.key(t) { ThreadOver(t) { close() } }
+                    else if (left) InboxScreen { close() } else androidx.compose.runtime.key(sheet) { PanelScreen(sheet) { close() } }
                 }
             }
         }
@@ -120,9 +145,16 @@ class ShadeActivity : ComponentActivity() {
         super.onNewIntent(intent)
         left = intent.getBooleanExtra("left", left)
         sheet = intent.getStringExtra("sheet")
+        thread = intent.getStringExtra("thread")
+        shown++
     }
 
     private fun slideIn() {
+        if (thread != null) { // the sheet rises by itself
+            if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            else @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+            return
+        }
         if (Build.VERSION.SDK_INT >= 34) overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, R.anim.shade_in, R.anim.shade_stay)
         else @Suppress("DEPRECATION") overridePendingTransition(R.anim.shade_in, R.anim.shade_stay)
     }

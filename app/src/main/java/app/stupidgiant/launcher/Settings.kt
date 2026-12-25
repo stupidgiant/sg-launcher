@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -59,6 +60,9 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
     // re-checks whenever you come back from a system settings page
     val tick by rememberNow()
     if (tick.year < 0 || Bank.revision.intValue < 0) return
+    // our own switches: flipped here, so redraw right away
+    var flips by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    if (flips < 0) return
     fun open(action: String, pkg: Boolean = false) {
         val i = Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (pkg) i.data = Uri.parse("package:" + ctx.packageName)
@@ -96,6 +100,16 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
             Row("XIAOMI · BATTERY SAVER", "APP INFO > BATTERY SAVER > NO RESTRICTIONS", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
             Row("XIAOMI · OTHER PERMISSIONS", "APP INFO > OTHER PERMISSIONS > OPEN NEW WINDOWS IN BG", null) { open(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg = true) },
         ) else emptyList()),
+        Section("OVER OTHER APPS", "他のアプリ", listOfNotNull(
+            Over.allowed(ctx)?.let { ok -> Row("OPEN OVER APPS", "\"OPEN NEW WINDOWS WHILE RUNNING IN THE BACKGROUND\"", ok) { Over.openSwitch(ctx) } },
+            Row("SG PANELS", "SWIPE DOWN IN ANY APP", ShadeSwap.on(ctx)) { ShadeSwap.set(ctx, !ShadeSwap.on(ctx)); flips++ },
+            Row("SG MESSAGE POP-UPS", "REPLY OVER ANY APP", MsgPop.on(ctx)) { MsgPop.set(ctx, !MsgPop.on(ctx)); flips++ },
+            Row("SG RECENT APPS", "LEFT BAR OF HYPERGESTURE SG", Recents.on(ctx)) { Recents.set(ctx, !Recents.on(ctx)); flips++ },
+        ) + Apps.list(ctx).filter { it.pkg in MSG_PKGS }.map { a ->
+            Row(a.label.uppercase(), "TURN ITS FLOATING NOTIFICATIONS OFF · THEN ONLY OURS SHOW", null) {
+                ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
+        }),
         Section("LOOK", "外観", listOf(
             Row("MODE · ${Modes.label()}", "AUTO / NIGHT / SLEEP / DAY · HOURS", null) { go(Screen.Mode) },
             Row("LOCK SCREEN", "BLACK AMOLED · LIVE WALLPAPER", LockWallpaper.isActive(ctx)) { LockWallpaper.pick(ctx) },
@@ -134,6 +148,7 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
                     }
                 }
             },
+            Row("${YearReview.current()} IN REVIEW", "YOUR YEAR · COMES UP BY ITSELF ON DEC 31", null) { YearReview.show.value = YearReview.current() },
             Row("SEARCH ORDER", "RANK SOURCES · CLEAR HISTORY", null) { go(Screen.Order) },
         )),
         Section("ABOUT", "情報", listOf(

@@ -34,6 +34,9 @@ fun MapsTile(x: Int, y: Int, w: Int, h: Int, openApp: (AppRef) -> Unit) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val fx = rememberFx()
+    // looked up again each minute you're on the launcher, so landing somewhere is enough
+    val now by rememberNow()
+    val place = remember(now) { homeHere(ctx) }
 
     var drag by remember { mutableFloatStateOf(0f) }   // -1 .. 1, how far toward each side
     var home by remember { mutableStateOf(false) }      // held still long enough: letting go goes home
@@ -54,9 +57,8 @@ fun MapsTile(x: Int, y: Int, w: Int, h: Int, openApp: (AppRef) -> Unit) {
                 when {
                     side == -1 -> "LET GO → GOOGLE MAPS"
                     side == 1 -> "LET GO → ORGANIC MAPS"
-                    home -> "LET GO → HOME"
-                    java.time.ZonedDateTime.now().offset.totalSeconds == -6 * 3600 -> "14.0723 N · 87.1921 W"
-                    else -> "40.4168 N · 3.7038 W"
+                    home -> "LET GO → ${place.name}"
+                    else -> "%s · %.4f N · %.4f W".format(java.util.Locale.US, place.name, place.lat, -place.lon)
                 },
                 FMono, 8, C.Ink, 0.12f,
             )
@@ -110,10 +112,38 @@ fun MapsTile(x: Int, y: Int, w: Int, h: Int, openApp: (AppRef) -> Unit) {
     }
 }
 
-/** Google Maps, directions on public transport to Config.HOME_ADDRESS. */
+/**
+ * The home for where you are now: the nearest one if the phone knows its position (from the last few
+ * hours), else the country of the mobile network, else the clock's time zone.
+ */
+fun homeHere(ctx: android.content.Context): Home {
+    if (Place.granted(ctx)) {
+        val lm = ctx.getSystemService(android.location.LocationManager::class.java)
+        val cutoff = System.currentTimeMillis() - 3 * 3600_000L
+        @Suppress("MissingPermission")
+        val at = runCatching {
+            lm.getProviders(true).mapNotNull { p -> runCatching { lm.getLastKnownLocation(p) }.getOrNull() }.filter { it.time > cutoff }.maxByOrNull { it.time }
+        }.getOrNull()
+        if (at != null) return Config.HOMES.minBy { haversineKm(at.latitude, at.longitude, it.lat, it.lon) }
+    }
+    val net = runCatching { ctx.getSystemService(android.telephony.TelephonyManager::class.java).networkCountryIso.lowercase() }.getOrNull()
+    Config.HOMES.firstOrNull { it.country == net }?.let { return it }
+    val hours = java.time.ZonedDateTime.now().offset.totalSeconds / 3600
+    return Config.HOMES.minBy { abs(it.lon / 15 - hours) }
+}
+
+/** Straight-line distance over the globe. */
+internal fun haversineKm(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double {
+    val dLat = Math.toRadians(bLat - aLat); val dLon = Math.toRadians(bLon - aLon)
+    val h = Math.sin(dLat / 2).let { it * it } + Math.cos(Math.toRadians(aLat)) * Math.cos(Math.toRadians(bLat)) * Math.sin(dLon / 2).let { it * it }
+    return 12742.0 * Math.asin(Math.sqrt(h))
+}
+
+/** Google Maps directions to the home of the country you're in. */
 fun directionsHome(ctx: android.content.Context) {
-    val to = Uri.encode(Config.HOME_ADDRESS)
-    val maps = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$to&travelmode=transit"))
+    val home = homeHere(ctx)
+    val to = Uri.encode(home.address)
+    val maps = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/dir/?api=1&destination=$to&travelmode=${home.mode}"))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     try { ctx.startActivity(Intent(maps).setPackage("com.google.android.apps.maps")) }
     catch (_: Exception) { try { ctx.startActivity(maps) } catch (_: Exception) {} }

@@ -62,6 +62,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -74,6 +75,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -292,7 +295,7 @@ private fun read(c: Context) = SysState(
 
 /* ------------------------------------------------------------------ notifications ---- */
 
-private object Notifs {
+internal object Notifs {
     fun dismiss(sbn: StatusBarNotification) { try { SignalListener.instance?.cancelNotification(sbn.key) } catch (_: Exception) {} }
 
     fun snooze(sbn: StatusBarNotification, ms: Long) {
@@ -352,6 +355,17 @@ private object Notifs {
     private fun style(sbn: StatusBarNotification) =
         try { NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(sbn.notification) } catch (_: Exception) { null }
 
+    /** A conversation, not just any notification of a chat app (likes, "backing up"). */
+    fun isChat(sbn: StatusBarNotification): Boolean =
+        (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) == 0 &&
+            (style(sbn)?.messages?.isNotEmpty() == true || sbn.notification.category == Notification.CATEGORY_MESSAGE)
+
+    /** What tells the newest message from the one before, and whether you wrote it yourself. */
+    fun last(sbn: StatusBarNotification): Pair<String, Boolean> {
+        val m = style(sbn)?.messages?.lastOrNull() ?: return lines(sbn).lastOrNull().orEmpty() to false
+        return "${m.timestamp}|${m.text}" to (m.person == null)
+    }
+
     /** How many messages are waiting in it. */
     fun count(sbn: StatusBarNotification): Int = style(sbn)?.messages?.size ?: 1
 
@@ -404,11 +418,23 @@ private object Notifs {
 /* ------------------------------------------------------------------ the panel ---- */
 
 /** Chat apps whose notifications are conversations, even when they don't say so. */
-private val MSG_PKGS = setOf(
+internal val MSG_PKGS = setOf(
     "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
     "org.thoughtcrime.securesms", "com.google.android.apps.messaging", "com.android.mms", "com.samsung.android.messaging",
     "com.facebook.orca", "com.instagram.android", "com.discord", "com.Slack", "com.google.android.apps.dynamite", "jp.naver.line.android",
 )
+
+/** The reply sheet on its own, over another app (from the message pop-up). */
+@Composable
+internal fun ThreadOver(key: String, onClose: () -> Unit) {
+    val items by SignalListener.items.collectAsState()
+    val open = items.firstOrNull { it.key == key }
+    DisposableEffect(Unit) { MsgPop.quiet = true; onDispose { MsgPop.quiet = false } }
+    // not in the list yet, or answered from somewhere else
+    LaunchedEffect(open == null) { if (open == null) { delay(1200); onClose() } }
+    BackHandler { onClose() }
+    if (open != null) Thread(open, focus = true, onClose = onClose)
+}
 
 private fun isMessage(sbn: StatusBarNotification): Boolean =
     sbn.packageName in MSG_PKGS || sbn.notification.category == Notification.CATEGORY_MESSAGE ||
@@ -453,6 +479,7 @@ fun InboxScreen(go: (Screen) -> Unit) {
     val app = ctx.applicationContext
     val items by SignalListener.items.collectAsState()
     val snoozed by Notifs.snoozed.collectAsState()
+    DisposableEffect(Unit) { MsgPop.quiet = true; onDispose { MsgPop.quiet = false } }
     val msgs = items.filter { isMessage(it) }
     val rest = items.filter { !isMessage(it) }
     var thread by remember { mutableStateOf<String?>(null) }
@@ -594,7 +621,7 @@ private fun MsgTile(sbn: StatusBarNotification, modifier: Modifier, onOpen: () -
 
 /** The opened conversation: whole thread, quick replies, a reply box, and the buttons. */
 @Composable
-private fun Thread(sbn: StatusBarNotification, onClose: () -> Unit) {
+private fun Thread(sbn: StatusBarNotification, focus: Boolean = false, onClose: () -> Unit) {
     val c = LocalContext.current
     val k = skin(sbn.packageName)
     val accent = if (k.bg == Screen0) k.ink else k.bg
@@ -609,7 +636,11 @@ private fun Thread(sbn: StatusBarNotification, onClose: () -> Unit) {
     fun send(t: String) { if (t.isNotBlank() && Notifs.reply(c, sbn, t.trim())) { text = ""; onClose() } }
     // slides up from the bottom when it opens
     val rise = remember { Animatable(1f) }
-    LaunchedEffect(Unit) { rise.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 420f)) }
+    val field = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        rise.animateTo(0f, spring(dampingRatio = 0.85f, stiffness = 420f))
+        if (focus && reply != null) runCatching { field.requestFocus() }
+    }
 
     // imePadding: the sheet rides up on top of the keyboard instead of hiding behind it
     Box(Modifier.fillMaxSize().background(Color(0xE6000000).copy(alpha = 0.9f * (1f - rise.value))).tap { onClose() }.imePadding()) {
@@ -669,7 +700,7 @@ private fun Thread(sbn: StatusBarNotification, onClose: () -> Unit) {
                             BasicTextField(
                                 text, { text = it },
                                 textStyle = TextStyle(fontFamily = FPixel, fontSize = 15.us(), color = C.Paper),
-                                cursorBrush = SolidColor(accent), maxLines = 4, modifier = Modifier.fillMaxWidth(),
+                                cursorBrush = SolidColor(accent), maxLines = 4, modifier = Modifier.fillMaxWidth().focusRequester(field),
                             )
                         }
                         Box(

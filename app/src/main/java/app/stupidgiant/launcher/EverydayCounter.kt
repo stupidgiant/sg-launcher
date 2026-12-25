@@ -86,12 +86,25 @@ object EverydayCounter {
             }
     }
 
+    /** Every day of [year] with a dated image in the chosen folder. */
+    suspend fun daysOf(c: Context, year: Int): Set<LocalDate> {
+        val tree = get(c, "tree").ifBlank { return emptySet() }
+        val out = HashSet<LocalDate>()
+        walk(c, Uri.parse(tree)) { if (it.year == year) out += it }
+        return out
+    }
+
     private suspend fun latest(c: Context, uri: Uri): LocalDate? {
+        var best: LocalDate? = null
+        walk(c, uri) { if (best?.isBefore(it) != false) best = it }
+        return best
+    }
+
+    private suspend fun walk(c: Context, uri: Uri, each: (LocalDate) -> Unit) {
         val queue = ArrayDeque<String>()
         queue.add(Docs.getTreeDocumentId(uri))
         val seen = HashSet<String>()
         val today = LocalDate.now()
-        var best: LocalDate? = null
         val cols =
             arrayOf(
                 Docs.Document.COLUMN_DOCUMENT_ID,
@@ -114,16 +127,10 @@ object EverydayCounter {
                     if (mime == Docs.Document.MIME_TYPE_DIR) queue.add(rows.getString(0))
                     if (!mime.startsWith("image/")) continue
                     val date = renderDate(rows.getString(1).orEmpty()) ?: continue
-                    if (
-                        date >= Config.EVERYDAY_START &&
-                            date <= today &&
-                            (best == null || date.isAfter(best))
-                    )
-                        best = date
+                    if (date >= Config.EVERYDAY_START && date <= today) each(date)
                 }
             }
         }
-        return best
     }
 }
 

@@ -363,6 +363,17 @@ object Habits {
         Run(day, n, now_, done(hs.first(), today[hs.first().key]))
     }
 
+    /** The longest run of each group (WATER, TEETH…) inside those days. */
+    fun best(root: File, days: List<LocalDate>): Map<String, Int> = LIST.groupBy { it.group }.mapValues { (_, hs) ->
+        var top = 0; var n = 0
+        for (d in days) {
+            val m = past(root, d)
+            n = if (hs.all { done(it, m[it.key]) }) n + 1 else 0
+            top = maxOf(top, n)
+        }
+        top
+    }
+
     /** Every habit's value from the note it belongs to right now. */
     fun current(root: File, now: java.time.LocalDateTime): Map<String, String> =
         LIST.groupBy { it.day(now) }.flatMap { (d, hs) ->

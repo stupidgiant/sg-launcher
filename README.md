@@ -48,10 +48,17 @@ Fonts (Anton, Archivo, JetBrains Mono, DotGothic16) are SIL OFL, from Google Fon
 
 ## Pinned page, drawer and swipes
 
-- Swipe left on Home: the pinned page (Spotify, Mail, Bank (swipe up = PayPal), Maps (tap = Google Maps, hold = directions home, hold + drag left = Google Maps, right = Organic Maps), Balatro, Chess). Swipe right to return.
+- Swipe left on Home: the pinned page (Spotify, Mail, Bank (swipe up = PayPal), Maps (tap = Google Maps, hold = directions to the home of the country you're in (`Config.HOMES`), hold + drag left = Google Maps, right = Organic Maps), Balatro, Chess). Swipe right to return.
 - Swipe up on either page: the drawer, A to Z with search, listing only apps that are not pinned.
 - Apps are found by package name, then by label. Edit `Config.PINNED`, `Config.BANK` etc. in `Data.kt`.
   If a pinned app isn't found, tapping it opens the drawer instead.
+
+## Over other apps
+
+- **Recent apps** (`Recents.kt`): cards of the last apps, opened by the left bar of HyperGesture SG through the `app.stupidgiant.launcher.RECENTS` action. Asked for twice it jumps to the last app. Closing apps is left to the phone's own screen.
+- **Message pop-ups** (`MsgPop.kt`): new chat messages over any app, with REPLY and READ. Turn off *Floating notifications* for each chat app (Settings > Over other apps) so only ours shows.
+- HyperOS needs *Open new windows while running in the background* on for SG, or it blocks the panels in other apps.
+- **Year in review** (`Year.kt`): comes up once on December 31 from 18:00; always in Settings > Log.
 
 ## CD wall (Spotify)
 
