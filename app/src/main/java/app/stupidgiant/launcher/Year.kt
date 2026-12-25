@@ -379,7 +379,7 @@ internal fun YearFrame(p: YearPage, d: YearData?, year: Int, t: () -> Float) = C
             }
             Block0(6, 208, 378, 150, C.Lime) {
                 Abs(l = 8, t = 4) { Txt(big(d.number), FAnton, 112, C.Ink, -0.01f, 1.05f) }
-                Abs(l = 11, b = 8) { Txt("EVERYDAYS", FArchivo, 14, C.Ink) }
+                Abs(r = 10, b = 8) { Txt("EVERYDAYS", FArchivo, 14, C.Ink) }
                 Abs(r = 10, t = 10) { VTxt("毎日", FPixel, 20, C.Ink) }
             }
             if (d.wall.size >= 6) Row(Modifier.offset(6.u(), 362.u()).size(378.u(), 60.u()), horizontalArrangement = Arrangement.spacedBy(3.6f.u())) {

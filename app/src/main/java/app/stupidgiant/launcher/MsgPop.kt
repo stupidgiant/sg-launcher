@@ -287,7 +287,7 @@ internal fun MsgPopCard(c: MsgPop.Card, onOpen: () -> Unit, onReply: () -> Unit,
             .pointerInput(c.key) { detectTapGestures { onOpen() } },
     ) {
         // the app's colour, with their face or their first letter
-        Box(Modifier.width(76.u()).fillMaxHeight().background(block).drawBehind {
+        Box(Modifier.width(76.u()).fillMaxHeight().clipToBounds().background(block).drawBehind {
             // hazard stripes along the bottom, like the tiles
             val s = 7f * density; var x = -s
             while (x < size.width) { drawLine(onBlock, Offset(x, size.height), Offset(x + s, size.height - s), strokeWidth = s * 0.45f); x += s }

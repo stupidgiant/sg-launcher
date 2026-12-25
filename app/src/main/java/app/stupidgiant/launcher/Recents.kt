@@ -318,7 +318,8 @@ internal fun RecentsScreen(
 @Composable
 private fun Slot(bg: Color, modifier: Modifier, onTap: (() -> Unit)?, content: @Composable BoxScope.(Color) -> Unit) {
     val night = LocalNight.current
-    val accent = nightAccent(bg)
+    // dark icon colours need lifting to be readable as lines on black
+    val accent = nightAccent(bg).let { if (it.luminance() < 0.2f) androidx.compose.ui.graphics.lerp(it, Color.White, 0.4f) else it }
     val ink = if (night) accent else if (bg.luminance() < 0.2f) C.Paper else C.Ink
     Box(
         modifier.clipToBounds().background(if (night) Color.Black else bg)
