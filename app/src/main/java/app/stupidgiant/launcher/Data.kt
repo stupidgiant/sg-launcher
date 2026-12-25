@@ -50,6 +50,9 @@ import java.time.ZoneId
 data class AppRef(val label: String, val pkg: String? = null, val alts: List<String> = emptyList(), val more: List<String> = emptyList())
 data class AppInfo(val label: String, val pkg: String)
 
+/** One of your homes. [country] is the two-letter code the mobile network reports; [mode] is Google Maps' travel mode. */
+class Home(val country: String, val name: String, val address: String, val lat: Double, val lon: Double, val mode: String)
+
 /** How the AMOLED night look is switched on. */
 enum class NightMode {
     /** Follow the phone's dark mode (Xiaomi: Settings > Display > Dark mode > Schedule; Samsung: Display > Dark mode > Turn on as scheduled). */
@@ -106,8 +109,12 @@ object Config {
     // Pinned page (swipe left on Home)
     val SPOTIFY = AppRef("Spotify", "com.spotify.music")
     val MAPS = AppRef("Maps", "com.google.android.apps.maps")
-    /** Where "hold Maps" gives directions to. Anything Google Maps can search for. */
-    const val HOME_ADDRESS = "Calle de Jordi Solé Tura, Valdebebas, Madrid"
+    /** Where "hold Maps" gives directions to: the home in the country you're in. */
+    val HOMES = listOf(
+        // no bus times for Honduras in Google Maps, so that one goes by road
+        Home("hn", "SANTA LUCÍA", "Parque Municipal, Santa Lucía, Francisco Morazán, Honduras", 14.1163, -87.1128, "driving"),
+        Home("es", "VALDEBEBAS", "Calle de Jordi Solé Tura, Valdebebas, Madrid", 40.4801, -3.6204, "transit"),
+    )
     /** Offline maps: hold the Maps tile and drag right. CoMaps / OsmAnd are tried if Organic Maps isn't installed. */
     val OMAPS = AppRef("Organic Maps", "app.organicmaps", listOf("Organic Maps", "CoMaps", "OsmAnd"), more = listOf("app.comaps", "net.osmand", "net.osmand.plus"))
     val BALATRO = AppRef("Balatro", "com.playstack.balatro.android")
@@ -380,8 +387,11 @@ class SignalListener : NotificationListenerService() {
         if (instance === this) instance = null
         try { requestRebind(android.content.ComponentName(this, SignalListener::class.java)) } catch (_: Exception) {}
     }
-    override fun onNotificationPosted(sbn: StatusBarNotification?) = later()
-    override fun onNotificationRemoved(sbn: StatusBarNotification?) = later()
+    override fun onNotificationPosted(sbn: StatusBarNotification?, rankingMap: RankingMap?) {
+        later()
+        if (sbn != null) MsgPop.offer(this, sbn, rankingMap)
+    }
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) { later(); sbn?.let { MsgPop.gone(it.key) } }
 
     /**
      * Reading the whole list is heavy, and music or downloads post many times a minute. Bursts become

@@ -51,6 +51,22 @@ object Modes {
         p(c).edit().putString(key, t.toString()).apply()
     }
 
+    /** The night look, for windows that live outside the launcher's own screen. */
+    fun nightNow(c: Context): Boolean {
+        load(c)
+        val t = LocalTime.now()
+        return sleepNow(t) || when (Ui.nightOverride.intValue) {
+            NIGHT -> true
+            DAY -> false
+            else -> when (Config.NIGHT) {
+                NightMode.ALWAYS -> true
+                NightMode.NEVER -> false
+                NightMode.SYSTEM -> c.resources.configuration.isNightModeActive
+                NightMode.TIME -> inWindow(t, nightStart.value, nightEnd.value)
+            }
+        }
+    }
+
     fun sleepNow(t: LocalTime): Boolean {
         val o = Ui.nightOverride.intValue
         return o == SLEEP || (o == AUTO && inWindow(t, sleepStart.value, sleepEnd.value))

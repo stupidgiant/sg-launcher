@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
@@ -86,4 +88,55 @@ class Shots {
     @Test fun rides() = shot("rides") { SpendScreen(true) {} }
     @Test fun inbox() = shot("inbox") { InboxScreen {} }
     @Test fun focus() = shot("focus") { FocusScreen {} }
+
+    private fun art(c: Long, d: Long): androidx.compose.ui.graphics.ImageBitmap {
+        val b = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888); val cv = Canvas(b); val p = android.graphics.Paint(1)
+        p.color = c.toInt(); cv.drawRoundRect(8f, 8f, 184f, 184f, 44f, 44f, p); p.color = d.toInt(); cv.drawCircle(96f, 96f, 46f, p)
+        return b.asImageBitmap()
+    }
+    private fun card(name: String, min: Int, kanji: String, c: Long, d: Long) = art(c, d).let {
+        Recents.Item(name, name, System.currentTimeMillis() - min * 60_000L, it, Recents.hue(it.asAndroidBitmap()), kanji)
+    }
+    private fun cards() = listOf(
+        card("WhatsApp", 2, "話", 0xFF25D366, 0xFFFFFFFF), card("YouTube", 9, "映", 0xFFFFFFFF, 0xFFFF0000), card("Spotify", 24, "音", 0xFF1ED760, 0xFF000000),
+        card("Claude", 41, "仕", 0xFFD97757, 0xFFFFFFFF), card("Arts & Culture Something Long", 70, "写", 0xFF3355EE, 0xFFFFFFFF), card("Threads", 150, "応", 0xFF000000, 0xFFFFFFFF),
+        card("Obsidian", 300, "仕", 0xFF7C3AED, 0xFFEEEEEE), card("Notes", 400, "応", 0xFFFFFFFF, 0xFFDDDDDD),
+    )
+    @Composable private fun Rec() = RecentsScreen(cards(), true, { if (it == "WhatsApp") 3 else if (it == "Claude") 1 else 0 }, {}, {}, {}, {}, {}, {}, {})
+    @Test fun recents() = shot("recents") { Rec() }
+    @Test fun recentsnight() = shot("recentsnight") { CompositionLocalProvider(LocalNight provides true) { Rec() } }
+
+    private fun pop(pkg: String, app: String, who: String, text: String, face: Boolean, reply: Boolean = true) =
+        MsgPop.Card("k", pkg, app, who, text, "11:32", if (face) art(0xFFAA7755, 0xFFFFDDBB) else null, reply)
+    @Test fun msgpop() = shot("msgpop") {
+        androidx.compose.foundation.layout.Column(Modifier.background(androidx.compose.ui.graphics.Color.Gray)) {
+            Box(Modifier.size(390.dp, 50.dp))
+            val list = listOf(
+                pop("com.whatsapp", "WhatsApp", "María José", "Vamos a Santa Lucía mañana? Dice mi hermana que hay feria en el parque y que lleguemos temprano", false),
+                pop("com.discord", "Discord", "render-crew with a very long channel name", "ok", true),
+                pop("com.google.android.gm", "Gmail", "Residency", "Your application was received", false, reply = false),
+            )
+            list.forEach { Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(it, {}, {}, {}) } }
+            CompositionLocalProvider(LocalNight provides true) { Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(list[0], {}, {}, {}) } }
+        }
+    }
+
+    private fun year(): YearData {
+        val start = java.time.LocalDate.of(2026, 1, 1)
+        val wall = (0 until 24).map { art(0xFF000000 or (it * 0x9E3779L and 0xFFFFFF), 0xFF000000 or (it * 0x3C6EF3L and 0xFFFFFF)) }
+        return YearData(
+            2026, 2543, (0L until 360L).filter { it % 9 != 4L }.map { start.plusDays(it) }.toSet(), wall, 28140,
+            listOf("Santa Lucía" to 210, "Madrid" to 84, "Tegucigalpa" to 31, "Antigua Guatemala" to 9, "Tallinn" to 4),
+            1312, mapOf("WATER" to 12, "TEETH" to 31, "SKIN" to 5, "RED" to 9), 486, 301, 64, wall.take(9), listOf("The Strokes" to 6, "Bloc Party" to 4, "Interpol" to 3),
+        )
+    }
+    private fun page(p: YearPage) = shot("year" + p.name.lowercase()) { YearFrame(p, year(), 2026) { 5f } }
+    @Test fun yearcover() = page(YearPage.COVER)
+    @Test fun yeareverydays() = page(YearPage.EVERYDAYS)
+    @Test fun yearwall() = page(YearPage.WALL)
+    @Test fun yearplaces() = page(YearPage.PLACES)
+    @Test fun yearhabits() = page(YearPage.HABITS)
+    @Test fun yearrecords() = page(YearPage.RECORDS)
+    @Test fun yeardone() = page(YearPage.DONE)
+    @Test fun yearposter() = page(YearPage.POSTER)
 }

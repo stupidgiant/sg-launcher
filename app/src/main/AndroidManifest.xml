@@ -75,6 +75,20 @@
             android:taskAffinity="app.stupidgiant.launcher.shade"
             android:theme="@style/ShadeTheme"
             android:windowSoftInputMode="adjustResize" />
+        <!-- the last apps, opened by the left bar of the gesture app (HyperGesture SG) -->
+        <activity
+            android:name=".RecentsActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:taskAffinity="app.stupidgiant.launcher.recents"
+            android:theme="@style/ShadeTheme">
+            <intent-filter>
+                <action android:name="app.stupidgiant.launcher.RECENTS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
         <activity
             android:name=".RefActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"

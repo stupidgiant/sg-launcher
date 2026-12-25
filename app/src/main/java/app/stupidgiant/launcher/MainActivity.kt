@@ -63,6 +63,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.launch
 
@@ -249,6 +250,12 @@ fun Root(requestPhotos: () -> Unit) {
     LaunchedEffect(Ui.idsTick.intValue) { if (Ui.idsTick.intValue > 0) screen = Screen.Ids }
     LaunchedEffect(Unit) { if (!photosGranted(ctx) || !TodayRender.videosGranted(ctx)) requestPhotos() }
 
+    // New Year's Eve: the year in review comes up by itself, once
+    val life = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(life) {
+        life.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) { YearReview.eve(ctx) }
+    }
+
     val pager = rememberPagerState(initialPage = 1) { PAGES.size }
     var last by remember { mutableStateOf(screen) }
     LaunchedEffect(screen) {
@@ -403,6 +410,7 @@ fun Root(requestPhotos: () -> Unit) {
                         if (!compact) TransitionOverlay(if (screen in PAGES) Screen.Home else screen)
                         RideGateOverlay()
                         HabitPartyOverlay()
+                        YearOverlay()
                         SgStatusBar(!compact)
                     }
                 }

@@ -144,6 +144,8 @@ object Shade {
 class LockService : AccessibilityService() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var front: String? = null
+    /** The app on screen, or null on our own. */
+    val frontApp: String? get() = front
     private val recheck = object : Runnable {
         override fun run() {
             val p = front ?: return
@@ -203,6 +205,7 @@ class LockService : AccessibilityService() {
         if (p == "com.android.systemui" || p.contains("inputmethod") || p.contains("honeyboard")) return
         if (p == front) return
         front = p
+        ShadeSwap.attach(this) // HyperOS can drop the strip; this puts it back
         handler.removeCallbacks(recheck)
         handler.removeCallbacks(webPoll)
         webApp?.let { prev -> Doom.addWeb(this, prev, ((System.currentTimeMillis() - webSince) / 1000L).coerceIn(0L, 10L)) }
@@ -224,7 +227,7 @@ class LockService : AccessibilityService() {
     }
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean = VolumePop.key(this, event, front)
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); MsgPop.drop(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }
 
     companion object {
