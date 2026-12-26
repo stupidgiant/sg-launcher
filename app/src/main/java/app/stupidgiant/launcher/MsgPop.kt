@@ -196,7 +196,7 @@ object MsgPop {
 }
 
 /** What Compose needs from an activity, for a window that has none. */
-private class WindowOwner : LifecycleOwner, SavedStateRegistryOwner {
+internal class WindowOwner : LifecycleOwner, SavedStateRegistryOwner {
     private val reg = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = reg

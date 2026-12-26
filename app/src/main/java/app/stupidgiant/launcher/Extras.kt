@@ -227,7 +227,7 @@ class LockService : AccessibilityService() {
     }
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean = VolumePop.key(this, event, front)
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); MsgPop.drop(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); MsgPop.drop(); Clean.drop(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }
 
     companion object {

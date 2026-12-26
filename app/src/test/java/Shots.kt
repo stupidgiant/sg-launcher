@@ -102,7 +102,7 @@ class Shots {
         card("Claude", 41, "仕", 0xFFD97757, 0xFFFFFFFF), card("Arts & Culture Something Long", 70, "写", 0xFF3355EE, 0xFFFFFFFF), card("Threads", 150, "応", 0xFF000000, 0xFFFFFFFF),
         card("Obsidian", 300, "仕", 0xFF7C3AED, 0xFFEEEEEE), card("Notes", 400, "応", 0xFFFFFFFF, 0xFFDDDDDD),
     )
-    @Composable private fun Rec() = RecentsScreen(cards(), true, { if (it == "WhatsApp") 3 else if (it == "Claude") 1 else 0 }, {}, {}, {}, {}, {}, {}, {})
+    @Composable private fun Rec() = RecentsScreen(cards(), true, Ram(11_800_000_000L, 3_300_000_000L), { if (it == "WhatsApp") 3 else if (it == "Claude") 1 else 0 }, {}, {}, {}, {}, {}, {}, {}, {})
     @Test fun recents() = shot("recents") { Rec() }
     @Test fun recentsnight() = shot("recentsnight") { CompositionLocalProvider(LocalNight provides true) { Rec() } }
 
@@ -118,6 +118,15 @@ class Shots {
             )
             list.forEach { Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(it, {}, {}, {}) } }
             CompositionLocalProvider(LocalNight provides true) { Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(list[0], {}, {}, {}) } }
+        }
+    }
+
+    @Test fun clean1() = shot("clean1") { CleanFrame(null) { 0.4f } }
+    @Test fun clean2() = shot("clean2") { CleanFrame(1_900_000_000L) { 0f } }
+    @Test fun rambars() = shot("rambars") {
+        androidx.compose.foundation.layout.Column {
+            Box(Modifier.size(390.dp, 60.dp))
+            for (f in listOf(6_000_000_000L, 2_500_000_000L, 900_000_000L)) { RamBar(Ram(11_800_000_000L, f), Modifier.size(378.dp, 50.dp)); Box(Modifier.size(390.dp, 8.dp)) }
         }
     }
 
