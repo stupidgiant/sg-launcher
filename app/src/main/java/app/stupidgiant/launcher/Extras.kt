@@ -154,7 +154,18 @@ class LockService : AccessibilityService() {
         }
     }
 
-    override fun onServiceConnected() { instance = this; ShadeSwap.attach(this) }
+    override fun onServiceConnected() { instance = this; ShadeSwap.attach(this); PanelWindow.warm(this) }
+
+    private var lying = false
+    /** Turned on its side or back: what hangs over the apps is measured again. */
+    override fun onConfigurationChanged(c: android.content.res.Configuration) {
+        super.onConfigurationChanged(c)
+        val now = c.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        if (now == lying) return
+        lying = now
+        PanelWindow.cancel(); MsgPop.drop(); VolumePop.drop()
+        ShadeSwap.detach(this); ShadeSwap.attach(this)
+    }
 
     // ---- websites: while a browser is in front, look at its address bar every few seconds
     private val browsers = setOf(
@@ -200,11 +211,14 @@ class LockService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val p = event.packageName?.toString() ?: return
+        // our panel lies over an app: that app is still the one in front, until home comes up under it
+        if (PanelWindow.open && p == packageName) { if (event.className?.endsWith("MainActivity") == true) PanelWindow.close(); return }
         // ignore the system bars, keyboards and our own windows
         if (p == packageName) { front = null; handler.removeCallbacks(recheck); handler.removeCallbacks(webPoll); webApp = null; return }
         if (p == "com.android.systemui" || p.contains("inputmethod") || p.contains("honeyboard")) return
         if (p == front) return
         front = p
+        PanelWindow.close()
         ShadeSwap.attach(this) // HyperOS can drop the strip; this puts it back
         handler.removeCallbacks(recheck)
         handler.removeCallbacks(webPoll)
@@ -227,7 +241,7 @@ class LockService : AccessibilityService() {
     }
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean = VolumePop.key(this, event, front)
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); MsgPop.drop(); Clean.drop(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
+    override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); MsgPop.drop(); Clean.drop(); PanelWindow.drop(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }
 
     companion object {

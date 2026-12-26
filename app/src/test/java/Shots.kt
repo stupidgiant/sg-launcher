@@ -35,13 +35,13 @@ class Shots {
         org.robolectric.Shadows.shadowOf(app.getSystemService(android.os.BatteryManager::class.java)).setIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY, 75)
     }
 
-    private fun shot(name: String, content: @Composable () -> Unit) {
+    private fun shot(name: String, w: Int = 390, h: Int = 844, bar: Boolean = true, content: @Composable () -> Unit) {
         var view: View? = null
         rule.mainClock.autoAdvance = false
         rule.setContent {
             view = LocalView.current
             CompositionLocalProvider(LocalU provides 1f) {
-                Box(Modifier.size(390.dp, 844.dp).background(C.Ink)) { content(); BarContent() }
+                Box(Modifier.size(w.dp, h.dp).background(C.Ink)) { content(); if (bar) BarContent() }
             }
         }
         repeat(20) { rule.mainClock.advanceTimeBy(100) }
@@ -122,6 +122,36 @@ class Shots {
     }
 
     @Test fun waiting() { SignalListener.waiting.value = 4; try { shot("waiting") { HomeScreen {} } } finally { SignalListener.waiting.value = 0 } }
+    /** Three chats and a mail, as if they'd just come in. */
+    private fun mail() {
+        val app = org.robolectric.RuntimeEnvironment.getApplication()
+        fun one(id: Int, pkg: String, who: String, text: String): android.service.notification.StatusBarNotification {
+            val go = android.app.PendingIntent.getActivity(app, id, android.content.Intent("x"), android.app.PendingIntent.FLAG_MUTABLE)
+            val n = androidx.core.app.NotificationCompat.Builder(app, "c").setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle(who).setContentText(text)
+                .addAction(androidx.core.app.NotificationCompat.Action.Builder(0, "Reply", go).addRemoteInput(androidx.core.app.RemoteInput.Builder("r").build()).build()).build()
+            @Suppress("DEPRECATION")
+            return android.service.notification.StatusBarNotification(pkg, pkg, id, null, 1, 1, 0, n, android.os.Process.myUserHandle(), System.currentTimeMillis())
+        }
+        SignalListener.items.value = listOf(
+            one(1, "com.whatsapp", "María José", "Vamos a Santa Lucía mañana?"), one(2, "org.telegram.messenger", "Render bot", "Frame 240 done"),
+            one(3, "com.instagram.android", "someone", "that last everyday!!"), one(4, "com.google.android.gm", "Residency", "Your application was received"),
+        )
+    }
+    private object Rope : PanelRope { override fun nudge(dy: Float) {}; override fun let() {}; override fun close() {} }
+
+    @Composable private fun Over(left: Boolean, pull: Float = 1f) = CompositionLocalProvider(LocalRope provides Rope) {
+        Box(Modifier.size(2000.dp).background(androidx.compose.ui.graphics.Color(0xFF3A6E8F))); PanelHost(left, null, { pull }) {}
+    }
+    private fun key1() = SignalListener.items.value.first().key
+
+    @Test fun overinbox() { mail(); shot("overinbox", bar = false) { Over(true) } }
+    @Test fun overhalf() { mail(); shot("overhalf", bar = false) { Over(false, 0.5f) } }
+    @Test @Config(qualifiers = "w890dp-h400dp-land-xhdpi") fun landinbox() { mail(); shot("landinbox", 890, 400, false) { Over(true) } }
+    @Test @Config(qualifiers = "w890dp-h400dp-land-xhdpi") fun landsettings() = shot("landsettings", 890, 400, false) { Over(false) }
+    @Test @Config(qualifiers = "w890dp-h400dp-land-xhdpi") fun landreply() { mail(); shot("landreply", 890, 400, false) { PanelHost(true, null, { 1f }, key1()) {} } }
+    @Test @Config(qualifiers = "w890dp-h400dp-land-xhdpi") fun landtight() { mail(); shot("landtight", 890, 200, false) { CompositionLocalProvider(LocalU provides 0.96f) { ThreadOver(key1()) {} } } }
+    @Test @Config(qualifiers = "w890dp-h400dp-land-xhdpi") fun landrecents() = shot("landrecents", 890, 400, false) { Rec() }
+    @Test fun reply() { mail(); shot("reply", bar = false) { PanelHost(true, null, { 1f }, key1()) {} } }
     @Test fun clean1() = shot("clean1") { CleanFrame(null) { 0.4f } }
     @Test fun clean2() = shot("clean2") { CleanFrame(1_900_000_000L) { 0f } }
     @Test fun rambars() = shot("rambars") {

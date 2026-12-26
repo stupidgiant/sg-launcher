@@ -225,7 +225,7 @@ class RecentsActivity : ComponentActivity() {
         setContent {
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val d = LocalDensity.current
-                val u = minOf(maxWidth.value / 390f, maxHeight.value / 620f)
+                val u = if (maxWidth > maxHeight) maxHeight.value / 390f else minOf(maxWidth.value / 390f, maxHeight.value / 620f)
                 CompositionLocalProvider(LocalU provides u, LocalDensity provides Density(d.density, 1f), LocalNight provides Modes.nightNow(this@RecentsActivity)) {
                     val list by Recents.items.collectAsState()
                     val waiting by SignalListener.items.collectAsState()
@@ -295,12 +295,9 @@ internal fun RecentsScreen(
 ) {
     val show = remember { Animatable(0f) }
     LaunchedEffect(Unit) { show.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 420f)) }
-    Column(
-        Modifier.fillMaxSize().graphicsLayer { alpha = show.value.coerceIn(0f, 1f) }.background(Color(0xFF050505))
-            .pointerInput(Unit) { detectTapGestures { onClose() } }
-            .padding(start = 6.u(), end = 6.u(), top = 44.u(), bottom = 26.u()),
-        verticalArrangement = Arrangement.spacedBy(5.u()),
-    ) {
+    val base = Modifier.fillMaxSize().graphicsLayer { alpha = show.value.coerceIn(0f, 1f) }.background(Color(0xFF050505))
+        .pointerInput(Unit) { detectTapGestures { onClose() } }
+    val top: @Composable () -> Unit = {
         RamBar(ram, Modifier.fillMaxWidth().height(50.u()))
         Slot(C.Orange, Modifier.fillMaxWidth().height(66.u()), null) { ink ->
             Box(Modifier.align(Alignment.CenterStart).padding(start = 10.u())) { Txt("RECENTS", FAnton, 54, ink, -0.01f, 1.05f) }
@@ -310,7 +307,9 @@ internal fun RecentsScreen(
                 Word("HOLD = APP INFO", FMono, 7, ink)
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().clipToBounds().graphicsLayer { translationY = (1f - show.value) * size.height * 0.25f }) {
+    }
+    val cards: @Composable (Modifier) -> Unit = { m ->
+        Box(m.clipToBounds().graphicsLayer { translationY = (1f - show.value) * size.height * 0.25f }) {
             when {
                 !granted -> Slot(C.Lime, Modifier.align(Alignment.BottomStart).fillMaxWidth().height(110.u()), onAccess) { ink ->
                     Box(Modifier.padding(start = 10.u(), top = 8.u())) { Txt("USAGE ACCESS IS OFF", FAnton, 34, ink) }
@@ -328,6 +327,8 @@ internal fun RecentsScreen(
                 }
             }
         }
+    }
+    val keys: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().height(52.u()), horizontalArrangement = Arrangement.spacedBy(5.u())) {
             Slot(C.Paper, Modifier.weight(1f).fillMaxHeight(), onHome) { ink ->
                 Box(Modifier.align(Alignment.CenterStart).padding(start = 10.u())) { Txt("HOME", FAnton, 26, ink) }
@@ -341,6 +342,17 @@ internal fun RecentsScreen(
                 }
             }
         }
+    }
+    BoxWithConstraints(base) {
+        if (maxWidth > maxHeight) Row(
+            Modifier.fillMaxSize().padding(start = 40.u(), end = 14.u(), top = 14.u(), bottom = 20.u()), horizontalArrangement = Arrangement.spacedBy(6.u()),
+        ) {
+            // on its side: the buttons on one half, the cards on the other
+            Column(Modifier.weight(0.8f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.u())) { top(); Box(Modifier.weight(1f)); keys() }
+            cards(Modifier.weight(1f).fillMaxHeight())
+        } else Column(
+            Modifier.fillMaxSize().padding(start = 6.u(), end = 6.u(), top = 44.u(), bottom = 26.u()), verticalArrangement = Arrangement.spacedBy(5.u()),
+        ) { top(); cards(Modifier.weight(1f).fillMaxWidth()); keys() }
     }
 }
 

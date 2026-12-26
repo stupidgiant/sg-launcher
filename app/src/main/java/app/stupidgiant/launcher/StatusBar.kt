@@ -176,8 +176,8 @@ internal fun BarContent() {
     val y = 7
     val h = 28
     // the SG panels, unless they're switched off (SHADE tile): then the phone's own
-    fun messages() { if (ShadeSwap.on(ctx)) ShadeActivity.open(ctx, true) else Shade.open(ctx) }
-    fun settings() { if (ShadeSwap.on(ctx)) ShadeActivity.open(ctx, false) else Shade.quick(ctx) }
+    fun messages() { if (ShadeSwap.on(ctx)) PanelWindow.show(ctx, true) else Shade.open(ctx) }
+    fun settings() { if (ShadeSwap.on(ctx)) PanelWindow.show(ctx, false) else Shade.quick(ctx) }
 
     // CLOCK: lime slab with a slanted end; the seconds run along the bottom as a tape
     Slab(C.Lime, 6, y, 84, h, right = 12, onPull = { messages() }) {
