@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -71,13 +72,14 @@ import kotlinx.coroutines.withContext
 /**
  * The apps you were just in, newest first, from Android's own usage events. Android gives no app but
  * the phone's own launcher the live previews or the right to close other apps, so these are cards in
- * each app's colour, and CLOSE APPS hands over to the phone's own screen.
+ * each app's colour, and CLOSE ALL works the phone's own screen for you (see Clean).
  */
 object Recents {
     const val ACTION = "app.stupidgiant.launcher.RECENTS"
     class Item(val pkg: String, val label: String, val at: Long, val icon: ImageBitmap, val color: Color, val kanji: String)
 
     private const val PREFS = "recents"
+    private const val AWAY = "recents_away"
     fun on(c: Context) = c.getSharedPreferences(PREFS, 0).getBoolean("on", true)
     fun set(c: Context, v: Boolean) = c.getSharedPreferences(PREFS, 0).edit().putBoolean("on", v).apply()
 
@@ -95,6 +97,8 @@ object Recents {
     fun refresh(c: Context) {
         val app = c.applicationContext
         val now = System.currentTimeMillis()
+        // what you put away stays away, also after the launcher itself was restarted
+        if (upTo == 0L) app.getSharedPreferences(AWAY, 0).all.forEach { (k, v) -> if (v is Long && now - v < 72 * 3600_000L) away[k] = v }
         val from = if (upTo == 0L) now - 36 * 3600_000L else upTo
         try {
             val ev = app.getSystemService(UsageStatsManager::class.java).queryEvents(from, now)
@@ -124,7 +128,26 @@ object Recents {
         items.value = out
     }
 
-    @Synchronized fun putAway(i: Item) { away[i.pkg] = System.currentTimeMillis(); items.value = items.value.filter { it.pkg != i.pkg } }
+    @Synchronized fun putAway(c: Context, i: Item) {
+        away[i.pkg] = System.currentTimeMillis()
+        items.value = items.value.filter { it.pkg != i.pkg }
+        save(c)
+    }
+
+    /** After closing everything: an empty screen, until you open something again. */
+    @Synchronized fun clear(c: Context) {
+        refresh(c)
+        val now = System.currentTimeMillis()
+        last.keys.forEach { away[it] = now }
+        items.value = emptyList()
+        save(c)
+    }
+
+    private fun save(c: Context) {
+        val old = System.currentTimeMillis() - 72 * 3600_000L
+        away.entries.removeAll { it.value < old }
+        c.getSharedPreferences(AWAY, 0).edit().clear().apply { away.forEach { (k, v) -> putLong(k, v) } }.apply()
+    }
 
     private fun face(c: Context, pkg: String): Face? {
         val pm = c.packageManager
@@ -206,12 +229,15 @@ class RecentsActivity : ComponentActivity() {
                 CompositionLocalProvider(LocalU provides u, LocalDensity provides Density(d.density, 1f), LocalNight provides Modes.nightNow(this@RecentsActivity)) {
                     val list by Recents.items.collectAsState()
                     val waiting by SignalListener.items.collectAsState()
+                    var ram by remember { mutableStateOf(Ram.now(this@RecentsActivity)) }
+                    WhileOn { while (true) { ram = Ram.now(this@RecentsActivity); kotlinx.coroutines.delay(1500) } }
                     RecentsScreen(
-                        list, Usage.granted(this@RecentsActivity),
+                        list, Usage.granted(this@RecentsActivity), ram,
                         unread = { p -> waiting.filter { it.packageName == p }.sumOf { Notifs.count(it) } },
                         onOpen = { go(it) },
-                        onAway = { Recents.putAway(it) },
+                        onAway = { Recents.putAway(this@RecentsActivity, it) },
                         onInfo = { leave { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + it.pkg)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
+                        onClean = { val app = applicationContext; leave { Clean.run(app) } },
                         onSystem = { val app = applicationContext; leave { android.os.Handler(mainLooper).postDelayed({ Recents.system(app) }, 120L) } },
                         onHome = { leave { startActivity(Intent(this@RecentsActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                         onAccess = { leave { startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
@@ -263,9 +289,9 @@ private fun ago(at: Long): String {
 /** Newest at the bottom, by the thumb that opened it; older ones climb away. */
 @Composable
 internal fun RecentsScreen(
-    list: List<Recents.Item>, granted: Boolean, unread: (String) -> Int,
+    list: List<Recents.Item>, granted: Boolean, ram: Ram, unread: (String) -> Int,
     onOpen: (Recents.Item) -> Unit, onAway: (Recents.Item) -> Unit, onInfo: (Recents.Item) -> Unit,
-    onSystem: () -> Unit, onHome: () -> Unit, onAccess: () -> Unit, onClose: () -> Unit,
+    onClean: () -> Unit, onSystem: () -> Unit, onHome: () -> Unit, onAccess: () -> Unit, onClose: () -> Unit,
 ) {
     val show = remember { Animatable(0f) }
     LaunchedEffect(Unit) { show.animateTo(1f, spring(dampingRatio = 0.85f, stiffness = 420f)) }
@@ -275,6 +301,7 @@ internal fun RecentsScreen(
             .padding(start = 6.u(), end = 6.u(), top = 44.u(), bottom = 26.u()),
         verticalArrangement = Arrangement.spacedBy(5.u()),
     ) {
+        RamBar(ram, Modifier.fillMaxWidth().height(50.u()))
         Slot(C.Orange, Modifier.fillMaxWidth().height(66.u()), null) { ink ->
             Box(Modifier.align(Alignment.CenterStart).padding(start = 10.u())) { Txt("RECENTS", FAnton, 54, ink, -0.01f, 1.05f) }
             Column(Modifier.align(Alignment.CenterEnd).padding(end = 10.u()), horizontalAlignment = Alignment.End) {
@@ -306,9 +333,12 @@ internal fun RecentsScreen(
                 Box(Modifier.align(Alignment.CenterStart).padding(start = 10.u())) { Txt("HOME", FAnton, 26, ink) }
                 Word("ホーム", FPixel, 13, ink, Modifier.align(Alignment.CenterEnd).padding(end = 10.u()))
             }
-            Slot(C.Red, Modifier.weight(1f).fillMaxHeight(), onSystem) { ink ->
-                Box(Modifier.align(Alignment.CenterStart).padding(start = 10.u())) { Txt("CLOSE APPS", FAnton, 26, ink) }
-                Word("終了", FPixel, 13, ink, Modifier.align(Alignment.CenterEnd).padding(end = 10.u()))
+            Slot(C.Red, Modifier.weight(1.3f).fillMaxHeight(), onClean, onSystem) { ink ->
+                Box(Modifier.align(Alignment.CenterStart).padding(start = 10.u())) { Txt("CLOSE ALL", FAnton, 26, ink) }
+                Column(Modifier.align(Alignment.CenterEnd).padding(end = 10.u()), horizontalAlignment = Alignment.End) {
+                    Word("全終了", FPixel, 13, ink)
+                    Word("HOLD = XIAOMI'S", FMono, 7, ink)
+                }
             }
         }
     }
@@ -316,7 +346,7 @@ internal fun RecentsScreen(
 
 /** A solid block by day; black with a coloured outline at night, like the tiles. */
 @Composable
-private fun Slot(bg: Color, modifier: Modifier, onTap: (() -> Unit)?, content: @Composable BoxScope.(Color) -> Unit) {
+private fun Slot(bg: Color, modifier: Modifier, onTap: (() -> Unit)?, onHold: (() -> Unit)? = null, content: @Composable BoxScope.(Color) -> Unit) {
     val night = LocalNight.current
     // dark icon colours need lifting to be readable as lines on black
     val accent = nightAccent(bg).let { if (it.luminance() < 0.2f) androidx.compose.ui.graphics.lerp(it, Color.White, 0.4f) else it }
@@ -324,7 +354,7 @@ private fun Slot(bg: Color, modifier: Modifier, onTap: (() -> Unit)?, content: @
     Box(
         modifier.clipToBounds().background(if (night) Color.Black else bg)
             .then(if (night) Modifier.border(2.u(), accent) else Modifier)
-            .then(if (onTap != null) Modifier.pointerInput(Unit) { detectTapGestures { onTap() } } else Modifier),
+            .then(if (onTap != null) Modifier.pointerInput(Unit) { detectTapGestures(onTap = { onTap() }, onLongPress = onHold?.let { h -> { _ -> h() } }) } else Modifier),
     ) {
         // the ink is already the night one: don't let Txt translate it a second time
         CompositionLocalProvider(LocalNight provides false) { content(ink) }

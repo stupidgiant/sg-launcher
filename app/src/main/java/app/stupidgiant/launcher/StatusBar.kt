@@ -19,6 +19,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -112,6 +113,10 @@ fun SgStatusBar(on: Boolean) {
     BarContent()
 }
 
+/** How far the bar reaches in from each side; between them the island is free. */
+private const val BAR_LEFT = 146
+private const val BAR_RIGHT = 137
+
 /** Hosts [content] in a full-width window above the system's status bar, for as long as it's in the tree. */
 @Composable
 private fun BarWindow(svc: LockService, content: @Composable () -> Unit) {
@@ -129,7 +134,16 @@ private fun BarWindow(svc: LockService, content: @Composable () -> Unit) {
             setParentCompositionContext(parent)
             setContent {
                 androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides density) {
-                    Box(Modifier.fillMaxSize().background(if (LocalNight.current) Color.Black else C.Ink)) { latest() }
+                    Box(Modifier.fillMaxSize()) {
+                        // solid behind the two ends, see-through in the middle for the island
+                        val bg = if (LocalNight.current) Color.Black else C.Ink
+                        Row(Modifier.fillMaxSize()) {
+                            Box(Modifier.width(BAR_LEFT.u()).fillMaxHeight().background(bg))
+                            Box(Modifier.weight(1f))
+                            Box(Modifier.width(BAR_RIGHT.u()).fillMaxHeight().background(bg))
+                        }
+                        latest()
+                    }
                 }
             }
         }
@@ -171,8 +185,13 @@ internal fun BarContent() {
         Abs(l = 21, t = 1) { Txt(now.format(DateTimeFormatter.ofPattern("HH:mm")), FAnton, 20, C.Ink, 0.02f, 1.1f) }
         SecondsTape(Modifier.align(Alignment.BottomStart))
     }
-    // DATE: slots into the clock's slant; the weekday as a kanji stamp
-    Slab(C.Paper, 81, y, 66, h, left = 12, right = 12, onPull = { messages() }) {
+    // Next to it: the date, or the chats waiting for you. The middle of the bar stays empty on purpose,
+    // that's where the camera and HyperOS's island (music, timers, calls) are.
+    if (waiting > 0) Slab(C.Magenta, 81, y, 66, h, left = 12, right = 12, onPull = { messages() }) {
+        Abs(l = 13, t = 4) { Txt("未読", FPixel, 11, C.Ink) }
+        Abs(l = 12, b = 4) { Txt("WAITING", FMono, 5, C.Ink, 0.02f) }
+        Abs(r = 12, t = 2) { Txt(if (waiting > 9) "9+" else "$waiting", FAnton, if (waiting > 9) 16 else 20, C.Ink, 0f, 1.1f) }
+    } else Slab(C.Paper, 81, y, 66, h, left = 12, right = 12, onPull = { messages() }) {
         Abs(l = 13, t = 5) {
             Box(Modifier.size(18.u()).background(ink()), contentAlignment = Alignment.Center) {
                 Txt("月火水木金土日"[now.dayOfWeek.value - 1].toString(), FPixel, 14, if (LocalNight.current) Color.Black else C.Paper)
@@ -180,37 +199,6 @@ internal fun BarContent() {
         }
         Abs(l = 34, t = 3) { Txt(now.format(DateTimeFormatter.ofPattern("dd")), FAnton, 15, C.Ink, 0f, 1f) }
         Abs(l = 34, b = 3) { Txt(now.format(DateTimeFormatter.ofPattern("EEE", Locale.ENGLISH)).uppercase(), FMono, 6, C.Ink, 0.1f) }
-    }
-    // keep clear of the camera hole: find where it sits in the launcher's own units
-    var origin by remember { mutableStateOf(Offset.Zero) }
-    Box(Modifier.size(1.u()).onGloballyPositioned { origin = it.positionInWindow() })
-    val unitPx = with(LocalDensity.current) { 1.u().toPx() }
-    val holes = view.rootWindowInsets?.displayCutout?.boundingRects.orEmpty()
-        .filter { (it.top - origin.y) / unitPx < y + h }
-        .map { ((it.left - origin.x) / unitPx) to ((it.right - origin.x) / unitPx) }
-    fun clear(x: Int, w: Int) = holes.none { (l, r) -> l < x + w + 3 && r > x - 3 }
-
-    if (waiting > 0) {
-        // UNREAD: a ticket after the date, or just past the hole; the long one says what it is
-        val spots = listOf(140) + holes.map { (_, r) -> kotlin.math.ceil(r).toInt() + 4 }
-        val place = spots.firstNotNullOfOrNull { x ->
-            val room = 252 - x
-            when {
-                room >= 84 && clear(x + 6, 78) -> x to 84
-                room >= 38 && clear(x + 6, 32) -> x to 38
-                else -> null
-            }
-        }
-        if (place != null) {
-            val (x, w) = place
-            Slab(C.Magenta, x, y, w, h, left = 12, onPull = { messages() }) {
-                Abs(r = 7, t = 2) { Txt("$waiting", FAnton, 20, C.Ink, 0f, 1.1f) }
-                if (w >= 84) {
-                    Abs(l = 15, t = 4) { Txt("未読", FPixel, 11, C.Ink) }
-                    Abs(l = 13, b = 4) { Txt("WAITING", FMono, 6, C.Ink, 0.08f) }
-                }
-            }
-        }
     }
 
     // LINKS + BATTERY: a dark instrument, so the colour is in the readings and not in a slab
