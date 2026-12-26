@@ -212,13 +212,13 @@ class LockService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val p = event.packageName?.toString() ?: return
         // our panel lies over an app: that app is still the one in front, until home comes up under it
-        if (PanelWindow.open && p == packageName) { if (event.className?.endsWith("MainActivity") == true) PanelWindow.close(); return }
+        if (PanelWindow.open && p == packageName) { if (event.className?.endsWith("MainActivity") == true) PanelWindow.covered(event.eventTime); return }
         // ignore the system bars, keyboards and our own windows
         if (p == packageName) { front = null; handler.removeCallbacks(recheck); handler.removeCallbacks(webPoll); webApp = null; return }
         if (p == "com.android.systemui" || p.contains("inputmethod") || p.contains("honeyboard")) return
         if (p == front) return
         front = p
-        PanelWindow.close()
+        PanelWindow.covered(event.eventTime)
         ShadeSwap.attach(this) // HyperOS can drop the strip; this puts it back
         handler.removeCallbacks(recheck)
         handler.removeCallbacks(webPoll)

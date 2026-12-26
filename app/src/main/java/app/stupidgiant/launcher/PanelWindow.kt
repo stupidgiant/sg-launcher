@@ -99,6 +99,10 @@ object PanelWindow : PanelRope {
     @Volatile var open = false
         private set
 
+    private var since = 0L
+    /** Another screen came up at [at] (uptime). News of one from before the pull arrives late and doesn't count. */
+    internal fun covered(at: Long) { if (open && at > since) close() }
+
     /** From anywhere: the layer if it can, else the screen. */
     fun show(c: Context, toLeft: Boolean, start: String? = null) {
         val s = LockService.instance
@@ -111,6 +115,7 @@ object PanelWindow : PanelRope {
         if (!ensure(s)) return false
         handler.removeCallbacksAndMessages(null)
         anim?.cancel()
+        since = android.os.SystemClock.uptimeMillis()
         left = toLeft; sheet = start; pull = 0f; turn++; filled = true
         owner?.rest(false)
         flags(false)
