@@ -231,7 +231,7 @@ object PanelWindow : PanelRope {
         v.addView(ComposeView(ctx).apply {
             setContent {
                 CompositionLocalProvider(LocalOnBackPressedDispatcherOwner provides o, LocalActivityResultRegistryOwner provides ask, LocalRope provides PanelWindow) {
-                    if (filled) key(turn) { PanelHost(left, sheet, { pull }) { close() } }
+                    if (filled) key(turn) { PanelHost(this@PanelWindow.left, this@PanelWindow.sheet, { pull }) { close() } }
                 }
             }
         })
