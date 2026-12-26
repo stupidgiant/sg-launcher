@@ -21,7 +21,7 @@ jobs:
         with:
           gradle-version: 8.10.2
       - name: Draw the screens
-        run: gradle testDebugUnitTest --tests 'app.stupidgiant.launcher.Shots' --no-daemon --continue
+        run: gradle testDebugUnitTest --no-daemon --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:

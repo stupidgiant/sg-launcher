@@ -138,7 +138,9 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
                     ctx.getSystemService(android.content.ClipboardManager::class.java).primaryClip?.getItemAt(0)?.text?.toString()
                 }.getOrNull().orEmpty()
                 val linked = Bank.setUrl(ctx, clip)
-                if (!linked && !Bank.configured(ctx)) {
+                if (!linked && (Bank.isTest(clip) || Bank.isTest(Bank.url(ctx)))) {
+                    Toast.makeText(ctx, "That's Google's test link. Copy the one ending in /exec: Deploy > Manage deployments", Toast.LENGTH_LONG).show()
+                } else if (!linked && !Bank.configured(ctx)) {
                     Toast.makeText(ctx, "Copy the link from the BAC script first (tools/bac-feed.gs)", Toast.LENGTH_LONG).show()
                 } else {
                     Toast.makeText(ctx, if (linked) "Linked · reading BAC emails" else "Reading BAC emails", Toast.LENGTH_SHORT).show()

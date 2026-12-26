@@ -118,23 +118,46 @@ object Bank {
     fun url(c: Context) = get(c, "bacUrl")
     fun configured(c: Context) = url(c).startsWith("https://")
 
+    /** Google's test link: only works in the browser of whoever wrote the script. */
+    fun isTest(u: String) = u.trim().let { it.startsWith("https://script.google.com/") && it.substringBefore('?').trimEnd('/').endsWith("/dev") }
+
+    /**
+     * The link to use, from what was copied and the one saved before. Google's own "Copy" gives the
+     * /exec link without the key, so then the key of the saved link carries over.
+     */
+    fun link(copied: String, saved: String): String? {
+        val t = copied.trim()
+        if (!t.startsWith("https://script.google.com/") || isTest(t) || t.any { it.isWhitespace() }) return null
+        if ("key=" in t) return t
+        val key = Regex("[?&]key=([^&]+)").find(saved)?.groupValues?.get(1) ?: return null
+        return t.substringBefore('?').trimEnd('/') + "?key=" + key
+    }
+
+    /** What a web page instead of the emails means. */
+    private fun page(html: String) = when {
+        "accounts.google.com" in html || "ServiceLogin" in html -> "access must be: anyone"
+        "doGet" in html -> "deploy the script again"
+        else -> "wrong page · copy the /exec link"
+    }
+
     /** Saves the web-app link (from the clipboard). Returns false if it isn't one. */
     fun setUrl(c: Context, u: String): Boolean {
-        val t = u.trim()
-        if (!t.startsWith("https://script.google.com/") || !t.contains("key=")) return false
+        val t = link(u, url(c)) ?: return false
         save(c, "bacUrl", t)
         save(c, "bacLast", "")
+        save(c, "bacErr", "")
         return true
     }
 
     fun status(c: Context): String {
         if (!configured(c)) return "NOT SET · COPY THE SCRIPT LINK, THEN TAP"
+        if (isTest(url(c))) return "TEST LINK · COPY THE ONE ENDING IN /EXEC, TAP"
         val err = get(c, "bacErr")
         val last = get(c, "bacLast").toLongOrNull()
             ?.let { Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM HH:mm")) }
         val n = get(c, "bacAdded")
         return when {
-            err.isNotEmpty() -> "ERROR · ${err.uppercase().take(32)}"
+            err.isNotEmpty() -> "ERROR · ${err.uppercase().take(40)}"
             last == null -> "WAITING FOR THE FIRST SYNC"
             else -> "SYNCED $last" + if (n.isNotEmpty() && n != "0") " · +$n" else ""
         }
@@ -164,7 +187,10 @@ object Bank {
                 conn.connectTimeout = 10_000; conn.readTimeout = 30_000
                 conn.instanceFollowRedirects = true
                 conn.setRequestProperty("User-Agent", "SG-Launcher")
+                val code = conn.responseCode
+                if (code >= 400) throw IllegalStateException(if (code == 401 || code == 403) "access must be: anyone" else "google says $code · copy the /exec link")
                 val body = conn.inputStream.bufferedReader().use { it.readText() }
+                if (body.trimStart().startsWith("<")) throw IllegalStateException(page(body))
                 val o = JSONObject(body)
                 if (o.has("error")) throw IllegalStateException(o.getString("error"))
                 added = take(app, o.getJSONArray("items"))

@@ -243,4 +243,15 @@ class JournalLinesTest {
     @org.junit.Test fun addAppendsAStampedLine() {
         org.junit.Assert.assertEquals("- 14:30 a\n- 14:32 b", app.stupidgiant.launcher.JournalLines.add("- 14:30 a\n", "b", at))
     }
+
+    @org.junit.Test fun bacLink() {
+        val saved = "https://script.google.com/macros/s/AAA/dev?key=k1"
+        val exec = "https://script.google.com/macros/s/BBB/exec"
+        org.junit.Assert.assertTrue(Bank.isTest(saved))
+        org.junit.Assert.assertNull(Bank.link(saved, ""))
+        org.junit.Assert.assertEquals("$exec?key=k1", Bank.link(" $exec\n", saved))
+        org.junit.Assert.assertEquals("$exec?key=k2", Bank.link("$exec?key=k2", saved))
+        org.junit.Assert.assertNull(Bank.link(exec, ""))
+        org.junit.Assert.assertNull(Bank.link("hello", saved))
+    }
 }
