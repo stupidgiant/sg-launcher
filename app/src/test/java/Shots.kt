@@ -121,6 +121,7 @@ class Shots {
         }
     }
 
+    @Test fun waiting() { SignalListener.waiting.value = 4; try { shot("waiting") { HomeScreen {} } } finally { SignalListener.waiting.value = 0 } }
     @Test fun clean1() = shot("clean1") { CleanFrame(null) { 0.4f } }
     @Test fun clean2() = shot("clean2") { CleanFrame(1_900_000_000L) { 0f } }
     @Test fun rambars() = shot("rambars") {

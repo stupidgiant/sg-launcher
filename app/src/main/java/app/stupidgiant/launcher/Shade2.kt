@@ -61,6 +61,10 @@ object ShadeSwap {
                     // blocked by HyperOS: the swipe still has to do something
                     Over.check(svc, { ShadeActivity.shown != at }) { if (left) Shade.open(svc) else Shade.quick(svc) }
                 }
+                // a tap or a hold in the middle is for HyperOS's island, under us: hand it down
+                MotionEvent.ACTION_UP -> if (!fired && x0 > view.width * 0.3f && x0 < view.width * 0.7f && kotlin.math.abs(e.rawX - x0) < trigger) {
+                    through(svc, e.rawX, e.rawY, e.eventTime - e.downTime)
+                }
             }
             true
         }
@@ -75,6 +79,27 @@ object ShadeSwap {
             if (Build.VERSION.SDK_INT >= 30) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
         }
         try { wm.addView(v, lp); strip = v } catch (_: Exception) {}
+    }
+
+    /** The strip lets go for a moment and the same press is made again on what's below it. */
+    private fun through(svc: android.accessibilityservice.AccessibilityService, x: Float, y: Float, held: Long) {
+        val v = strip ?: return
+        val wm = svc.getSystemService(WindowManager::class.java) ?: return
+        val lp = v.layoutParams as? WindowManager.LayoutParams ?: return
+        fun solid(on: Boolean) {
+            if (!v.isAttachedToWindow) return
+            lp.flags = if (on) lp.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv() else lp.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
+        }
+        val ms = if (held > 400) 650L else 60L
+        solid(false)
+        v.postDelayed({
+            val path = android.graphics.Path().apply { moveTo(x, y) }
+            val g = android.accessibilityservice.GestureDescription.Builder()
+                .addStroke(android.accessibilityservice.GestureDescription.StrokeDescription(path, 0L, ms)).build()
+            try { svc.dispatchGesture(g, null, null) } catch (_: Exception) {}
+        }, 60L)
+        v.postDelayed({ solid(true) }, 60L + ms + 120L)
     }
 
     fun detach(svc: android.accessibilityservice.AccessibilityService) {
