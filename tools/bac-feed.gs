@@ -9,8 +9,9 @@
  *  1. script.google.com → New project → paste this whole file → Save.
  *  2. Deploy → New deployment → type: Web app.
  *       Execute as: Me.  Who has access: Anyone.  → Deploy, allow Gmail access.
- *  3. Back in the editor pick the function `link` → Run. The log shows the link (with your key).
- *  4. Get that link onto the phone's clipboard, then in SG: Settings → BAC CARD FEED → tap.
+ *  3. Copy the "Web app" link it shows (it ends in /exec; also under Deploy → Manage deployments).
+ *  4. In the editor pick the function `link` → Run. The log shows your key: put it right after /exec.
+ *  5. Get that whole link onto the phone's clipboard, then in SG: Settings → BAC CARD FEED → tap.
  *
  * The key is made on the first run and kept in this script's properties, so without the full
  * link nobody gets an answer. To cut off an old link, run `newKey` and paste the new one.
@@ -28,14 +29,16 @@ function key_() {
   return k;
 }
 
-/** Run this after deploying: logs the link to paste into SG. */
+/**
+ * Run this after deploying: logs the key that goes after the link. (Not the link itself: asked from
+ * the editor, Google answers with its private test link, which the phone can't open.)
+ */
 function link() {
-  const url = ScriptApp.getService().getUrl();
-  if (!url) throw new Error('Deploy it as a web app first (Deploy → New deployment → Web app).');
-  Logger.log(url + '?key=' + key_());
+  Logger.log('Copy the Web app link (Deploy → Manage deployments, ends in /exec) and add this to its end:');
+  Logger.log('?key=' + key_());
 }
 
-/** Makes a new key (old links stop working), then logs the new link. */
+/** Makes a new key (old links stop working), then logs it. */
 function newKey() {
   PropertiesService.getScriptProperties().deleteProperty('KEY');
   link();
