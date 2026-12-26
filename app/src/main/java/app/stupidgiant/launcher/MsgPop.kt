@@ -152,7 +152,7 @@ object MsgPop {
         val width = minOf(dm.widthPixels, (430 * dm.density).toInt())
         val u = width / dm.density / 390f
         val sb = svc.resources.getIdentifier("status_bar_height", "dimen", "android")
-        val top = if (sb != 0) svc.resources.getDimensionPixelSize(sb) else (28 * dm.density).toInt()
+        val top = if (dm.widthPixels > dm.heightPixels) (6 * dm.density).toInt() else if (sb != 0) svc.resources.getDimensionPixelSize(sb) else (28 * dm.density).toInt()
         val o = WindowOwner()
         val v = ComposeView(svc).apply {
             setViewTreeLifecycleOwner(o)
@@ -196,12 +196,15 @@ object MsgPop {
 }
 
 /** What Compose needs from an activity, for a window that has none. */
-internal class WindowOwner : LifecycleOwner, SavedStateRegistryOwner {
+internal class WindowOwner(back: () -> Unit = {}) : LifecycleOwner, SavedStateRegistryOwner, androidx.activity.OnBackPressedDispatcherOwner {
+    override val onBackPressedDispatcher = androidx.activity.OnBackPressedDispatcher { back() }
     private val reg = LifecycleRegistry(this)
     private val saved = SavedStateRegistryController.create(this)
     override val lifecycle: Lifecycle get() = reg
     override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
     fun start() { saved.performRestore(null); reg.currentState = Lifecycle.State.RESUMED }
+    /** Out of sight: loops and animations inside stop until it's back. */
+    fun rest(on: Boolean) { reg.currentState = if (on) Lifecycle.State.CREATED else Lifecycle.State.RESUMED }
     fun stop() { reg.currentState = Lifecycle.State.DESTROYED }
 }
 

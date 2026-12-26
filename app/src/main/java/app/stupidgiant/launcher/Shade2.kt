@@ -13,15 +13,9 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.Density
 
 /**
  * Our panels replacing the phone's own shade everywhere: a strip the height of the status bar,
@@ -38,32 +32,53 @@ object ShadeSwap {
 
     private var strip: View? = null
 
-    fun attach(svc: android.accessibilityservice.AccessibilityService) {
+    /** The lock screen's way: a screen of our own, after your fingerprint. */
+    private fun blind(svc: LockService, left: Boolean) {
+        val at = ShadeActivity.shown
+        ShadeActivity.open(svc, left)
+        Over.check(svc, { ShadeActivity.shown != at }) { if (left) Shade.open(svc) else Shade.quick(svc) }
+    }
+
+    fun attach(svc: LockService) {
         if (!on(svc)) return
         strip?.let { if (it.isAttachedToWindow) return else detach(svc) }
         val wm = svc.getSystemService(WindowManager::class.java) ?: return
         val res = svc.resources
         val sbId = res.getIdentifier("status_bar_height", "dimen", "android")
-        val h = if (sbId != 0) res.getDimensionPixelSize(sbId) else (28 * res.displayMetrics.density).toInt()
-        val trigger = 24 * res.displayMetrics.density
+        val lying = res.displayMetrics.let { it.widthPixels > it.heightPixels }
+        val bar = if (sbId != 0) res.getDimensionPixelSize(sbId) else (28 * res.displayMetrics.density).toInt()
+        // on its side there's a video or a game up there: just the very edge
+        val h = if (lying) minOf(bar, (16 * res.displayMetrics.density).toInt()) else bar
+        val slop = 10 * res.displayMetrics.density
         val v = View(svc)
         var x0 = 0f
         var y0 = 0f
-        var fired = false
+        var pulling = false
+        var hung = false
+        var speed: android.view.VelocityTracker? = null
         v.setOnTouchListener { view, e ->
+            speed?.addMovement(e)
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { x0 = e.rawX; y0 = e.rawY; fired = false }
-                MotionEvent.ACTION_MOVE -> if (!fired && e.rawY - y0 > trigger) {
-                    fired = true
-                    val left = x0 < view.width / 2f
-                    val at = ShadeActivity.shown
-                    ShadeActivity.open(svc, left)
-                    // blocked by HyperOS: the swipe still has to do something
-                    Over.check(svc, { ShadeActivity.shown != at }) { if (left) Shade.open(svc) else Shade.quick(svc) }
+                MotionEvent.ACTION_DOWN -> {
+                    x0 = e.rawX; y0 = e.rawY; pulling = false
+                    speed?.recycle(); speed = android.view.VelocityTracker.obtain().apply { addMovement(e) }
+                    // ready before the finger moves; false on the lock screen
+                    hung = PanelWindow.begin(svc, x0 < view.width / 2f)
                 }
-                // a tap or a hold in the middle is for HyperOS's island, under us: hand it down
-                MotionEvent.ACTION_UP -> if (!fired && x0 > view.width * 0.3f && x0 < view.width * 0.7f && kotlin.math.abs(e.rawX - x0) < trigger) {
-                    through(svc, e.rawX, e.rawY, e.eventTime - e.downTime)
+                MotionEvent.ACTION_MOVE -> {
+                    if (!pulling && e.rawY - y0 > slop) {
+                        pulling = true
+                        if (!hung) blind(svc, x0 < view.width / 2f)
+                    }
+                    if (pulling && hung) PanelWindow.follow(e.rawY - y0 - slop)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (hung) {
+                        if (pulling) { speed?.computeCurrentVelocity(1000); PanelWindow.release(speed?.yVelocity ?: 0f) } else PanelWindow.cancel()
+                    }
+                    speed?.recycle(); speed = null
+                    // a tap or a hold wasn't for us: it belongs to the island, or a button of the app below
+                    if (e.actionMasked == MotionEvent.ACTION_UP && !pulling && kotlin.math.abs(e.rawX - x0) < slop) through(svc, e.rawX, e.rawY, e.eventTime - e.downTime)
                 }
             }
             true
@@ -154,15 +169,7 @@ class ShadeActivity : ComponentActivity() {
             km.requestDismissKeyguard(this, null)
         }
         setContent {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val u = maxWidth.value / 390f
-                val d = LocalDensity.current
-                CompositionLocalProvider(LocalU provides u, LocalDensity provides Density(d.density, 1f)) {
-                    val t = thread
-                    if (t != null) androidx.compose.runtime.key(t) { ThreadOver(t) { close() } }
-                    else if (left) InboxScreen { close() } else androidx.compose.runtime.key(sheet) { PanelScreen(sheet) { close() } }
-                }
-            }
+            androidx.compose.runtime.key(left, sheet) { PanelHost(left, sheet, { 1f }, thread) { close() } }
         }
     }
 

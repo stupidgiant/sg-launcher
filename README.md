@@ -57,7 +57,7 @@ Fonts (Anton, Archivo, JetBrains Mono, DotGothic16) are SIL OFL, from Google Fon
 
 - **Recent apps** (`Recents.kt`): cards of the last apps, opened by the left bar of HyperGesture SG through the `app.stupidgiant.launcher.RECENTS` action. Asked for twice it jumps to the last app. CLOSE ALL (`Clean.kt`) has the accessibility helper press the button on the phone's own recents, behind our curtain; hold it to open that screen by hand.
 - **Message pop-ups** (`MsgPop.kt`): new chat messages over any app, with REPLY and READ. Turn off *Floating notifications* for each chat app (Settings > Over other apps) so only ours shows.
-- HyperOS needs *Open new windows while running in the background* on for SG, or it blocks the panels in other apps.
+- **Panels** (`PanelWindow.kt`): messages and settings are a layer of the accessibility helper that follows your finger, a side column when the phone lies down. Typing a reply still opens a small screen (`ShadeActivity`), which HyperOS only allows with *Open new windows while running in the background* on; with it off, you type in the layer itself.
 - **Year in review** (`Year.kt`): comes up once on December 31 from 18:00; always in Settings > Log.
 
 ## CD wall (Spotify)

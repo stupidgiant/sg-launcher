@@ -85,7 +85,7 @@ object VolumePop {
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT,
-            ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = (6 * d).toInt(); y = (-40 * d).toInt() }
+            ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL; x = (6 * d).toInt(); y = if (s.resources.displayMetrics.let { it.widthPixels > it.heightPixels }) 0 else (-40 * d).toInt() }
             try { s.getSystemService(WindowManager::class.java).addView(nv, lp) } catch (_: Exception) { return }
             nv.translationX = VolumeView.W * d
             view = nv
@@ -201,7 +201,7 @@ private class VolumeView(c: Context) : View(c) {
             MotionEvent.ACTION_MOVE -> if (sliding) slide(y)
             MotionEvent.ACTION_UP -> if (!sliding) {
                 if (y in 239f..285f) { Sys.cycleRinger(context); refresh() }
-                else if (y > 285f) { VolumePop.drop(); ShadeActivity.open(context, false, "out") }
+                else if (y > 285f) { VolumePop.drop(); PanelWindow.show(context, false, "out") }
             }
         }
         return true

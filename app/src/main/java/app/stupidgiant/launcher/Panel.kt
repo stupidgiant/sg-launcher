@@ -43,6 +43,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -320,6 +321,7 @@ internal object Notifs {
     }
 
     fun open(c: Context, sbn: StatusBarNotification) {
+        PanelWindow.away()
         val pi = sbn.notification.contentIntent
         if (pi != null) send(c, pi)
         else c.packageManager.getLaunchIntentForPackage(sbn.packageName)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -443,26 +445,28 @@ private fun isMessage(sbn: StatusBarNotification): Boolean =
 /** Panels put away by swiping up on their bottom bar, tapping it, or back. */
 @Composable
 private fun PanelFrame(go: (Screen) -> Unit, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
-    // drops down when it opens, lifts away when it closes
+    // drops down when it opens, lifts away when it closes; hanging over an app, the window does that
+    val rope = LocalRope.current
+    val wide = LocalWide.current
     val scope = rememberCoroutineScope()
-    val show = remember { Animatable(0f) }
+    val show = remember { Animatable(if (rope != null) 1f else 0f) }
     LaunchedEffect(Unit) { show.animateTo(1f, spring(dampingRatio = 0.86f, stiffness = 360f)) }
-    fun close() { scope.launch { show.animateTo(0f, tween(170)); go(Screen.Home) } }
+    fun close() { if (rope != null) go(Screen.Home) else scope.launch { show.animateTo(0f, tween(170)); go(Screen.Home) } }
     BackHandler { close() }
     Box(Modifier.fillMaxSize().graphicsLayer { alpha = show.value.coerceIn(0f, 1f) }.background(Color(0xFF050505))) {
         LazyColumn(
             Modifier.fillMaxSize().imePadding().graphicsLayer { translationY = (1f - show.value) * -size.height * 0.3f },
-            contentPadding = PaddingValues(start = 12.u(), end = 12.u(), top = 46.u(), bottom = 110.u()),
+            contentPadding = PaddingValues(start = 12.u(), end = 12.u(), top = (if (wide) 14 else 46).u(), bottom = (if (wide) 60 else 110).u()),
             verticalArrangement = Arrangement.spacedBy(10.u()),
             content = content,
         )
         Box(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(70.u())
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((if (wide) 44 else 70).u())
                 .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(Color.Transparent, Color(0xF2050505))))
                 .tap { close() }
                 .pointerInput(Unit) {
                     var dy = 0f
-                    detectVerticalDragGestures(onDragStart = { dy = 0f }, onDragEnd = { if (dy < -40f) close() }) { c, d -> c.consume(); dy += d }
+                    detectVerticalDragGestures(onDragStart = { dy = 0f }, onDragEnd = { if (rope != null) rope.let() else if (dy < -40f) close() }) { c, d -> c.consume(); dy += d; rope?.nudge(d) }
                 },
             contentAlignment = Alignment.Center,
         ) { Box(Modifier.width(64.u()).height(5.u()).background(Color(0xFF3A3A3A), RoundedCornerShape(50))) }
@@ -643,18 +647,21 @@ private fun Thread(sbn: StatusBarNotification, focus: Boolean = false, onClose: 
     }
 
     // imePadding: the sheet rides up on top of the keyboard instead of hiding behind it
-    Box(Modifier.fillMaxSize().background(Color(0xE6000000).copy(alpha = 0.9f * (1f - rise.value))).tap { onClose() }.imePadding()) {
+    val typing = LocalTyping.current
+    BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xE6000000).copy(alpha = 0.9f * (1f - rise.value))).tap { onClose() }.imePadding()) {
+        // phone on its side with the keyboard up: only who it is and the box to type in
+        val tight = maxHeight < 330.u()
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .graphicsLayer { translationY = rise.value * size.height * 1.1f }
-                .padding(start = 10.u(), end = 10.u(), bottom = 24.u())
+                .padding(start = 10.u(), end = 10.u(), bottom = (if (tight) 6 else 24).u())
                 .clip(RoundedCornerShape(22.u())).background(Screen0)
                 .border(1.dp, Color(0xFF262626), RoundedCornerShape(22.u()))
                 .tap { },
         ) {
             // header in the app's sticker colours
             Row(
-                Modifier.fillMaxWidth().background(k.bg).padding(14.u()),
+                Modifier.fillMaxWidth().background(k.bg).padding((if (tight) 8 else 14).u()),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (avatar != null) {
@@ -669,7 +676,7 @@ private fun Thread(sbn: StatusBarNotification, focus: Boolean = false, onClose: 
                 P(k.kanji, FPixel, 30, k.ink)
             }
             // the thread: scrolls inside if it's long, so the reply box always fits above the keyboard
-            Column(
+            if (!tight) Column(
                 Modifier.fillMaxWidth().heightIn(max = 300.u()).dotGrid()
                     .verticalScroll(rememberScrollState(Int.MAX_VALUE)).padding(14.u()),
             ) {
@@ -683,9 +690,9 @@ private fun Thread(sbn: StatusBarNotification, focus: Boolean = false, onClose: 
                     }
                 }
             }
-            Column(Modifier.padding(start = 14.u(), end = 14.u(), bottom = 14.u())) {
+            Column(Modifier.padding(start = 14.u(), end = 14.u(), top = (if (tight) 8 else 0).u(), bottom = (if (tight) 8 else 14).u())) {
                 if (reply != null) {
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                    if (!tight) LazyRow(horizontalArrangement = Arrangement.spacedBy(6.u())) {
                         items(QUICK) { q -> Chip(q, false, accent) { send(q) } }
                     }
                     Box(Modifier.height(8.u()))
@@ -702,6 +709,7 @@ private fun Thread(sbn: StatusBarNotification, focus: Boolean = false, onClose: 
                                 textStyle = TextStyle(fontFamily = FPixel, fontSize = 15.us(), color = C.Paper),
                                 cursorBrush = SolidColor(accent), maxLines = 4, modifier = Modifier.fillMaxWidth().focusRequester(field),
                             )
+                            if (typing != null) Box(Modifier.matchParentSize().tap { typing(sbn.key) })
                         }
                         Box(
                             Modifier.size(38.u()).background(if (text.isBlank()) Color(0xFF2A2A2A) else accent, CircleShape).tap("send") { send(text) },
@@ -1443,6 +1451,7 @@ private fun snoozeMs(code: Long): Long {
 @Composable
 private fun NotifCard(sbn: StatusBarNotification) {
     val c = LocalContext.current
+    val typing = LocalTyping.current
     val scope = rememberCoroutineScope()
     val accent = Notifs.accent(sbn.packageName)
     val app = remember(sbn.packageName) { Notifs.app(c, sbn.packageName) }
@@ -1514,6 +1523,7 @@ private fun NotifCard(sbn: StatusBarNotification) {
                                 maxLines = 4,
                                 modifier = Modifier.fillMaxWidth(),
                             )
+                            if (typing != null) Box(Modifier.matchParentSize().tap { typing(sbn.key) })
                         }
                         Box(
                             Modifier.size(36.u()).background(if (text.isBlank()) Color(0xFF2A2A2A) else accent, CircleShape)
@@ -1570,6 +1580,7 @@ private fun liked(a: android.media.session.PlaybackState.CustomAction): Boolean 
 
 /** Bring the video app up, then press Home for you, so it drops into its floating window. */
 private fun popOut(c: Context, mc: android.media.session.MediaController) {
+    PanelWindow.away()
     try {
         val pi = mc.sessionActivity
         if (pi != null) {
@@ -1647,7 +1658,7 @@ private fun PlayerCard(mc: android.media.session.MediaController, tick: Int) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(18.u())).background(Screen0).dotGrid()
             .border(1.dp, accent.copy(alpha = 0.35f), RoundedCornerShape(18.u()))
-            .tap(pkg) { try { mc.sessionActivity?.send() } catch (_: Exception) {} }
+            .tap(pkg) { PanelWindow.away(); try { mc.sessionActivity?.send() } catch (_: Exception) {} }
             .padding(12.u()),
     ) {
         Row(verticalAlignment = Alignment.Top) {
