@@ -49,7 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
@@ -304,9 +305,13 @@ private val Hot = Color(0xFFFF2A4D)
 private val Ice = Color(0xFF35F0FF)
 
 /** Slices of the picture jump sideways, with red and blue left behind. 0 = clean. */
-internal fun Modifier.glitch(k: () -> Float): Modifier = drawWithContent {
+internal fun Modifier.glitch(k: () -> Float): Modifier = drawWithCache {
+  // drawn once, then cut up: the card itself isn't drawn again for every slice
+  val shot = obtainGraphicsLayer()
+  onDrawWithContent {
     val g = k()
-    if (g <= 0.02f) { drawContent(); return@drawWithContent }
+    if (g <= 0.02f) { drawContent(); return@onDrawWithContent }
+    shot.record { this@onDrawWithContent.drawContent() }
     val beat = (g * 13).toInt()
     val n = 9
     for (i in 0 until n) {
@@ -314,12 +319,13 @@ internal fun Modifier.glitch(k: () -> Float): Modifier = drawWithContent {
         val r = java.util.Random(beat * 31L + i).let { it.nextInt(); it.nextFloat() }
         val dx = if (r > 0.45f) (r - 0.72f) * size.width * 0.34f * g else 0f
         val top = size.height * i / n; val h = size.height / n
-        clipRect(0f, top, size.width, top + h) { translate(dx, 0f) { this@drawWithContent.drawContent() } }
+        clipRect(0f, top, size.width, top + h) { translate(dx, 0f) { drawLayer(shot) } }
         if (r > 0.62f) {
             drawRect(Hot, Offset(size.width * (r - 0.6f), top + h * 0.2f), Size(size.width * 0.42f * g, h * 0.16f), alpha = 0.9f)
             drawRect(Ice, Offset(size.width * (1.1f - r), top + h * 0.7f), Size(size.width * 0.3f * g, h * 0.1f), alpha = 0.9f)
         }
     }
+  }
 }
 
 /** A plate with two corners cut off. */
