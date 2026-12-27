@@ -121,13 +121,6 @@ class Shots {
             list.forEach { Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(it, {}, {}, {}) } }
         }
     }
-    @Test fun popglitch() = shot("popglitch", bar = false) {
-        androidx.compose.foundation.layout.Column(Modifier.background(androidx.compose.ui.graphics.Color.Gray)) {
-            for (g in listOf(0.95f, 0.7f, 0.4f, 0.15f, 0f)) Box(Modifier.size(390.dp, MSG_POP_H.dp).glitch { g }) {
-                MsgPopCard(pop("com.whatsapp", "WhatsApp", "María José", "Vamos a Santa Lucía mañana?", false), {}, {}, {})
-            }
-        }
-    }
     @Test fun robot() = shot("robot", bar = false) { RobotFrame(Robot.Scene("JOINING", "接続中", "Casa Castellanos 5G", false, C.Cyan)) { 0.4f } }
 
     @Test fun waiting() { SignalListener.waiting.value = 4; try { shot("waiting") { HomeScreen {} } } finally { SignalListener.waiting.value = 0 } }
