@@ -121,6 +121,11 @@ class Shots {
             list.forEach { Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(it, {}, {}, {}) } }
         }
     }
+    @Test fun settingsnight() = shot("settingsnight") { CompositionLocalProvider(LocalNight provides true) { PanelScreen {}; BarContent() } }
+    @Test fun inboxnight() { mail(); shot("inboxnight") { CompositionLocalProvider(LocalNight provides true) { InboxScreen {}; BarContent() } } }
+    @Test fun popnight() = shot("popnight", bar = false) { CompositionLocalProvider(LocalNight provides true) {
+        Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(pop("com.whatsapp", "WhatsApp", "María José", "Vamos a Santa Lucía mañana?", false), {}, {}, {}) }
+    } }
     @Test fun robot() = shot("robot", bar = false) { RobotFrame(Robot.Scene("JOINING", "接続中", "Casa Castellanos 5G", false, C.Cyan)) { 0.4f } }
 
     @Test fun waiting() { SignalListener.waiting.value = 4; try { shot("waiting") { HomeScreen {} } } finally { SignalListener.waiting.value = 0 } }

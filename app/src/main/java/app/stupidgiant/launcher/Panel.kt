@@ -37,6 +37,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -568,6 +570,15 @@ fun InboxScreen(go: (Screen) -> Unit) {
 /** Each chat app gets its own sticker, in the deck's palette. */
 private class Skin(val bg: Color, val ink: Color, val band: Color, val bandInk: Color, val kanji: String, val dots: Boolean = false)
 
+/** At night: black, with the app's colour in the lines and the lettering. */
+@Composable
+private fun skinNow(pkg: String): Skin {
+    val k = skin(pkg)
+    if (!LocalNight.current) return k
+    val hue = lineOf(if (k.bg == Cream || k.bg == Poster || k.bg == Hud) k.bg else k.band)
+    return Skin(Color.Black, hue, Color.Black, hue, k.kanji, k.dots)
+}
+
 private fun skin(pkg: String): Skin = when {
     pkg.startsWith("com.whatsapp") -> Skin(Cream, Screen0, Screen0, Cream, "話")
     pkg.contains("telegram") || pkg.contains("challegram") -> Skin(Navy, Color(0xFFE9E9EE), C.Cyan, Screen0, "電")
@@ -581,7 +592,7 @@ private fun skin(pkg: String): Skin = when {
 @Composable
 private fun MsgTile(sbn: StatusBarNotification, modifier: Modifier, onOpen: () -> Unit) {
     val c = LocalContext.current
-    val k = skin(sbn.packageName)
+    val k = skinNow(sbn.packageName)
     val app = remember(sbn.packageName) { Notifs.app(c, sbn.packageName) }
     val title = Notifs.title(sbn)
     val lines = Notifs.lines(sbn)
@@ -590,6 +601,7 @@ private fun MsgTile(sbn: StatusBarNotification, modifier: Modifier, onOpen: () -
     val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(sbn.postTime))
     Column(
         modifier.height(176.u()).clip(RoundedCornerShape(18.u())).background(k.bg)
+            .then(if (LocalNight.current) Modifier.border(1.5f.u(), k.ink, RoundedCornerShape(18.u())) else Modifier)
             .then(if (k.dots) Modifier.dotGrid() else Modifier)
             .tap(sbn.key) { onOpen() },
     ) {
@@ -627,8 +639,8 @@ private fun MsgTile(sbn: StatusBarNotification, modifier: Modifier, onOpen: () -
 @Composable
 private fun Thread(sbn: StatusBarNotification, focus: Boolean = false, onClose: () -> Unit) {
     val c = LocalContext.current
-    val k = skin(sbn.packageName)
-    val accent = if (k.bg == Screen0) k.ink else k.bg
+    val k = skinNow(sbn.packageName)
+    val accent = if (k.bg == Screen0 || LocalNight.current) k.ink else k.bg
     val app = remember(sbn.packageName) { Notifs.app(c, sbn.packageName) }
     val title = Notifs.title(sbn)
     val msgs = Notifs.thread(sbn)
@@ -791,7 +803,7 @@ private fun LTile(
     val holdNow by androidx.compose.runtime.rememberUpdatedState(onLong)
     val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(
-        modifier.clip(RoundedCornerShape(6.u())).background(bg).pointerInput(Unit) {
+        modifier.face(bg).pointerInput(Unit) {
             detectTapGestures(
                 onTap = { tapNow() },
                 onLongPress = {
@@ -819,7 +831,30 @@ private object K {
     val Pin = Color(0xFFFF3B30)
 }
 
-private fun inkOn(bg: Color) = if (bg == C.Panel || bg == C.Ink || bg == C.Purple || bg == K.Bt) C.Paper else C.Ink
+private fun dark(bg: Color) = bg == C.Panel || bg == C.Ink || bg == Screen0
+
+/** A tile's colour as a line on black: deep blue and purple lifted, paper toned down. */
+private fun lineOf(bg: Color): Color = when {
+    dark(bg) -> Color(0xFF8E8E88)
+    bg == Cream -> Color(0xFFC9C3AC)
+    else -> nightAccent(bg).let { if (it.luminance() < 0.2f) lerp(it, Color.White, 0.35f) else it }
+}
+
+/** Text on a tile: black or paper by day, the tile's own colour at night. */
+@Composable
+private fun inkOn(bg: Color) = when {
+    LocalNight.current -> lineOf(bg)
+    dark(bg) || bg == C.Purple || bg == K.Bt -> C.Paper
+    else -> C.Ink
+}
+
+/** The tile's face: filled by day; at night black with an outline, grey when it's switched off. */
+@Composable
+private fun Modifier.face(bg: Color, radius: Int = 6): Modifier {
+    val shape = RoundedCornerShape(radius.u())
+    return if (!LocalNight.current) clip(shape).background(bg)
+    else clip(shape).background(Color.Black).border(1.5f.u(), if (dark(bg)) Color(0xFF34342F) else lineOf(bg), shape)
+}
 
 /** Swipe down on the right half: the switches, the launcher's own colours. */
 @Composable
@@ -887,7 +922,7 @@ private fun WifiTile(st: SysState, ssid: String?, modifier: Modifier, onTap: () 
     val bg = if (st.wifi) K.Wifi else C.Panel
     val ink = inkOn(bg)
     LTile(bg, modifier, onTap, onLong) {
-        SgIcon("wifi", 70, if (st.wifi) C.Ink else K.Wifi, Modifier.align(Alignment.BottomEnd).padding(end = 10.u(), bottom = 4.u()))
+        SgIcon("wifi", 70, if (st.wifi) ink else K.Wifi, Modifier.align(Alignment.BottomEnd).padding(end = 10.u(), bottom = 4.u()))
         Column(Modifier.fillMaxSize().padding(10.u())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 P("WI-FI", FAnton, 34, ink, lh = 1f)
@@ -897,7 +932,7 @@ private fun WifiTile(st: SysState, ssid: String?, modifier: Modifier, onTap: () 
             }
             Box(Modifier.weight(1f))
             val name = when { st.link == "WIFI" -> ssid ?: "CONNECTED"; st.wifi -> "SEARCHING"; else -> "OFF" }
-            Box(Modifier.background(ink).padding(horizontal = 6.u(), vertical = 2.u())) { P(name.uppercase().take(18), FMono, 10, bg, 0.04f) }
+            Box(Modifier.background(ink).padding(horizontal = 6.u(), vertical = 2.u())) { P(name.uppercase().take(18), FMono, 10, if (LocalNight.current) Color.Black else bg, 0.04f) }
         }
     }
 }
@@ -909,7 +944,7 @@ private fun LinkTile(name: String, jp: String, icon: String, color: Color, on: B
     LTile(bg, modifier.fillMaxHeight(), onTap, onLong) {
         Column(Modifier.fillMaxSize().padding(9.u())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SgIcon(icon, 30, if (on) ink else color)
+                SgIcon(icon, 30, if (on) ink else if (LocalNight.current) lineOf(color) else color)
                 Box(Modifier.weight(1f))
                 P(jp, FPixel, if (jp.length > 3) 10 else 18, ink)
             }
@@ -933,18 +968,18 @@ private fun ModeTile(st: SysState, modifier: Modifier, onChange: () -> Unit) {
         LTile(C.Paper, Modifier.fillMaxWidth().weight(1f), { Sys.cycleRinger(c); onChange() }) {
             Column(Modifier.fillMaxSize().padding(9.u())) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SgIcon(when (mode) { "RING" -> "ring"; "VIBRATE" -> "vibrate"; else -> "silent" }, 30, C.Ink)
+                    SgIcon(when (mode) { "RING" -> "ring"; "VIBRATE" -> "vibrate"; else -> "silent" }, 30, inkOn(C.Paper))
                     Box(Modifier.weight(1f))
                     P(kanji, FPixel, 20, C.Red, lh = 1f)
                 }
                 Box(Modifier.weight(1f))
-                P(mode, FAnton, 28, C.Ink, lh = 1f)
+                P(mode, FAnton, 28, inkOn(C.Paper), lh = 1f)
             }
         }
         LTile(if (st.dnd) C.Purple else C.Panel, Modifier.fillMaxWidth().height(38.u()), { Sys.toggleDnd(c); onChange() }) {
             Row(Modifier.fillMaxSize().padding(horizontal = 9.u()), verticalAlignment = Alignment.CenterVertically) {
-                val ink = C.Paper
-                SgIcon("moon", 18, if (st.dnd) C.Paper else C.Purple)
+                val ink = inkOn(if (st.dnd) C.Purple else C.Panel)
+                SgIcon("moon", 18, if (st.dnd) ink else if (LocalNight.current) lineOf(C.Purple) else C.Purple)
                 Box(Modifier.width(6.u()))
                 P(if (st.dnd) "DND ON" else "DND OFF", FAnton, 15, ink, modifier = Modifier.weight(1f))
                 P("停止", FPixel, 14, ink)
@@ -961,7 +996,7 @@ private fun BrightDial(st: SysState, modifier: Modifier, onChange: () -> Unit) {
     var dragging by remember { mutableStateOf(false) }
     if (!dragging) bright = st.bright
     Column(
-        modifier.clip(RoundedCornerShape(6.u())).background(C.Panel)
+        modifier.face(C.Panel)
             .pointerInput(Unit) {
                 detectVerticalDragGestures(
                     onDragStart = { if (!Sys.canWrite(c)) Sys.askWrite(c) else dragging = true },
@@ -1015,22 +1050,22 @@ private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Un
         Row(Modifier.fillMaxWidth().height(104.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
             // tap: where the sound goes · hold: our volume pop-up on/off
             LTile(C.Magenta, Modifier.weight(1f).fillMaxHeight(), { onSheet("out") }, { pop = !pop; VolumePop.set(c, pop) }) {
-                SgIcon(if (away) "phones" else "speaker", 40, C.Ink, Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()))
+                SgIcon(if (away) "phones" else "speaker", 40, inkOn(C.Magenta), Modifier.align(Alignment.TopEnd).padding(top = 8.u(), end = 8.u()))
                 Column(Modifier.fillMaxSize().padding(9.u())) {
-                    P("音声出力", FPixel, 14, C.Ink)
+                    P("音声出力", FPixel, 14, inkOn(C.Magenta))
                     Box(Modifier.weight(1f))
-                    P(out.uppercase(), FAnton, 22, C.Ink, lh = 1f)
-                    P("VOL ${(st.vol * 100).roundToInt()} · POP-UP ${if (pop) "ON" else "OFF"}", FMono, 7, C.Ink, 0.04f, modifier = Modifier.padding(top = 3.u()))
+                    P(out.uppercase(), FAnton, 22, inkOn(C.Magenta), lh = 1f)
+                    P("VOL ${(st.vol * 100).roundToInt()} · POP-UP ${if (pop) "ON" else "OFF"}", FMono, 7, inkOn(C.Magenta), 0.04f, modifier = Modifier.padding(top = 3.u()))
                 }
             }
             val bg = if (battery <= 15) C.Red else C.Lime
             LTile(bg, Modifier.weight(1f).fillMaxHeight(), { Sys.open(c, Intent.ACTION_POWER_USAGE_SUMMARY) }) {
                 Column(Modifier.fillMaxSize().padding(9.u())) {
-                    Row(verticalAlignment = Alignment.CenterVertically) { SgIcon("battery", 26, C.Ink); P("電池", FPixel, 14, C.Ink, modifier = Modifier.weight(1f).padding(start = 3.u())); batteryLeft(c, st)?.let { P(it, FMono, 9, C.Ink, 0.04f) } }
+                    Row(verticalAlignment = Alignment.CenterVertically) { SgIcon("battery", 26, inkOn(bg)); P("電池", FPixel, 14, inkOn(bg), modifier = Modifier.weight(1f).padding(start = 3.u())); batteryLeft(c, st)?.let { P(it, FMono, 9, inkOn(bg), 0.04f) } }
                     Box(Modifier.weight(1f))
-                    P("$battery%", FAnton, 34, C.Ink, lh = 1f)
+                    P("$battery%", FAnton, 34, inkOn(bg), lh = 1f)
                     Row(Modifier.padding(top = 4.u()), horizontalArrangement = Arrangement.spacedBy(2.u())) {
-                        for (i in 0 until 10) Box(Modifier.weight(1f).height(8.u()).background(if (battery > i * 10) C.Ink else Color(0x33000000)))
+                        for (i in 0 until 10) Box(Modifier.weight(1f).height(8.u()).background(if (battery > i * 10) inkOn(bg) else if (LocalNight.current) Color(0xFF2A2A28) else Color(0x33000000)))
                     }
                 }
             }
@@ -1055,7 +1090,7 @@ private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Un
                     LTile(bg, Modifier.weight(1f).aspectRatio(1f), s.tap, s.hold) {
                         Column(Modifier.fillMaxSize().padding(8.u())) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                SgIcon(s.icon, 26, if (s.on) ink else s.color)
+                                SgIcon(s.icon, 26, if (s.on) ink else if (LocalNight.current) lineOf(s.color) else s.color)
                                 Box(Modifier.weight(1f))
                                 P(s.jp, FPixel, 14, ink)
                             }
@@ -1100,7 +1135,8 @@ private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
     )
     val ink = if (on) Color(0xFFFFE9DC) else Poster
     Box(
-        modifier.clip(RoundedCornerShape(6.u())).background(Color(0xFF2A1408))
+        modifier.clip(RoundedCornerShape(6.u())).background(if (LocalNight.current) Color.Black else Color(0xFF2A1408))
+            .then(if (LocalNight.current) Modifier.border(1.5f.u(), Poster, RoundedCornerShape(6.u())) else Modifier)
             // tap: straight to 100%, tap again: off
             .tap {
                 if (Sys.torchOn) Sys.torch(c, false)
@@ -1127,7 +1163,7 @@ private fun PosterTorch(st: SysState, modifier: Modifier, onTap: () -> Unit) {
                 }
             },
     ) {
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(fill).background(Poster))
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(fill).background(if (LocalNight.current) Poster.copy(alpha = 0.45f) else Poster))
         Column(Modifier.fillMaxSize().padding(10.u())) {
             P("light", FArchivo, 26, ink, -0.02f, lh = 1f)
             P(
@@ -1179,11 +1215,11 @@ private fun SheetHead(title: String, jp: String, accent: Color, sub: String) {
 @Composable
 private fun Row2(left: String, right: String, accent: Color, strong: Boolean = false, onTap: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(6.u())).background(if (strong) accent else C.Panel).tap(left + right) { onTap() }
+        Modifier.fillMaxWidth().face(if (strong) accent else C.Panel).tap(left + right) { onTap() }
             .padding(horizontal = 12.u(), vertical = 11.u()),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        P(left, FArchivo, 15, if (strong) inkOn(accent) else C.Paper, modifier = Modifier.weight(1f))
+        P(left, FArchivo, 15, if (strong) inkOn(accent) else if (LocalNight.current) Color(0xFFD6D6CF) else C.Paper, modifier = Modifier.weight(1f))
         P(right, FMono, 9, if (strong) inkOn(accent) else C.Grey, 0.06f)
     }
     Box(Modifier.height(6.u()))
@@ -1192,7 +1228,7 @@ private fun Row2(left: String, right: String, accent: Color, strong: Boolean = f
 @Composable
 private fun SheetButton(label: String, bg: Color, modifier: Modifier = Modifier, onTap: () -> Unit) {
     Box(
-        modifier.clip(RoundedCornerShape(6.u())).background(bg).tap(label) { onTap() }.padding(vertical = 12.u()),
+        modifier.face(bg).tap(label) { onTap() }.padding(vertical = 12.u()),
         contentAlignment = Alignment.Center,
     ) { P(label, FAnton, 16, inkOn(bg)) }
 }

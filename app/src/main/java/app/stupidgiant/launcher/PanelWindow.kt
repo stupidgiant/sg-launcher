@@ -182,6 +182,7 @@ object PanelWindow : PanelRope {
         val f = if (live) p.flags and dead.inv() else p.flags or dead
         if (f == p.flags) return
         p.flags = f
+        p.screenBrightness = if (live) sleepLight(v.context) else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         try { v.context.getSystemService(WindowManager::class.java).updateViewLayout(v, p) } catch (_: Exception) {}
     }
 
@@ -278,13 +279,13 @@ object PanelWindow : PanelRope {
 @Composable
 internal fun PanelHost(left: Boolean, sheet: String?, pull: () -> Float, thread: String? = null, close: () -> Unit) {
     val c = LocalContext.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().asleep()) {
         val wide = maxWidth > maxHeight
         val u = if (wide) maxHeight.value / 390f * 0.94f else maxWidth.value / 390f
         val d = LocalDensity.current
         val rope = LocalRope.current
         val typing: ((String) -> Unit)? = if (rope == null || Over.allowed(c) == false) null else { k -> ShadeActivity.reply(c, k); rope.close() }
-        CompositionLocalProvider(LocalU provides u, LocalWide provides wide, LocalTyping provides typing, LocalDensity provides Density(d.density, 1f)) {
+        CompositionLocalProvider(LocalNight provides Modes.nightNow(c), LocalU provides u, LocalWide provides wide, LocalTyping provides typing, LocalDensity provides Density(d.density, 1f)) {
             if (thread != null) { key(thread) { ThreadOver(thread, close) }; return@CompositionLocalProvider }
             // the app underneath, dimmed; touch it to go back
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = pull() * 0.6f }.background(Color.Black).pointerInput(Unit) { detectTapGestures { close() } })
@@ -295,7 +296,7 @@ internal fun PanelHost(left: Boolean, sheet: String?, pull: () -> Float, thread:
             ) {
                 if (left) InboxScreen { close() } else key(sheet) { PanelScreen(sheet) { close() } }
                 // over other apps there's no bar of ours, so it comes with the panel
-                if (!wide && rope != null) CompositionLocalProvider(LocalNight provides Modes.nightNow(c)) {
+                if (!wide && rope != null) {
                     Box(Modifier.fillMaxWidth().height(40.u()).background(Color(0xFF050505)))
                     BarContent()
                 }
