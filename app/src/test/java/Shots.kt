@@ -114,12 +114,21 @@ class Shots {
             val list = listOf(
                 pop("com.whatsapp", "WhatsApp", "María José", "Vamos a Santa Lucía mañana? Dice mi hermana que hay feria en el parque y que lleguemos temprano", false),
                 pop("com.discord", "Discord", "render-crew with a very long channel name", "ok", true),
+                pop("com.instagram.android", "Instagram", "someone", "that last everyday!!", false),
                 pop("com.google.android.gm", "Gmail", "Residency", "Your application was received", false, reply = false),
+                MsgPop.Card("k", "com.whatsapp", "WhatsApp", "Tía Carmen", "Incoming voice call", "11:32", null, false, listOf("Decline", "Answer")),
             )
             list.forEach { Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(it, {}, {}, {}) } }
-            CompositionLocalProvider(LocalNight provides true) { Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(list[0], {}, {}, {}) } }
         }
     }
+    @Test fun popglitch() = shot("popglitch", bar = false) {
+        androidx.compose.foundation.layout.Column(Modifier.background(androidx.compose.ui.graphics.Color.Gray)) {
+            for (g in listOf(0.95f, 0.7f, 0.4f, 0.15f, 0f)) Box(Modifier.size(390.dp, MSG_POP_H.dp).glitch { g }) {
+                MsgPopCard(pop("com.whatsapp", "WhatsApp", "María José", "Vamos a Santa Lucía mañana?", false), {}, {}, {})
+            }
+        }
+    }
+    @Test fun robot() = shot("robot", bar = false) { RobotFrame(Robot.Scene("JOINING", "接続中", "Casa Castellanos 5G", false, C.Cyan)) { 0.4f } }
 
     @Test fun waiting() { SignalListener.waiting.value = 4; try { shot("waiting") { HomeScreen {} } } finally { SignalListener.waiting.value = 0 } }
     /** Three chats and a mail, as if they'd just come in. */

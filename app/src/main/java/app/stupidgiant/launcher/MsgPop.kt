@@ -49,6 +49,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -86,6 +89,8 @@ object MsgPop {
     class Card(
         val key: String, val pkg: String, val app: String, val who: String, val text: String,
         val time: String, val avatar: ImageBitmap?, val canReply: Boolean,
+        /** Somebody is calling: the app's own buttons, and it stays until it stops ringing. */
+        val call: List<String> = emptyList(),
     )
 
     private const val PREFS = "msg_pop"
@@ -108,17 +113,23 @@ object MsgPop {
 
     fun offer(l: NotificationListenerService, sbn: StatusBarNotification, map: NotificationListenerService.RankingMap?) {
         try {
-            if (!on(l) || sbn.isOngoing || !Notifs.isChat(sbn)) return
+            if (!on(l)) return
+            val n = sbn.notification
+            val call = n.category == android.app.Notification.CATEGORY_CALL && n.fullScreenIntent != null && !n.actions.isNullOrEmpty()
+            // answered or given up: the ringing card goes
+            if (!call && card.value?.let { it.key == sbn.key && it.call.isNotEmpty() } == true) leaving.value = true
+            if (!call && (sbn.isOngoing || !Notifs.isChat(sbn))) return
             // chat apps re-post the same notification all the time: only a new last message counts
-            val (mark, mine) = Notifs.last(sbn)
-            if (seen.put(sbn.key, mark) == mark) return
+            val (mark, mine) = if (call) "call|${n.`when`}" to false else Notifs.last(sbn)
+            if (call && card.value?.key == sbn.key) return
+            if (!call && seen.put(sbn.key, mark) == mark) return
             while (seen.size > 60) seen.remove(seen.keys.first())
-            if (mine || quiet) return
+            if (mine || quiet && !call) return
             val svc = LockService.instance ?: return
             if (l.getSystemService(PowerManager::class.java)?.isInteractive == false) return
             if (l.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return
             val front = svc.frontApp
-            if (front == sbn.packageName || front != null && "camera" in front) return
+            if (front == sbn.packageName && !call || front != null && "camera" in front) return
             if (map != null) {
                 val r = NotificationListenerService.Ranking()
                 // muted chats come in on a quiet channel; Do Not Disturb decides the rest
@@ -129,7 +140,8 @@ object MsgPop {
                 sbn.key, sbn.packageName, app, Notifs.title(sbn).ifBlank { app }, Notifs.lines(sbn).lastOrNull().orEmpty(),
                 java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(sbn.postTime)),
                 try { sbn.notification.getLargeIcon()?.loadDrawable(l)?.toBitmap(144, 144)?.asImageBitmap() } catch (_: Exception) { null },
-                Notifs.replyAction(sbn) != null,
+                !call && Notifs.replyAction(sbn) != null,
+                if (call) n.actions.take(2).map { it.title?.toString().orEmpty() } else emptyList(),
             ))
         } catch (_: Exception) {
         }
@@ -146,7 +158,7 @@ object MsgPop {
         card.value = c
         leaving.value = false
         turn.intValue++
-        stay()
+        if (c.call.isEmpty()) stay() else handler.removeCallbacks(hide)
         if (view != null) return
         val dm = svc.resources.displayMetrics
         val width = minOf(dm.widthPixels, (430 * dm.density).toInt())
@@ -161,12 +173,13 @@ object MsgPop {
             setContent {
                 val now = card.value ?: return@setContent
                 CompositionLocalProvider(LocalU provides u, LocalNight provides Modes.nightNow(svc), LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-                    Slide(turn.intValue, leaving.value, { drop() }, { if (it) handler.removeCallbacks(hide) else stay() }) {
+                    Slide(turn.intValue, leaving.value, { drop() }, { if (it || now.call.isNotEmpty()) handler.removeCallbacks(hide) else stay() }) {
                         MsgPopCard(
                             now,
                             onOpen = { find(now.key)?.let { Notifs.open(svc, it) }; leaving.value = true },
                             onReply = { ShadeActivity.reply(svc, now.key); leaving.value = true },
                             onRead = { find(now.key)?.let { s -> Notifs.readAction(s)?.let { Notifs.act(svc, it) } ?: Notifs.dismiss(s) }; leaving.value = true },
+                            onAct = { i -> find(now.key)?.notification?.actions?.getOrNull(i)?.let { Notifs.act(svc, it) }; leaving.value = true },
                         )
                     }
                 }
@@ -178,7 +191,7 @@ object MsgPop {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT,
-        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL; y = top }
+        ).apply { gravity = Gravity.TOP or Gravity.END; y = top }
         o.start()
         try { svc.getSystemService(WindowManager::class.java).addView(v, lp); view = v; owner = o } catch (_: Exception) { o.stop() }
     }
@@ -210,19 +223,25 @@ internal class WindowOwner(back: () -> Unit = {}) : LifecycleOwner, SavedStateRe
 
 internal const val MSG_POP_H = 156
 
-/** Drops in from the top, follows the finger, and leaves up or to the side. */
+/** Shoots in from the right edge with a glitch, follows the finger, and leaves the way it came. */
 @Composable
 private fun Slide(turn: Int, leaving: Boolean, onGone: () -> Unit, onTouch: (Boolean) -> Unit, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
-    val y = remember { Animatable(-1.1f) }
-    val x = remember { Animatable(0f) }
+    val y = remember { Animatable(0f) }
+    val x = remember { Animatable(1.1f) }
+    val noise = remember { Animatable(1f) }
     var since by remember { mutableStateOf(0L) }
     LaunchedEffect(turn) {
         since = SystemClock.uptimeMillis()
-        x.snapTo(0f)
-        y.animateTo(0f, spring(dampingRatio = 0.78f, stiffness = 420f))
+        y.snapTo(0f); noise.snapTo(1f)
+        launch { noise.animateTo(0f, tween(520, easing = androidx.compose.animation.core.LinearEasing)) }
+        // a second message while it's up gives it a kick instead of the whole trip
+        if (x.value < 0.5f) x.snapTo(0.12f)
+        x.animateTo(0f, spring(dampingRatio = 0.68f, stiffness = 520f))
     }
-    LaunchedEffect(leaving) { if (leaving) { y.animateTo(-1.1f, tween(170)); onGone() } }
+    LaunchedEffect(leaving) {
+        if (leaving) { launch { noise.animateTo(1f, tween(120)) }; x.animateTo(1.1f, tween(200, easing = androidx.compose.animation.core.FastOutLinearInEasing)); onGone() }
+    }
     Box(
         Modifier.fillMaxSize().clipToBounds()
             .pointerInput(Unit) {
@@ -258,7 +277,8 @@ private fun Slide(turn: Int, leaving: Boolean, onGone: () -> Unit, onTouch: (Boo
                     }
                 }
             }
-            .graphicsLayer { translationY = y.value * size.height; translationX = x.value * size.width },
+            .graphicsLayer { translationY = y.value * size.height; translationX = x.value * size.width }
+            .glitch { noise.value },
     ) { content() }
 }
 
@@ -278,41 +298,87 @@ private fun Words(t: String, font: FontFamily, size: Int, color: Color, modifier
     style = TextStyle(fontFamily = font, fontSize = size.us(), color = color, lineHeight = size.us() * lh, letterSpacing = spacing.em),
 )
 
-@Composable
-internal fun MsgPopCard(c: MsgPop.Card, onOpen: () -> Unit, onReply: () -> Unit, onRead: () -> Unit) {
-    val night = LocalNight.current
-    val hue = popColor(c.pkg)
-    val block = if (night) Color.Black else hue
-    val onBlock = if (night) hue else C.Ink
-    Row(
-        Modifier.fillMaxSize().padding(horizontal = 6.u(), vertical = 3.u())
-            .background(if (night) Color.Black else C.Ink).border(2.u(), hue)
-            .pointerInput(c.key) { detectTapGestures { onOpen() } },
-    ) {
-        // the app's colour, with their face or their first letter
-        Box(Modifier.width(76.u()).fillMaxHeight().clipToBounds().background(block).drawBehind {
-            // hazard stripes along the bottom, like the tiles
-            val s = 7f * density; var x = -s
-            while (x < size.width) { drawLine(onBlock, Offset(x, size.height), Offset(x + s, size.height - s), strokeWidth = s * 0.45f); x += s }
-        }) {
-            Column(Modifier.fillMaxSize().padding(top = 14.u()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.u())) {
-                if (c.avatar != null) Image(c.avatar, null, Modifier.size(54.u()).clip(CircleShape).border(2.u(), onBlock, CircleShape), contentScale = ContentScale.Crop)
-                else Box(Modifier.size(54.u()).border(2.u(), onBlock, CircleShape), contentAlignment = Alignment.Center) {
-                    Txt(c.who.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·", FAnton, 30, onBlock)
-                }
-                Words("新着", FPixel, 18, onBlock)
-            }
+/** The yellow for calls and for apps without a colour of their own. */
+internal val Neon = Color(0xFFFCE300)
+private val Hot = Color(0xFFFF2A4D)
+private val Ice = Color(0xFF35F0FF)
+
+/** Slices of the picture jump sideways, with red and blue left behind. 0 = clean. */
+internal fun Modifier.glitch(k: () -> Float): Modifier = drawWithContent {
+    val g = k()
+    if (g <= 0.02f) { drawContent(); return@drawWithContent }
+    val beat = (g * 13).toInt()
+    val n = 9
+    for (i in 0 until n) {
+        // the same jump for a few frames, then another: jerky, not wavy
+        val r = java.util.Random(beat * 31L + i).let { it.nextInt(); it.nextFloat() }
+        val dx = if (r > 0.45f) (r - 0.72f) * size.width * 0.34f * g else 0f
+        val top = size.height * i / n; val h = size.height / n
+        clipRect(0f, top, size.width, top + h) { translate(dx, 0f) { this@drawWithContent.drawContent() } }
+        if (r > 0.62f) {
+            drawRect(Hot, Offset(size.width * (r - 0.6f), top + h * 0.2f), Size(size.width * 0.42f * g, h * 0.16f), alpha = 0.9f)
+            drawRect(Ice, Offset(size.width * (1.1f - r), top + h * 0.7f), Size(size.width * 0.3f * g, h * 0.1f), alpha = 0.9f)
         }
-        Column(Modifier.weight(1f).fillMaxHeight().padding(start = 10.u(), end = 10.u(), top = 9.u(), bottom = 9.u())) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Words(c.app.uppercase(), FArchivo, 11, hue, Modifier.weight(1f), spacing = 0.06f)
-                Words(c.time, FMono, 10, C.Grey)
+    }
+}
+
+/** A plate with two corners cut off. */
+private fun cut(tl: Float, br: Float) = androidx.compose.foundation.shape.GenericShape { s, _ ->
+    moveTo(tl, 0f); lineTo(s.width, 0f); lineTo(s.width, s.height - br); lineTo(s.width - br, s.height); lineTo(0f, s.height); lineTo(0f, tl); close()
+}
+
+@Composable
+internal fun MsgPopCard(c: MsgPop.Card, onOpen: () -> Unit, onReply: () -> Unit, onRead: () -> Unit, onAct: (Int) -> Unit = {}) {
+    val calling = c.call.isNotEmpty()
+    val hue = if (calling) Neon else popColor(c.pkg)
+    val d = androidx.compose.ui.platform.LocalDensity.current.density
+    val u = LocalU.current * d
+    val plate = remember(u) { cut(16 * u, 22 * u) }
+    val face = remember(u) { cut(10 * u, 10 * u) }
+    // always dark, so night mode has nothing to translate
+    CompositionLocalProvider(LocalNight provides false) {
+        Box(
+            Modifier.fillMaxSize().padding(start = 14.u(), top = 3.u(), bottom = 3.u())
+                .clip(plate).background(Color(0xFF0C0608)).drawBehind {
+                    // its own colour glowing in from the edge, and scan lines over it
+                    drawRect(androidx.compose.ui.graphics.Brush.horizontalGradient(listOf(hue.copy(alpha = 0.30f), Color.Transparent), endX = size.width * 0.8f))
+                    var y = 0f; while (y < size.height) { drawRect(Color.Black.copy(alpha = 0.28f), Offset(0f, y), Size(size.width, 1.2f * u)); y += 3.4f * u }
+                }
+                .border(1.6f.u(), hue, plate)
+                .pointerInput(c.key) { detectTapGestures { onOpen() } },
+        ) {
+            // the header is a solid strip with a slanted end
+            androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(24.u())) {
+                val w = size.width * 0.66f
+                val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w - size.height, size.height); lineTo(0f, size.height); close() }
+                drawPath(p, hue)
+                for (i in 0 until 4) {
+                    val x = w + (6 + i * 9) * u
+                    drawLine(hue, Offset(x, 0f), Offset(x - size.height, size.height), strokeWidth = 3f * u, alpha = 1f - i * 0.24f)
+                }
             }
-            Words(c.who, FArchivo, 20, C.Paper, Modifier.padding(top = 1.u()))
-            Words(c.text, FPixel, 14, Color(0xFFD6D6CF), Modifier.weight(1f).padding(top = 2.u()), lines = 2)
-            Row(Modifier.fillMaxWidth().height(36.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
-                if (c.canReply) Key("REPLY", "返信", hue, true, Modifier.weight(1.4f), onReply)
-                Key("READ", "既読", hue, false, Modifier.weight(1f), onRead)
+            Row(Modifier.fillMaxWidth().height(24.u()).padding(start = 18.u(), end = 12.u()), verticalAlignment = Alignment.CenterVertically) {
+                Words(if (calling) "着信" else "新着", FPixel, 14, C.Ink)
+                Words((if (calling) "INCOMING CALL" else "NEW MESSAGE") + " // " + c.app.uppercase(), FArchivo, 10, C.Ink, Modifier.width(196.u()).padding(start = 8.u()), spacing = 0.04f)
+                Box(Modifier.weight(1f))
+                Words(c.time, FMono, 11, hue)
+            }
+            Row(Modifier.fillMaxSize().padding(top = 32.u(), start = 12.u(), end = 14.u(), bottom = 10.u())) {
+                Box(Modifier.size(56.u()).clip(face).background(hue.copy(alpha = 0.18f)).border(1.6f.u(), hue, face), contentAlignment = Alignment.Center) {
+                    if (c.avatar != null) Image(c.avatar, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    else Words(c.who.firstOrNull { it.isLetterOrDigit() }?.uppercase() ?: "·", FAnton, 30, hue)
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().padding(start = 11.u())) {
+                    Words(c.who, FArchivo, 20, hue)
+                    Words(c.text, FPixel, 14, C.Paper, Modifier.weight(1f).padding(top = 1.u()), lines = 2)
+                    Row(Modifier.fillMaxWidth().height(34.u()).padding(end = 12.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
+                        if (calling) c.call.forEachIndexed { i, t -> Key(t.uppercase(), "", if (i == 0 && c.call.size > 1) Hot else C.Lime, true, Modifier.weight(1f)) { onAct(i) } }
+                        else {
+                            if (c.canReply) Key("REPLY", "返信", hue, true, Modifier.weight(1.4f), onReply)
+                            Key("READ", "既読", hue, false, Modifier.weight(1f), onRead)
+                        }
+                    }
+                }
             }
         }
     }
@@ -321,12 +387,14 @@ internal fun MsgPopCard(c: MsgPop.Card, onOpen: () -> Unit, onReply: () -> Unit,
 @Composable
 private fun Key(label: String, jp: String, hue: Color, solid: Boolean, modifier: Modifier, on: () -> Unit) {
     val ink = if (!solid) hue else if (hue.luminance() < 0.12f) C.Paper else C.Ink
+    val u = LocalU.current * androidx.compose.ui.platform.LocalDensity.current.density
+    val shape = remember(u) { cut(0f, 9 * u) }
     Row(
-        modifier.fillMaxHeight().then(if (solid) Modifier.background(hue) else Modifier.border(2.u(), hue))
+        modifier.fillMaxHeight().clip(shape).then(if (solid) Modifier.background(hue) else Modifier.border(1.6f.u(), hue, shape))
             .pointerInput(label) { detectTapGestures { on() } }.padding(horizontal = 10.u()),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Words(label, FArchivo, 15, ink)
+        Words(label, FArchivo, 14, ink)
         Words(jp, FPixel, 13, ink)
     }
 }

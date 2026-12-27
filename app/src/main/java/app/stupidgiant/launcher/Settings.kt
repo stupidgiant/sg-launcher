@@ -105,8 +105,11 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
             Row("SG PANELS", "SWIPE DOWN IN ANY APP", ShadeSwap.on(ctx)) { ShadeSwap.set(ctx, !ShadeSwap.on(ctx)); flips++ },
             Row("SG MESSAGE POP-UPS", "REPLY OVER ANY APP", MsgPop.on(ctx)) { MsgPop.set(ctx, !MsgPop.on(ctx)); flips++ },
             Row("SG RECENT APPS", "LEFT BAR OF HYPERGESTURE SG", Recents.on(ctx)) { Recents.set(ctx, !Recents.on(ctx)); flips++ },
+            Row("HIDE XIAOMI'S POP-UPS", "ONE TAP · FOR ALL YOUR CHAT APPS, SO ONLY OURS SHOW", null) {
+                Robot.hush(ctx, Apps.list(ctx).filter { it.pkg in MSG_PKGS }.map { it.pkg to it.label })
+            },
         ) + Apps.list(ctx).filter { it.pkg in MSG_PKGS }.map { a ->
-            Row(a.label.uppercase(), "TURN ITS FLOATING NOTIFICATIONS OFF · THEN ONLY OURS SHOW", null) {
+            Row(a.label.uppercase(), "BY HAND · FLOATING NOTIFICATIONS OFF", null) {
                 ctx.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, a.pkg).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             }
         }),

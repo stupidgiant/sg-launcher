@@ -863,7 +863,7 @@ private fun Deck(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) 
     val carrier = remember { Links.carrier(c) }
     Row(Modifier.fillMaxWidth().height(372.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
         Column(Modifier.weight(2.1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(6.u())) {
-            WifiTile(st, ssid, Modifier.fillMaxWidth().height(112.u()), { Sys.open(c, Settings.Panel.ACTION_WIFI); onChange() }) { onSheet("wifi") }
+            WifiTile(st, ssid, Modifier.fillMaxWidth().height(112.u()), { onSheet("wifi") }) { onSheet("wifi") }
             Row(Modifier.fillMaxWidth().height(104.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
                 LinkTile("BLUETOOTH", "ブルートゥース", "bt", K.Bt, st.bt, if (!st.bt) "OFF" else bt ?: "ON",
                     Modifier.weight(1f), { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS); onChange() }) { onSheet("bt") }
@@ -893,7 +893,7 @@ private fun WifiTile(st: SysState, ssid: String?, modifier: Modifier, onTap: () 
                 P("WI-FI", FAnton, 34, ink, lh = 1f)
                 P("無線", FPixel, 18, ink, modifier = Modifier.padding(start = 8.u()))
                 Box(Modifier.weight(1f))
-                P("HOLD ▸", FMono, 7, ink.copy(alpha = 0.7f), 0.08f)
+                P("NETWORKS ▸", FMono, 7, ink.copy(alpha = 0.7f), 0.08f)
             }
             Box(Modifier.weight(1f))
             val name = when { st.link == "WIFI" -> ssid ?: "CONNECTED"; st.wifi -> "SEARCHING"; else -> "OFF" }
@@ -1214,14 +1214,14 @@ private fun WifiSheet(st: SysState) {
         nets.forEach { n ->
             val me = n.ssid == here
             Row2(n.ssid, (if (me) "CONNECTED · " else "") + "▂▄▆█".take(n.bars) + (if (n.locked) " 🔒" else ""), K.Wifi, me) {
-                Sys.open(c, Settings.Panel.ACTION_WIFI)
+                if (!me) { if (LockService.instance != null) Robot.join(c, n.ssid) else Sys.open(c, Settings.Panel.ACTION_WIFI) }
             }
         }
         if (nets.isEmpty()) P("SCANNING… (NEEDS WI-FI AND LOCATION ON)", FMono, 10, C.Grey, 0.04f, lines = 2)
     }
     Box(Modifier.height(8.u()))
     Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
-        SheetButton(if (st.wifi) "SWITCH" else "TURN ON", K.Wifi, Modifier.weight(1f)) { Sys.open(c, Settings.Panel.ACTION_WIFI) }
+        SheetButton(if (st.wifi) "TURN OFF" else "TURN ON", K.Wifi, Modifier.weight(1f)) { if (LockService.instance != null) Robot.flipWifi(c) else Sys.open(c, Settings.Panel.ACTION_WIFI) }
         // the QR share of the password lives in the network's own page
         SheetButton("SHARE PASSWORD", C.Panel, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_WIFI_SETTINGS) }
     }
@@ -1293,7 +1293,7 @@ private fun OutputSheet() {
 
 /* ---- what the sheets read ---- */
 
-private object Links {
+internal object Links {
     class Net(val ssid: String, val bars: Int, val locked: Boolean)
     class Dev(val name: String, val connected: Boolean, val battery: Int?)
 
