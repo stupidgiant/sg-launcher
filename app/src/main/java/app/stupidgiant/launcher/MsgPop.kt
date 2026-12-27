@@ -336,6 +336,8 @@ private fun cut(tl: Float, br: Float) = androidx.compose.foundation.shape.Generi
 @Composable
 internal fun MsgPopCard(c: MsgPop.Card, onOpen: () -> Unit, onReply: () -> Unit, onRead: () -> Unit, onAct: (Int) -> Unit = {}) {
     val calling = c.call.isNotEmpty()
+    // at night the solid strip and button become lines too; a call stays loud
+    val soft = LocalNight.current && !calling
     val hue = if (calling) Neon else popColor(c.pkg)
     val d = androidx.compose.ui.platform.LocalDensity.current.density
     val u = LocalU.current * d
@@ -357,15 +359,15 @@ internal fun MsgPopCard(c: MsgPop.Card, onOpen: () -> Unit, onReply: () -> Unit,
             androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(24.u())) {
                 val w = size.width * 0.66f
                 val p = androidx.compose.ui.graphics.Path().apply { moveTo(0f, 0f); lineTo(w, 0f); lineTo(w - size.height, size.height); lineTo(0f, size.height); close() }
-                drawPath(p, hue)
+                drawPath(p, hue, alpha = if (soft) 0.16f else 1f)
                 for (i in 0 until 4) {
                     val x = w + (6 + i * 9) * u
                     drawLine(hue, Offset(x, 0f), Offset(x - size.height, size.height), strokeWidth = 3f * u, alpha = 1f - i * 0.24f)
                 }
             }
             Row(Modifier.fillMaxWidth().height(24.u()).padding(start = 18.u(), end = 12.u()), verticalAlignment = Alignment.CenterVertically) {
-                Words(if (calling) "着信" else "新着", FPixel, 14, C.Ink)
-                Words((if (calling) "INCOMING CALL" else "NEW MESSAGE") + " // " + c.app.uppercase(), FArchivo, 10, C.Ink, Modifier.width(196.u()).padding(start = 8.u()), spacing = 0.04f)
+                Words(if (calling) "着信" else "新着", FPixel, 14, if (soft) hue else C.Ink)
+                Words((if (calling) "INCOMING CALL" else "NEW MESSAGE") + " // " + c.app.uppercase(), FArchivo, 10, if (soft) hue else C.Ink, Modifier.width(196.u()).padding(start = 8.u()), spacing = 0.04f)
                 Box(Modifier.weight(1f))
                 Words(c.time, FMono, 11, hue)
             }
@@ -380,7 +382,7 @@ internal fun MsgPopCard(c: MsgPop.Card, onOpen: () -> Unit, onReply: () -> Unit,
                     Row(Modifier.fillMaxWidth().height(34.u()).padding(end = 12.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
                         if (calling) c.call.forEachIndexed { i, t -> Key(t.uppercase(), "", if (i == 0 && c.call.size > 1) Hot else C.Lime, true, Modifier.weight(1f)) { onAct(i) } }
                         else {
-                            if (c.canReply) Key("REPLY", "返信", hue, true, Modifier.weight(1.4f), onReply)
+                            if (c.canReply) Key("REPLY", "返信", hue, !soft, Modifier.weight(1.4f), onReply)
                             Key("READ", "既読", hue, false, Modifier.weight(1f), onRead)
                         }
                     }
