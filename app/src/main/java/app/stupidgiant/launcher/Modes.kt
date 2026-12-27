@@ -19,9 +19,15 @@ private val sleepLook by lazy {
 
 /** Sleep mode's warm, dim colours, for what lives outside the launcher's own screen. */
 @Composable
-internal fun Modifier.asleep(): Modifier {
+internal fun Modifier.asleep(on: Boolean? = null): Modifier {
     Modes.load(LocalContext.current)
-    return if (Modes.sleepNow(LocalTime.now())) graphicsLayer { renderEffect = sleepLook } else this
+    return if (on ?: Modes.sleepNow(LocalTime.now())) graphicsLayer { renderEffect = sleepLook } else this
+}
+
+/** The same look for a plain Android view. */
+internal fun sleepEffect(c: Context): android.graphics.RenderEffect? {
+    Modes.load(c)
+    return if (Modes.sleepNow(LocalTime.now())) android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sleepMatrix())) else null
 }
 
 /** And its brightness: this window only, back to normal when it closes. */

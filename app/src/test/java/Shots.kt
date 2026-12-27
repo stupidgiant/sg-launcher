@@ -126,6 +126,12 @@ class Shots {
     @Test fun popnight() = shot("popnight", bar = false) { CompositionLocalProvider(LocalNight provides true) {
         Box(Modifier.size(390.dp, MSG_POP_H.dp)) { MsgPopCard(pop("com.whatsapp", "WhatsApp", "María José", "Vamos a Santa Lucía mañana?", false), {}, {}, {}) }
     } }
+    @Test fun barnight() { SignalListener.waiting.value = 4; try { shot("barnight", bar = false) { CompositionLocalProvider(LocalNight provides true) { HomeScreen {}; BarContent() } } } finally { SignalListener.waiting.value = 0 } }
+    @Test fun volume() = shot("volume", bar = false) {
+        androidx.compose.foundation.layout.Row(Modifier.background(androidx.compose.ui.graphics.Color.Gray)) {
+            for (n in listOf(false, true)) androidx.compose.ui.viewinterop.AndroidView({ VolumeView(it).apply { night = n; refresh() } }, Modifier.size(46.dp, 328.dp))
+        }
+    }
     @Test fun robot() = shot("robot", bar = false) { RobotFrame(Robot.Scene("JOINING", "接続中", "Casa Castellanos 5G", false, C.Cyan)) { 0.4f } }
 
     @Test fun waiting() { SignalListener.waiting.value = 4; try { shot("waiting") { HomeScreen {} } } finally { SignalListener.waiting.value = 0 } }

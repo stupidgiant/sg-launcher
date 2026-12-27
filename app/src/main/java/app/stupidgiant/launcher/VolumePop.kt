@@ -117,7 +117,7 @@ object VolumePop {
 }
 
 /** The light bar's sibling: orange rising through 音量, with the ringer and the sound output under it. */
-private class VolumeView(c: Context) : View(c) {
+internal class VolumeView(c: Context) : View(c) {
     companion object {
         /** The window is a little wider than the strip, so it's still easy to grab. */
         const val W = 46f; const val H = 328f
@@ -140,6 +140,11 @@ private class VolumeView(c: Context) : View(c) {
     private val black = 0xFF090909.toInt()
     private val pale = 0xFFFFE9DC.toInt()
 
+    /** Black with thin lines at night, like the tiles; warm and dim in sleep mode. */
+    internal var night = Modes.nightNow(c)
+    private val hush = 0xFF9C9C95.toInt()
+    init { setRenderEffect(sleepEffect(c)) }
+
     fun refresh() {
         target = am.getStreamVolume(AudioManager.STREAM_MUSIC) / am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).toFloat()
         if (level < 0f) level = target
@@ -153,18 +158,23 @@ private class VolumeView(c: Context) : View(c) {
         cv.drawText(s, (W - BAR / 2) * d, y * d, p)
     }
 
-    private inline fun card(cv: Canvas, top: Float, bottom: Float, color: Int, draw: () -> Unit) {
+    private inline fun card(cv: Canvas, top: Float, bottom: Float, color: Int, line: Int, draw: () -> Unit) {
         cv.save()
         clip.reset(); clip.addRoundRect(RectF((W - BAR) * d, top * d, W * d, bottom * d), 5 * d, 5 * d, Path.Direction.CW)
-        cv.clipPath(clip); cv.drawColor(color); draw(); cv.restore()
+        cv.clipPath(clip); cv.drawColor(if (night) 0xFF000000.toInt() else color); draw(); cv.restore()
+        if (night) {
+            p.style = Paint.Style.STROKE; p.strokeWidth = 1.5f * d; p.color = line
+            cv.drawRoundRect(RectF((W - BAR + 0.75f) * d, (top + 0.75f) * d, (W - 0.75f) * d, (bottom - 0.75f) * d), 5 * d, 5 * d, p)
+            p.style = Paint.Style.FILL
+        }
     }
 
     override fun onDraw(cv: Canvas) {
         level += (target - level) * 0.35f
         if (kotlin.math.abs(target - level) > 0.002f) postInvalidateOnAnimation() else level = target
 
-        card(cv, 0f, CARD, 0xFF2A1408.toInt()) {
-            p.color = poster
+        card(cv, 0f, CARD, 0xFF2A1408.toInt(), 0xFF8A3A1C.toInt()) {
+            p.color = if (night) 0xFF7A2D12.toInt() else poster
             cv.drawRect(0f, CARD * d * (1f - level), width.toFloat(), CARD * d, p)
             text(cv, "${Math.round(target * 100)}", 20f, 14f, pale, anton)
             text(cv, "音", 204f, 20f, pale, dot)
@@ -175,10 +185,11 @@ private class VolumeView(c: Context) : View(c) {
             AudioManager.RINGER_MODE_VIBRATE -> "vibrate" to "振"
             else -> "ring" to "鳴"
         }
-        card(cv, 242f, 282f, paper) { icon(cv, icon, 247f, black); text(cv, ring, 277.5f, 11f, black, dot) }
+        val on = if (night) hush else black
+        card(cv, 242f, 282f, paper, hush) { icon(cv, icon, 247f, on); text(cv, ring, 277.5f, 11f, on, dot) }
         // where the sound goes; pink when it isn't the phone itself
-        val ink = if (away) black else paper
-        card(cv, 288f, 328f, if (away) pink else 0xFF1E1E1C.toInt()) { icon(cv, if (away) "phones" else "speaker", 293f, ink); text(cv, "出", 323.5f, 11f, ink, dot) }
+        val ink = if (night) (if (away) 0xFFC2327A.toInt() else hush) else if (away) black else paper
+        card(cv, 288f, 328f, if (away) pink else 0xFF1E1E1C.toInt(), if (away) ink else 0xFF34342F.toInt()) { icon(cv, if (away) "phones" else "speaker", 293f, ink); text(cv, "出", 323.5f, 11f, ink, dot) }
     }
 
     private val shapes = HashMap<String, Path>()

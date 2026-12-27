@@ -134,7 +134,8 @@ private fun BarWindow(svc: LockService, content: @Composable () -> Unit) {
             setParentCompositionContext(parent)
             setContent {
                 androidx.compose.runtime.CompositionLocalProvider(LocalDensity provides density) {
-                    Box(Modifier.fillMaxSize()) {
+                    // a window of its own misses the launcher's sleep filter: it gets it here
+                    Box(Modifier.fillMaxSize().asleep(LocalSleep.current)) {
                         // solid behind the two ends, see-through in the middle for the island
                         val bg = if (LocalNight.current) Color.Black else C.Ink
                         Row(Modifier.fillMaxSize()) {
@@ -203,7 +204,7 @@ internal fun BarContent() {
 
     // LINKS + BATTERY: a dark instrument, so the colour is in the readings and not in a slab
     val low = battery <= 15
-    val lit = if (low) C.Red else C.Cyan
+    val lit = if (low) C.Red else if (LocalNight.current) Hush else C.Cyan
     Slab(C.Ink, 254, y, 130, h, left = 12, edge = lit, onPull = { settings() }) {
         Row(Modifier.fillMaxSize().padding(start = 17.u(), end = 7.u()), verticalAlignment = Alignment.CenterVertically) {
             WifiIcon(net.wifi, net.level, lit)
@@ -218,6 +219,9 @@ internal fun BarContent() {
     }
 }
 
+/** The bar's one quiet grey at night. */
+private val Hush = Color(0xFF9C9C95)
+
 /** A bar label with slanted ends, in the launcher's units, so neighbours lock into each other. */
 @Composable
 private fun Slab(
@@ -225,7 +229,8 @@ private fun Slab(
     onPull: () -> Unit, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit,
 ) {
     val night = LocalNight.current
-    val accent = edge ?: nightAccent(color)
+    // at night only what needs you keeps a colour: chats waiting, a low battery
+    val accent = edge ?: if (!night) nightAccent(color) else if (color == C.Magenta) Color(0xFFC2327A) else Hush
     val shape = remember(w, left, right) {
         androidx.compose.foundation.shape.GenericShape { s, _ ->
             val k = s.width / w
