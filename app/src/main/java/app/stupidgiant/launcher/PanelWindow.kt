@@ -182,6 +182,7 @@ object PanelWindow : PanelRope {
         val f = if (live) p.flags and dead.inv() else p.flags or dead
         if (f == p.flags) return
         p.flags = f
+        p.screenBrightness = if (live) sleepLight(v.context) else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
         try { v.context.getSystemService(WindowManager::class.java).updateViewLayout(v, p) } catch (_: Exception) {}
     }
 
@@ -278,7 +279,7 @@ object PanelWindow : PanelRope {
 @Composable
 internal fun PanelHost(left: Boolean, sheet: String?, pull: () -> Float, thread: String? = null, close: () -> Unit) {
     val c = LocalContext.current
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize().asleep()) {
         val wide = maxWidth > maxHeight
         val u = if (wide) maxHeight.value / 390f * 0.94f else maxWidth.value / 390f
         val d = LocalDensity.current

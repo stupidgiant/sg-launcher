@@ -8,8 +8,27 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import java.time.LocalTime
+
+private val sleepLook by lazy {
+    android.graphics.RenderEffect.createColorFilterEffect(android.graphics.ColorMatrixColorFilter(sleepMatrix())).asComposeRenderEffect()
+}
+
+/** Sleep mode's warm, dim colours, for what lives outside the launcher's own screen. */
+@Composable
+internal fun Modifier.asleep(): Modifier {
+    Modes.load(LocalContext.current)
+    return if (Modes.sleepNow(LocalTime.now())) graphicsLayer { renderEffect = sleepLook } else this
+}
+
+/** And its brightness: this window only, back to normal when it closes. */
+internal fun sleepLight(c: Context): Float {
+    Modes.load(c)
+    return if (Modes.sleepNow(LocalTime.now())) 0.04f else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+}
 
 /** Which look is on (AUTO / NIGHT / SLEEP / DAY) and the hours night and sleep switch on, kept between restarts. */
 object Modes {

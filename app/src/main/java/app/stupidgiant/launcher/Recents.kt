@@ -222,8 +222,9 @@ class RecentsActivity : ComponentActivity() {
             return
         }
         enableEdgeToEdge()
+        window.attributes = window.attributes.apply { screenBrightness = sleepLight(this@RecentsActivity) }
         setContent {
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            BoxWithConstraints(Modifier.fillMaxSize().asleep()) {
                 val d = LocalDensity.current
                 val u = if (maxWidth > maxHeight) maxHeight.value / 390f else minOf(maxWidth.value / 390f, maxHeight.value / 620f)
                 CompositionLocalProvider(LocalU provides u, LocalDensity provides Density(d.density, 1f), LocalNight provides Modes.nightNow(this@RecentsActivity)) {

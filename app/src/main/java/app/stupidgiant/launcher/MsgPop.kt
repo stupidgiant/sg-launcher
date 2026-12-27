@@ -174,7 +174,7 @@ object MsgPop {
             setContent {
                 val now = card.value ?: return@setContent
                 CompositionLocalProvider(LocalU provides u, LocalNight provides Modes.nightNow(svc), LocalDensity provides Density(LocalDensity.current.density, 1f)) {
-                    Slide(turn.intValue, leaving.value, { drop() }, { if (it || now.call.isNotEmpty()) handler.removeCallbacks(hide) else stay() }) {
+                    Box(Modifier.asleep()) { Slide(turn.intValue, leaving.value, { drop() }, { if (it || now.call.isNotEmpty()) handler.removeCallbacks(hide) else stay() }) {
                         MsgPopCard(
                             now,
                             onOpen = { find(now.key)?.let { Notifs.open(svc, it) }; leaving.value = true },
@@ -182,7 +182,7 @@ object MsgPop {
                             onRead = { find(now.key)?.let { s -> Notifs.readAction(s)?.let { Notifs.act(svc, it) } ?: Notifs.dismiss(s) }; leaving.value = true },
                             onAct = { i -> find(now.key)?.notification?.actions?.getOrNull(i)?.let { Notifs.act(svc, it) }; leaving.value = true },
                         )
-                    }
+                    } }
                 }
             }
         }
