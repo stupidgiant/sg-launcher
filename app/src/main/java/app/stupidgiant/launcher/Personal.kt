@@ -67,12 +67,34 @@ fun toggleQuiet(c: Context) {
 object Journal {
     val revision = mutableIntStateOf(0)
     private val pending = HashMap<LocalDate, String>()
+    /** The note as it was when the text being written started from it: tells the PC's lines from ours. */
+    private val base = HashMap<LocalDate, String>()
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
     private val flusher = Runnable { app?.let { flush(it) } }
     private var app: Context? = null
 
     fun read(c: Context, d: LocalDate): String {
         synchronized(pending) { pending[d] }?.let { return it }
+        return disk(c, d)
+    }
+
+    /** For the editor: the text, remembered as its starting point. */
+    fun open(c: Context, d: LocalDate): String = read(c, d).also { t -> synchronized(pending) { if (d !in pending) base[d] = t } }
+
+    /**
+     * Something changed in the vault while the editor shows [shown]: the text with the PC's lines in
+     * it, or null when there's nothing new or your own words are still on their way to the note.
+     */
+    fun incoming(c: Context, d: LocalDate, shown: String): String? {
+        synchronized(pending) { if (d in pending) return null }
+        val there = disk(c, d)
+        if (there.trimEnd() == shown.trimEnd()) { synchronized(pending) { base[d] = there }; return null }
+        val merged = JournalNote.merge(synchronized(pending) { base[d] } ?: shown, shown, there)
+        synchronized(pending) { base[d] = there }
+        return merged.takeIf { it.trimEnd() != shown.trimEnd() }
+    }
+
+    private fun disk(c: Context, d: LocalDate): String {
         val root = Vault.root(c)
         val f = root?.let { Vault.dailyFile(it, d) }
         if (f != null && f.isFile) return runCatching { JournalNote.section(f.readText()) }.getOrDefault("")
@@ -81,7 +103,7 @@ object Journal {
 
     fun write(c: Context, d: LocalDate, text: String) {
         app = c.applicationContext
-        synchronized(pending) { pending[d] = text }
+        synchronized(pending) { if (d !in base) base[d] = disk(c, d); pending[d] = text }
         revision.intValue++
         main.removeCallbacks(flusher)
         main.postDelayed(flusher, 800)
@@ -97,7 +119,13 @@ object Journal {
             val root = Vault.root(ctx)
             todo.forEach { (d, text) ->
                 val f = root?.let { Vault.daily(it, d, create = text.isNotBlank()) }
-                val ok = f != null && runCatching { f.writeText(JournalNote.put(f.readText(), text)) }.isSuccess
+                val ok = f != null && runCatching {
+                    val note = f.readText()
+                    val there = JournalNote.section(note)
+                    val out = JournalNote.merge(synchronized(pending) { base[d] } ?: there, text, there)
+                    f.writeText(JournalNote.put(note, out))
+                    synchronized(pending) { base[d] = out.trim('\n', ' ') }
+                }.isSuccess
                 if (ok) personal(ctx).edit().remove("note$d").apply()
                 else if (text.isBlank()) personal(ctx).edit().remove("note$d").apply()
                 else save(ctx, "note$d", text)
@@ -129,6 +157,29 @@ object JournalNote {
         val lines = note.split("\n")
         val (from, to) = span(lines) ?: return ""
         return lines.subList(from, to).joinToString("\n").trim('\n', ' ')
+    }
+
+    private val TIMED = Regex("""^\s*(?:[-*]\s+)?(\d{1,2}:\d{2})\b.*""")
+
+    /**
+     * Both sides wrote since [base]: keeps [mine], puts in the lines only [theirs] has (by their hour
+     * when they carry one, else at the end) and leaves out the ones they removed.
+     */
+    fun merge(base: String, mine: String, theirs: String): String {
+        if (theirs.trimEnd() == base.trimEnd() || theirs.trimEnd() == mine.trimEnd()) return mine
+        if (mine.trimEnd() == base.trimEnd()) return theirs
+        fun key(l: String) = l.trim()
+        val b = base.lines().map(::key).toSet(); val m = mine.lines().map(::key).toSet(); val t = theirs.lines().map(::key).toSet()
+        val out = mine.lines().filterNot { key(it).isNotEmpty() && key(it) in b && key(it) !in t }.toMutableList()
+        fun hour(l: String) = TIMED.matchEntire(l)?.groupValues?.get(1)?.padStart(5, '0')
+        for (l in theirs.lines()) {
+            if (key(l).isEmpty() || key(l) in b || key(l) in m) continue
+            val h = hour(l)
+            val at = if (h == null) -1 else out.indexOfFirst { x -> hour(x)?.let { it > h } == true }
+            if (at >= 0) out.add(at, l)
+            else { var end = out.size; while (end > 0 && out[end - 1].isBlank()) end--; out.add(end, l) }
+        }
+        return out.joinToString("\n")
     }
 
     fun put(note: String, text: String): String {
@@ -277,7 +328,15 @@ fun JournalScreen(go: (Screen) -> Unit) {
         val pageH = if (keyboardUp) (844f - 220f - kbUnits - 8f).toInt().coerceAtLeast(120) else 540
         Tile(6, 220, 378, pageH, C.Paper) {
             key(date) {
-                var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(Journal.read(c, date))) }
+                var field by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(Journal.open(c, date))) }
+                // a line written on the PC shows up here too
+                val tick = Vault.tick.intValue
+                androidx.compose.runtime.LaunchedEffect(tick) {
+                    Journal.incoming(c, date, field.text)?.let { t ->
+                        val at = if (field.selection.end >= field.text.length) t.length else field.selection.end.coerceAtMost(t.length)
+                        field = androidx.compose.ui.text.input.TextFieldValue(t, androidx.compose.ui.text.TextRange(at))
+                    }
+                }
                 val text = field.text
                 Abs(l = 12, t = 8) { Txt("${Journal.words(text)} WORDS · ENTER STAMPS THE HOUR", FMono, 8, C.Dim, 0.1f) }
                 Abs(r = 12, t = 6) { Txt("書く", FPixel, 11, C.Ink) }

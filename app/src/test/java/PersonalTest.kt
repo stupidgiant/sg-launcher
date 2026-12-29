@@ -244,6 +244,27 @@ class JournalLinesTest {
         org.junit.Assert.assertEquals("- 14:30 a\n- 14:32 b", app.stupidgiant.launcher.JournalLines.add("- 14:30 a\n", "b", at))
     }
 
+    @org.junit.Test fun pcAndPhoneBothWrote() {
+        val base = "- 09:00 coffee\n- 12:00 lunch"
+        fun m(mine: String, theirs: String) = app.stupidgiant.launcher.JournalNote.merge(base, mine, theirs)
+        // the PC's line lands at its hour, ours stays
+        org.junit.Assert.assertEquals("- 09:00 coffee\n- 10:30 render\n- 12:00 lunch\n- 14:00 walk", m("$base\n- 14:00 walk", "- 09:00 coffee\n- 10:30 render\n- 12:00 lunch"))
+        org.junit.Assert.assertEquals("$base\n- 14:00 walk\n- 15:00 scan", m("$base\n- 14:00 walk", "$base\n- 15:00 scan"))
+        // only one side wrote
+        org.junit.Assert.assertEquals("$base\nfree text", m(base, "$base\nfree text"))
+        org.junit.Assert.assertEquals("$base\n- 14:00 ", m("$base\n- 14:00 ", base))
+        // removed there, untouched here: stays removed; the line being typed isn't lost
+        org.junit.Assert.assertEquals("- 09:00 coffee\n- 14:00 wa", m("$base\n- 14:00 wa", "- 09:00 coffee"))
+    }
+
+    @org.junit.Test fun chargeGuess() {
+        // 50% of a 5400 mAh battery, 3 A going in
+        val t = app.stupidgiant.launcher.Charge.guess(50f, 2_700_000.0, 3_000_000.0)!!
+        org.junit.Assert.assertTrue("$t", t in 70..90)
+        org.junit.Assert.assertNull(app.stupidgiant.launcher.Charge.guess(50f, 2_700_000.0, 0.0))
+        org.junit.Assert.assertNull(app.stupidgiant.launcher.Charge.guess(50f, 0.0, 3_000_000.0))
+    }
+
     @org.junit.Test fun bacLink() {
         val saved = "https://script.google.com/macros/s/AAA/dev?key=k1"
         val exec = "https://script.google.com/macros/s/BBB/exec"

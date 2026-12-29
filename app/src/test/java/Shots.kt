@@ -132,6 +132,21 @@ class Shots {
             for (n in listOf(false, true)) androidx.compose.ui.viewinterop.AndroidView({ VolumeView(it).apply { night = n; refresh() } }, Modifier.size(46.dp, 328.dp))
         }
     }
+    private fun charging(name: String, i: Charge.Info, night: Boolean = false) {
+        Charge.now.value = i
+        try { shot(name) { CompositionLocalProvider(LocalNight provides night) { HomeScreen {} } } } finally { Charge.now.value = null }
+    }
+    @Test fun charge() = charging("charge", Charge.Info(false, 65))
+    @Test fun chargenight() = charging("chargenight", Charge.Info(false, 8), true)
+    @Test fun chargefull() = charging("chargefull", Charge.Info(true, 0))
+    @Test fun chargeslow() = charging("chargeslow", Charge.Info(false, null))
+    @Test fun pcstamp() = shot("pcstamp", bar = false) {
+        androidx.compose.foundation.layout.Column(Modifier.background(C.Paper).size(360.dp, 260.dp)) {
+            val now = System.currentTimeMillis()
+            for (h in listOf(0L, 5L, 200L)) PcStamp(now - h * 3_600_000L, now)
+            PcStamp(0L, now)
+        }
+    }
     @Test fun robot() = shot("robot", bar = false) { RobotFrame(Robot.Scene("JOINING", "接続中", "Casa Castellanos 5G", false, C.Cyan)) { 0.4f } }
 
     @Test fun waiting() { SignalListener.waiting.value = 4; try { shot("waiting") { HomeScreen {} } } finally { SignalListener.waiting.value = 0 } }

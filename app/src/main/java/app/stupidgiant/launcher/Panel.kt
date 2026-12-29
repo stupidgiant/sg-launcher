@@ -774,9 +774,9 @@ private fun Modifier.dotGrid(color: Color = Color(0xFF141414)) = this.then(
 private fun batteryLeft(c: Context, @Suppress("UNUSED_PARAMETER") st: SysState): String? = try {
     val bm = c.getSystemService(android.os.BatteryManager::class.java)
     fun fmt(ms: Long): String { val m = ms / 60_000; return if (m >= 60) "${m / 60}H${(m % 60).toString().padStart(2, '0')}" else "${m}M" }
-    if (bm.isCharging) {
-        val t = bm.computeChargeTimeRemaining()
-        if (t > 0) "FULL ${fmt(t)}" else "CHARGING"
+    val ch = Charge.now.value
+    if (ch != null || bm.isCharging) {
+        if (ch?.full == true) "FULL" else ch?.left?.let { "FULL IN $it" } ?: "CHARGING"
     } else {
         val d = c.getSystemService(android.os.PowerManager::class.java).batteryDischargePrediction
         d?.toMillis()?.takeIf { it > 0 }?.let { "${fmt(it)} LEFT" }
@@ -1041,6 +1041,7 @@ private fun BrightDial(st: SysState, modifier: Modifier, onChange: () -> Unit) {
 private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) {
     val c = LocalContext.current
     val battery by rememberBattery()
+    rememberCharge()
     var pop by remember { mutableStateOf(VolumePop.on(c)) }
     var swap by remember { mutableStateOf(ShadeSwap.on(c)) }
     val now = remember(st) { Audio.current(c) }

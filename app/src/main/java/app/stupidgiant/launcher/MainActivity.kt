@@ -189,6 +189,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        VaultWatch.start(this)
         Widgets.init(this)
         try { Widgets.host.startListening() } catch (_: Exception) {}
         // Samsung likes to unplug the notification listener after updates or in battery saving;
@@ -200,6 +201,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
+        VaultWatch.stop()
         Ui.leftAt = System.currentTimeMillis()
         Ui.leftFromWall = Ui.onWall
         stoppedSinceResume = true

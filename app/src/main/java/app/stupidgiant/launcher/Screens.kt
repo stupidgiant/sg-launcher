@@ -81,6 +81,7 @@ fun HomeScreen(go: (Screen) -> Unit) {
     val date = now.format(DateTimeFormatter.ofPattern("EEE dd.MM.yyyy", Locale.ENGLISH)).uppercase()
     val day = EverydayCounter.read(ctx)
     val battery by rememberBattery()
+    val charge = rememberCharge()
     val waiting by SignalListener.waiting.collectAsState()
     val render by rememberLatestRender()
     val focusEnd = remember(now) { Focus.endAt(ctx) }
@@ -223,6 +224,12 @@ fun HomeScreen(go: (Screen) -> Unit) {
             Abs(l = 10, t = 8) { Txt("BATTERY", FMono, 9, C.Ink, 0.12f) }
             Abs(l = 8, t = 14) { RollTxt("$battery", FAnton, 64, C.Ink, 0f, 1.1f) }
             Abs(r = 8, t = 8) { Txt("$modeLabel · 電池", FPixel, 12, C.Ink) }
+            // on the charger: how long, and the time it'll be done
+            if (charge != null) Column(Modifier.align(Alignment.TopEnd).padding(top = 27.u(), end = 9.u()), horizontalAlignment = Alignment.End) {
+                Txt(if (charge.full) "CHARGED" else if (charge.minutes == null) "PLUGGED IN" else "FULL IN", FMono, 8, C.Ink, 0.1f)
+                Txt(if (charge.full) "満タン" else charge.left ?: "充電中", if (charge.minutes == null || charge.full) FPixel else FAnton, if (charge.minutes == null || charge.full) 18 else 25, C.Ink, 0f, 1.1f)
+                if (!charge.full) charge.at()?.let { Txt("AT $it", FMono, 8, C.Ink, 0.1f) }
+            }
             Row(
                 Modifier.align(Alignment.BottomStart).padding(start = 10.u(), end = 10.u(), bottom = 8.u()).fillMaxWidth(),
             ) {
