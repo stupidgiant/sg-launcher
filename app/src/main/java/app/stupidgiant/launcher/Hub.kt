@@ -273,6 +273,23 @@ private fun trips(root: File): List<Trip> =
         Trip(d, f.name.removeSuffix(".md"), p)
     }.sortedBy { it.date }
 
+/** When the PC last sent its hours, and what to do if that was a while ago. [sent] 0 = never, -1 = not read yet. */
+@Composable
+internal fun PcStamp(sent: Long, now: Long = System.currentTimeMillis()) {
+    if (sent < 0) return
+    val old = (now - sent) / 3_600_000L
+    val stale = sent == 0L || old >= 36
+    val at = java.time.Instant.ofEpochMilli(sent).atZone(java.time.ZoneId.systemDefault())
+    Row(Modifier.fillMaxWidth().padding(top = 5.u()), horizontalArrangement = Arrangement.SpaceBetween) {
+        Txt(
+            when { sent == 0L -> "NO HOURS FROM THE PC YET"; old < 1 -> "PC HOURS · JUST NOW"; old < 24 -> "PC HOURS · ${old}H AGO"; else -> "PC HOURS · " + at.format(DAY_FMT).uppercase() },
+            FMono, 9, if (stale) C.Red else C.Ink, 0.08f,
+        )
+        Txt(if (stale) "停止" else "同期", FPixel, 12, if (stale) C.Red else C.Ink)
+    }
+    if (stale) Para("Open the calendar on your PC's bar once: that's when it sends them.")
+}
+
 @Composable
 private fun CalPage(modifier: Modifier) {
     val ctx = LocalContext.current
@@ -284,6 +301,7 @@ private fun CalPage(modifier: Modifier) {
     var shift by remember { mutableIntStateOf(0) }
     val work = load(emptyMap<LocalDate, Work>()) { _, r, _ -> r?.let { workStats(it) } ?: emptyMap() }
     val renders = load(emptyMap<LocalDate, Long>()) { c, _, _ -> renderDays(c) }
+    val sent = load(-1L) { _, r, _ -> r?.let { File(it, "99 - System/work-stats.json").lastModified() } ?: -1L }
     val month = YearMonth.from(day).plusMonths(shift.toLong())
     Page(modifier, { HubHeader("CAL", "ZBAR SYNC // ${month.month.name.take(3)}", "SG // 23-S · ROUTE FILE", "%02d".format(month.monthValue), B.Travel, Pat.TRIS) }) {
         item {
@@ -294,6 +312,7 @@ private fun CalPage(modifier: Modifier) {
                     onShift = { shift = if (it == 0) 0 else shift + it },
                     onPick = { picked = it },
                 )
+                PcStamp(sent)
             }
         }
         item { DayPeek(picked ?: day, day, work[picked ?: day], renders[picked ?: day]) }
@@ -470,9 +489,10 @@ private fun LogPage(modifier: Modifier, go: (Screen) -> Unit) {
     val spent = week.sumOf { it.amount }
     val rides = week.filter { it.ride }.sumOf { it.amount }
     val cap = remember(rev) { Ledger.limit(c) }
-    val note = remember(jrev, today) { Journal.read(c, today) }
+    val vtick = Vault.tick.intValue
+    val note = remember(jrev, vtick, today) { Journal.read(c, today) }
     val days = (0L..6L).map { mon.plusDays(it) }
-    val written = remember(jrev, mon) { days.count { Journal.read(c, it).isNotBlank() } }
+    val written = remember(jrev, vtick, mon) { days.count { Journal.read(c, it).isNotBlank() } }
     val euros = (spent / 100).let { if (it > 999) "999+" else "$it" }
 
     Page(modifier, { HubHeader("LOG", "JOURNAL + SPEND // PHONE", "SG // 23-S · € THIS WEEK ▶", euros, B.Personal, Pat.TRIS) }) {
