@@ -61,7 +61,16 @@ import kotlinx.coroutines.withContext
 import java.io.File
 
 /** One row in the search results. */
-class Hit(val kind: String, val title: String, val sub: String = "", val open: (Context) -> Unit)
+class Hit(
+    val kind: String, val title: String, val sub: String = "",
+    /** Said exactly what to do: goes above everything, whatever the order of the sources. */
+    val top: Boolean = false,
+    /** Same row, new words (a countdown): keeps a press going while they change. */
+    val key: Any? = null,
+    /** Does it right here and says so, instead of opening something. */
+    val here: ((Context) -> String?)? = null,
+    val open: (Context) -> Unit = {},
+)
 
 // ---------------------------------------------------------------------------------------------
 // Files: a path index of shared storage, built in the background. Needs "All files access".
@@ -267,7 +276,7 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
     }
 
     // "alarm", "timer 10", "torch": do it straight away
-    actionsFor(query).forEach { a -> out.add(Hit("DO", a.title, a.sub) { c -> runAction(c, a) }) }
+    actionsFor(query).forEach { a -> out.add(Hit("DO", a.title, a.sub, top = a.sure, here = { c -> runAction(c, a) })) }
 
     // quick conversions: "87k min", "100 usd", "L 500 to eur"
     out.addAll(Convert.hits(ctx, query))
@@ -351,7 +360,7 @@ private fun runSearch(ctx: Context, q: String): List<Hit> {
         c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(query))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     })
     val order = sourceOrder(ctx)
-    return out.sortedBy { order.indexOf(group(it.kind)) }
+    return out.sortedBy { if (it.top) -1 else order.indexOf(group(it.kind)) }
 }
 
 @Composable
@@ -390,7 +399,18 @@ fun SearchScreen(go: (Screen) -> Unit) {
     }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // nothing typed: just the last search. Tap = put it back in the box, hold = do the same thing again
-    val hits = if (q.isBlank()) listOfNotNull(
+    // timers that are on sit above it, with what was just done
+    var said by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(q) { if (q.isNotBlank()) said = null }
+    val tnow = rememberTimerNow()
+    val running = Timers.live(tnow).map { t ->
+        val up = t.ringing(tnow)
+        Hit(
+            "TIMER", (if (up) "TIME'S UP" else Timers.clock(t.left(tnow))) + if (t.name.isEmpty()) "" else " · ${t.name.uppercase()}",
+            "TAP = STOP  ·  HOLD = +1 MIN", key = "timer${t.id}",
+        ) { c -> Timers.stop(c, t.id) }
+    }
+    val hits = if (q.isBlank()) listOfNotNull(said?.let { Hit("OK", it, "done") }) + running + listOfNotNull(
         last?.let { l -> Hit("LAST", l.q, "TAP = EDIT  ·  HOLD = ${l.kind} · ${l.title.take(24)} AGAIN") { q = l.q } }
             ?: recent.value.firstOrNull()?.let { term -> Hit("LAST", term, "TAP = EDIT") { q = term } },
     ) else results
@@ -400,7 +420,16 @@ fun SearchScreen(go: (Screen) -> Unit) {
             save(ctx, "history", org.json.JSONArray(recent.value).toString())
             last = LastAction(q.trim(), h.kind, h.title).also { saveLastAction(ctx, it) }
         }
-        h.open(ctx)
+        val here = h.here
+        if (here == null) h.open(ctx) else here(ctx)?.let { said = it; q = "" }
+    }
+    fun enter() {
+        // an empty box: only ever the last search, never a running timer
+        if (q.isBlank()) { hits.firstOrNull { it.kind == "LAST" }?.let { select(it) }; return }
+        hits.firstOrNull()?.let { select(it); return }
+        // Enter came before the results did
+        val typed = q
+        scope.launch { withContext(Dispatchers.Default) { runSearch(ctx, typed) }.firstOrNull()?.let { if (q == typed) select(it) } }
     }
     fun repeatLast() {
         val l = last ?: return
@@ -409,7 +438,7 @@ fun SearchScreen(go: (Screen) -> Unit) {
             val h = again.firstOrNull { it.kind == l.kind && it.title == l.title }
                 ?: again.firstOrNull { it.kind == l.kind }
                 ?: again.firstOrNull()
-            h?.open(ctx)
+            h?.let { x -> val here = x.here; if (here == null) x.open(ctx) else here(ctx)?.let { said = it } }
         }
     }
 
@@ -439,11 +468,11 @@ fun SearchScreen(go: (Screen) -> Unit) {
                 textStyle = TextStyle(fontFamily = FArchivo, fontSize = (20 * LocalU.current).sp, color = ink()),
                 cursorBrush = SolidColor(ink()),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
-                keyboardActions = KeyboardActions(onGo = { hits.firstOrNull()?.let { select(it) } }),
+                keyboardActions = KeyboardActions(onGo = { enter() }),
                 modifier = Modifier.fillMaxSize().padding(horizontal = 12.u()).focusRequester(fr),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
-                        if (q.isEmpty()) Txt("[ APP · FILE · ALARM · TIMER 10 · 2+2 ]", FArchivo, 16, C.Ink, 0.04f)
+                        if (q.isEmpty()) Txt("[ APP · TIMER 10 · 40 OZ · TODO … ]", FArchivo, 16, C.Ink, 0.04f)
                         inner()
                     }
                 },
@@ -462,13 +491,17 @@ fun SearchScreen(go: (Screen) -> Unit) {
             LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(horizontal = 10.u(), vertical = 8.u())) {
                 itemsIndexed(hits) { _, h ->
                     // white row, the source's colour line down the side and its code on a tag in the same colour
+                    val cur by androidx.compose.runtime.rememberUpdatedState(h)
                     val col = if (h.kind == "LAST") C.Ink else sourceColor(group(h.kind))
                     Box(
                         Modifier.fillMaxWidth().height(48.u())
-                            .pointerInput(h) {
+                            .pointerInput(h.key ?: h) {
                                 detectTapGestures(
-                                    onTap = { select(h) },
-                                    onLongPress = { if (h.kind == "LAST") repeatLast() },
+                                    onTap = { if (cur.kind == "TIMER") cur.open(ctx) else if (cur.kind != "OK") select(cur) },
+                                    onLongPress = {
+                                        if (cur.kind == "LAST") repeatLast()
+                                        (cur.key as? String)?.removePrefix("timer")?.toIntOrNull()?.let { Timers.plus(ctx, it) }
+                                    },
                                 )
                             },
                     ) {

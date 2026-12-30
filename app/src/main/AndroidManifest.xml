@@ -133,6 +133,7 @@
 
         <receiver android:name=".FocusEndReceiver" android:exported="false" />
         <receiver android:name=".HabitReceiver" android:exported="false" />
+        <receiver android:name=".TimerReceiver" android:exported="false" />
         <receiver android:name=".BuzzReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

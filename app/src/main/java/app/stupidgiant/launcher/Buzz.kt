@@ -28,6 +28,7 @@ object Buzz {
     /** Next Config.BUZZ_AT (today if it's still ahead, else tomorrow). */
     fun schedule(c: Context) {
         HabitBuzz.schedule(c)
+        runCatching { Timers.restore(c) }
         val now = LocalDateTime.now()
         var at = now.toLocalDate().atTime(Config.BUZZ_AT)
         if (!at.isAfter(now)) at = at.plusDays(1)

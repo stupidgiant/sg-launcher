@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.offset
@@ -28,6 +29,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -123,17 +125,21 @@ fun ClockModule(now: LocalDateTime, date: String) {
             )
         }
 
-        // Melbourne, always: a small black plate in the corner
-        Box(
-            Modifier.offset(266.u(), 76.u()).size(104.u(), 40.u())
-                .background(if (night) Color.Black else C.Ink)
-                .let { if (night) it.border(1.u(), LocalAccent.current) else it },
-        ) {
-            val plate = if (night) LocalAccent.current else C.Lime
-            val daytime = mel.hour in 7..19
-            Abs(l = 6, t = 4) { Txt("MEL", FMono, 7, plate, 0.14f) }
-            Abs(l = 6, b = 4) { Txt(if (daytime) "● DAY" else "○ NIGHT", FMono, 6, plate, 0.1f) }
-            Abs(r = 6, t = 2) { Txt(mel.format(DateTimeFormatter.ofPattern("HH:mm")), FAnton, 26, plate, 0f, 1.1f) }
+        val tnow = rememberTimerNow()
+        val timer = Timers.live(tnow).firstOrNull()
+        if (timer != null) TimerPlate(timer, tnow) else {
+            // Melbourne, unless a timer needs the spot: a small black plate in the corner
+            Box(
+                Modifier.offset(266.u(), 76.u()).size(104.u(), 40.u())
+                    .background(if (night) Color.Black else C.Ink)
+                    .let { if (night) it.border(1.u(), LocalAccent.current) else it },
+            ) {
+                val plate = if (night) LocalAccent.current else C.Lime
+                val daytime = mel.hour in 7..19
+                Abs(l = 6, t = 4) { Txt("MEL", FMono, 7, plate, 0.14f) }
+                Abs(l = 6, b = 4) { Txt(if (daytime) "● DAY" else "○ NIGHT", FMono, 6, plate, 0.1f) }
+                Abs(r = 6, t = 2) { Txt(mel.format(DateTimeFormatter.ofPattern("HH:mm")), FAnton, 26, plate, 0f, 1.1f) }
+            }
         }
 
         // the bottom rail: date, then the day as 24 cells (filled = hours gone)
@@ -143,6 +149,30 @@ fun ClockModule(now: LocalDateTime, date: String) {
 
         // a hazard notch on the left edge, Marathon style
         if (!sleep) Abs(l = 0, t = 0) { Stripes(6, 150, bg, fg, 6) }
+    }
+}
+
+/** The timer that ends first. Tap = one more minute, hold = stop; once it rings, any tap stops it. */
+@Composable
+private fun TimerPlate(t: Timers.T, now: Long) {
+    val ctx = LocalContext.current
+    val night = LocalNight.current
+    val up = t.ringing(now)
+    val flash = up && now / 1000 % 2 == 0L
+    val col = if (up) C.Red else if (night) LocalAccent.current else C.Lime
+    val back = if (flash) col else if (night) Color.Black else C.Ink
+    val text = if (flash) Color.Black else col
+    Box(
+        Modifier.offset(234.u(), 76.u()).size(136.u(), 40.u()).background(back)
+            .let { if (night || up) it.border(1.u(), col) else it }
+            .pointerInput(t.id, up) {
+                detectTapGestures(onTap = { if (up) Timers.stop(ctx, t.id) else Timers.plus(ctx, t.id) }, onLongPress = { Timers.stop(ctx, t.id) })
+            },
+    ) {
+        val left = Timers.clock(t.left(now))
+        Abs(l = 6, t = 4) { Txt(t.name.uppercase().take(9).ifEmpty { "TIMER" }, FMono, 7, text, 0.06f) }
+        Abs(l = 6, b = 5) { Txt(if (up) "TAP = STOP" else "+1 · HOLD=STOP", FMono, 6, text, 0.02f) }
+        Abs(r = 6, t = if (left.length > 5) 7 else 2) { Txt(if (up) "UP!" else left, FAnton, if (left.length > 5) 19 else 26, text, 0f, 1.1f) }
     }
 }
 

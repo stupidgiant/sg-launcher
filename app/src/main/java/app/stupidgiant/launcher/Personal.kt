@@ -256,7 +256,8 @@ private val sources =
 fun group(kind: String) =
     when (kind) {
         "DIR" -> "FILE"
-        "FX", "TIME" -> "="
+        "FX", "TIME", "UNIT" -> "="
+        "TIMER", "OK" -> "DO"
         else -> kind
     }
 
