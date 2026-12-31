@@ -134,6 +134,8 @@ Swipe left of Home to the hub and tap **LOG**. Everything here stays in the laun
 
 ## Find
 
+Nothing of the phone's shows for Wi-Fi, Bluetooth, data, hotspot, plane, GPS, NFC or the sound output: Android lets no app flip those, so the accessibility helper presses the phone's page behind a curtain (`Robot.kt`). Sound can be moved directly once SG is allowed "Change media output" (`Route.kt`). New devices pair in our own panel.
+
 Typed commands happen right there, nothing opens and nothing asks: `timer 10 pasta` (our own timer: on Home, in the top bar, in search and as a notification; a volume key silences it), `todo buy milk`, `log rendered a pole`, `water`, `wifi`, `dnd`, `rotate`, `silent`, `vibrate`, `ring`, `brightness 40`, `volume 30`, `lock`. Units convert like money does: `40 oz`, `40 oz a libras`, `5'11`, `180 c`, `2 tazas en ml`.
 
 Search also does things: `alarm`, `alarm 7:30`, `timer 10`, `1h 30m timer`, `torch`, `camera`, `gallery`, `calculator`, `calendar`, or a phone number (Spanish words work too). Press Go to run the top result. App names forgive one typo and match initials (`gm` = Google Maps).

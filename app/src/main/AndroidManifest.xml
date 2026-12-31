@@ -12,6 +12,12 @@
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- PAIR NEW in our own panel; never used to tell where you are -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" android:usesPermissionFlags="neverForLocation" />
+    <!-- moving other apps' sound: Android gives it to the app a watch is linked to (Route.kt) -->
+    <uses-permission android:name="android.permission.MEDIA_ROUTING_CONTROL" tools:ignore="ProtectedPermissions" />
+    <uses-permission android:name="android.permission.REQUEST_COMPANION_PROFILE_WATCH" />
+    <uses-feature android:name="android.software.companion_device_setup" android:required="false" />
     <!-- PAPERS: passport/ID unlock with fingerprint or PIN -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
     <!-- Where you were today, written to the daily note (location: for Map View, place: for reading). -->
@@ -66,6 +72,13 @@
         </activity>
 
         <!-- REF capture, also in every app's share sheet -->
+        <activity
+            android:name=".SoundPermit"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@style/ShadeTheme" />
+
         <activity
             android:name=".ShadeActivity"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode"

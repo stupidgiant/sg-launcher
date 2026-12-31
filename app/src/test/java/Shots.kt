@@ -132,6 +132,17 @@ class Shots {
             for (n in listOf(false, true)) androidx.compose.ui.viewinterop.AndroidView({ VolumeView(it).apply { night = n; refresh() } }, Modifier.size(46.dp, 328.dp))
         }
     }
+    private fun sheet(name: String, id: String, night: Boolean = false) {
+        Links.demo = listOf(Links.Dev("Xiaomi Buds 5", true, 80), Links.Dev("JBL Flip 6", false, null), Links.Dev("Xiaomi Smart Band 11", true, 64))
+        Audio.demo = listOf(Audio.Out("Phone speaker", "PHONE", 2), Audio.Out("Xiaomi Buds 5", "BLUETOOTH", 8))
+        Bt.found.value = listOf(Bt.Found(null, "Marshall Emberton", "TAP TO PAIR"))
+        try { shot(name) { CompositionLocalProvider(LocalNight provides night) { PanelScreen(id) {} } } } finally { Links.demo = null; Audio.demo = null; Bt.found.value = emptyList() }
+    }
+    @Test fun outsheet() = sheet("outsheet", "out")
+    @Test fun outnight() = sheet("outnight", "out", true)
+    @Test fun btsheet() = sheet("btsheet", "bt")
+    @Test fun datasheet() = sheet("datasheet", "data")
+    @Test fun passsheet() = sheet("passsheet", "wifi|CASA PARAJE 5G")
     private fun timed(name: String, left: Long, label: String, night: Boolean = false, content: @Composable () -> Unit) {
         val now = System.currentTimeMillis()
         Timers.load(org.robolectric.RuntimeEnvironment.getApplication())

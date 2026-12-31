@@ -63,8 +63,9 @@ class ActionsTest {
         assertEquals(40, first("brillo 40")?.a)
         assertNull(first("volume 400"))
         assertEquals(Do.WIFI, first("wifi")?.what)
+        assertEquals(Do.BT, first("bluetooth")?.what); assertEquals(Do.PLANE, first("modo avion")?.what)
         // half a word must never lock the phone or flip a switch
-        for (s in listOf("loc", "location", "wif", "rin", "sile")) assertTrue(s, actionsFor(s).none { it.sure })
+        for (s in listOf("loc", "location", "wif", "rin", "sile", "blue", "hots", "dat", "gp")) assertTrue(s, actionsFor(s).none { it.sure })
     }
 
     private fun conv(q: String) = Convert.units(q).map { it.title }
