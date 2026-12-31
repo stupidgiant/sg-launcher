@@ -86,7 +86,7 @@ internal object Route {
 
 /** Asks for it, once: link one paired device as "watch", then the switch itself. */
 class SoundPermit : ComponentActivity() {
-    private val page = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { next() }
+    private val page = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { if (it.resultCode == RESULT_OK) next() else finish() }
     private var asked = false
 
     override fun onCreate(b: Bundle?) {
