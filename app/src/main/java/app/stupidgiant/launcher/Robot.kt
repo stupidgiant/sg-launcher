@@ -53,11 +53,16 @@ object Robot {
     private var owner: WindowOwner? = null
 
     /** Nothing is ever pressed outside the phone's settings. */
-    private val PAGES = setOf("com.android.settings", "com.miui.notification", "com.xiaomi.misettings", "com.miui.securitycenter")
+    private val PAGES = setOf("com.android.settings", "com.miui.notification", "com.xiaomi.misettings", "com.miui.securitycenter", "com.android.phone", "com.android.nfc")
+    /** The phone's own sound list, wherever this HyperOS keeps it; only used by [sound]. */
+    private val SOUND = setOf("com.android.systemui", "com.miui.systemui", "miui.systemui.plugin", "com.milink.service")
+    private val CONNECT = setOf("connect", "conectar", "conectarse", "join", "unirse", "ok", "aceptar")
+    private val DISCONNECT = setOf("disconnect", "desconectar", "ok", "aceptar")
 
     /* ---- Wi-Fi ---- */
 
-    fun join(c: Context, ssid: String) {
+    /** [pass] is typed for you and kept nowhere; without one, our own box asks if the network wants it. */
+    fun join(c: Context, ssid: String, pass: String? = null) {
         val s = helper(c) ?: return
         val wm = s.getSystemService(WifiManager::class.java)
         begin(s, Scene("JOINING", "接続中", ssid, false, C.Cyan), Intent(Settings.ACTION_WIFI_SETTINGS)) {
@@ -76,10 +81,23 @@ object Robot {
                     }
                 }
             }, { failed(s, "Couldn't find $ssid. Pick it here") }) {
-                until(60, { Links.ssid(s) == ssid }, { failed(s, "$ssid didn't connect. Check it here") }, stop = {
-                    // first time on this network: the password is yours to type
-                    val ask = s.rootInActiveWindow?.let { r -> any(r) { it.isEditable && it.isVisibleToUser } } != null
-                    if (ask) { drop(); Toast.makeText(s, "Type the password, then connect", Toast.LENGTH_LONG).show() }
+                var typed = false
+                var sent = false
+                until(75, {
+                    if (pass != null && !sent) page(s)?.let { r ->
+                        if (!typed) any(r) { it.isEditable && it.isVisibleToUser }?.let { box ->
+                            typed = box.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, android.os.Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, pass) })
+                        } else sent = any(r) { it.isVisibleToUser && it.isEnabled && word(it) in CONNECT }?.let { click(it) } == true
+                    }
+                    Links.ssid(s) == ssid
+                }, { failed(s, "$ssid didn't connect. Check it here") }, stop = {
+                    // first time on this network: ask for the password in our own panel
+                    val ask = pass == null && page(s)?.let { r -> any(r) { it.isEditable && it.isVisibleToUser } } != null
+                    if (ask) {
+                        drop()
+                        if (Over.allowed(s) != false) ShadeActivity.open(s, false, "wifi|$ssid")
+                        else Toast.makeText(s, "Type the password, then connect", Toast.LENGTH_LONG).show()
+                    }
                     ask
                 }) { end(s, Scene("CONNECTED", "接続完了", ssid, true, C.Cyan)) }
             }
@@ -95,6 +113,84 @@ object Robot {
                 until(25, { wm.isWifiEnabled != was }, { failed(s, "Wi-Fi didn't change. Try it here") }) {
                     end(s, Scene(if (was) "WI-FI OFF" else "WI-FI ON", "完了", "DONE", true, C.Cyan))
                 }
+            }
+        }
+    }
+
+    /* ---- the other switches ---- */
+
+    internal fun flip(c: Context, one: Flip.One) {
+        val s = helper(c) ?: return
+        val was = one.on(s)
+        val name = one.name + when (was) { true -> " OFF"; false -> " ON"; null -> "" }
+        begin(s, Scene(name, one.jp, "ONE MOMENT", false, C.Cyan), Intent(one.page)) {
+            var n = 0
+            until(30, {
+                val root = page(s)
+                if (root == null) false else {
+                    n++
+                    val sw = rowSwitch(root, one.labels) ?: if (one.top && n > 6) main(root) else null
+                    if (sw == null && n % 5 == 0) scroll(root)
+                    sw?.let { click(it) } == true
+                }
+            }, { failed(s, "Couldn't find the switch. Press it here") }) {
+                until(35, { was == null || one.on(s) != was }, { failed(s, "It didn't change. Try it here") }) {
+                    end(s, Scene(name, "完了", "DONE", true, C.Cyan))
+                }
+            }
+        }
+    }
+
+    /* ---- Bluetooth devices ---- */
+
+    fun device(c: Context, name: String, connect: Boolean) {
+        val s = helper(c) ?: return
+        fun there() = Links.bonded(s).any { it.name.equals(name, true) && it.connected }
+        begin(s, Scene(if (connect) "CONNECTING" else "LETTING GO", "接続", name.uppercase(), false, C.Cyan), Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) {
+            var n = 0
+            var switched = false
+            until(45, {
+                val root = page(s)
+                when {
+                    root == null -> false
+                    !Sys.bt(s) -> { if (!switched) switched = (rowSwitch(root, listOf("bluetooth")) ?: main(root))?.let { click(it) } == true; false }
+                    else -> {
+                        val row = root.findAccessibilityNodeInfosByText(name)?.firstOrNull { it.isVisibleToUser && it.text?.toString()?.trim().equals(name, true) }
+                        if (row == null && ++n % 5 == 0) scroll(root)
+                        row?.let { click(it) } == true
+                    }
+                }
+            }, { failed(s, "Couldn't find $name. Pick it here") }) {
+                var pressed = false
+                until(60, {
+                    // letting go asks first, or has a button of its own
+                    if (!connect && !pressed) page(s)?.let { r -> pressed = any(r) { it.isVisibleToUser && word(it) in DISCONNECT }?.let { click(it) } == true }
+                    there() == connect
+                }, { failed(s, if (connect) "$name didn't connect. Is it on?" else "$name is still connected") }) {
+                    end(s, Scene(if (connect) "CONNECTED" else "LET GO", "完了", name.uppercase(), true, C.Cyan))
+                }
+            }
+        }
+    }
+
+    /* ---- where the sound goes ---- */
+
+    private val PHONE = setOf("this phone", "phone", "phone speaker", "speaker", "this device", "este teléfono", "teléfono", "altavoz", "altavoz del teléfono", "este dispositivo", "dispositivo local", "local device")
+
+    /** Presses the phone's own sound list for us, where [Route] isn't allowed. */
+    internal fun sound(c: Context, o: Audio.Out) {
+        val s = helper(c) ?: return
+        val names = if (o.kind == "PHONE") PHONE + android.os.Build.MODEL.lowercase() else setOf(o.name.lowercase())
+        begin(s, Scene("SOUND", "音声出力", o.name.uppercase(), false, C.Magenta), null, { Audio.openSwitcher(s) }) {
+            var wait = 0
+            until(60, {
+                if (wait > 0) wait--
+                else s.rootInActiveWindow?.takeIf { it.packageName?.toString() in SOUND }?.let { r ->
+                    if (any(r) { it.isVisibleToUser && word(it) in names }?.let { click(it) } == true) wait = 12
+                }
+                Audio.isAt(Audio.current(s), o)
+            }, { failed(s, "Couldn't press it. Pick ${o.name} here") }) {
+                end(s, Scene("SOUND", "完了", o.name.uppercase(), true, C.Magenta))
             }
         }
     }
@@ -134,7 +230,7 @@ object Robot {
             }
             val page = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, pkg)
             val look = Scene("HIDING", "通知", label.uppercase(), false, Neon)
-            if (i == 0) begin(s, look, page, go) else { scene.value = look; start(s, page); handler.postDelayed(go, 700L) }
+            if (i == 0) begin(s, look, page, go = go) else { scene.value = look; start(s, page); handler.postDelayed(go, 700L) }
         }
         next(0)
     }
@@ -147,11 +243,11 @@ object Robot {
         return if (view != null) null else s
     }
 
-    private fun begin(s: LockService, first: Scene, page: Intent, go: () -> Unit) {
+    private fun begin(s: LockService, first: Scene, page: Intent?, open: () -> Unit = {}, go: () -> Unit) {
         PanelWindow.away()
         scene.value = first
         curtain(s)
-        handler.postDelayed({ start(s, page); handler.postDelayed(go, 600L) }, 220L)
+        handler.postDelayed({ if (page != null) start(s, page) else open(); handler.postDelayed(go, 600L) }, 220L)
         // whatever happens, the screen comes back
         handler.postDelayed({ drop() }, 45_000L)
     }
@@ -200,6 +296,16 @@ object Robot {
         val r = android.graphics.Rect()
         any(root) { n -> if (n.isCheckable && n.isVisibleToUser) { n.getBoundsInScreen(r); if (r.top < top) { top = r.top; best = n } }; false }
         return best
+    }
+
+    private fun word(n: AccessibilityNodeInfo) = (n.text ?: n.contentDescription)?.toString()?.trim()?.lowercase() ?: ""
+
+    /** The switch of the row that carries one of these names, the first name first. */
+    private fun rowSwitch(root: AccessibilityNodeInfo, labels: List<String>): AccessibilityNodeInfo? {
+        val rows = ArrayList<AccessibilityNodeInfo>()
+        any(root) { if (it.isVisibleToUser && word(it).let { w -> labels.any { l -> w == l || w.startsWith("$l ") } }) rows += it; false }
+        for (l in labels) for (r in rows) if (word(r).startsWith(l)) switchBy(r)?.let { return it }
+        return null
     }
 
     /** The switch on the same row as this text. */

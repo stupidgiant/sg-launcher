@@ -876,10 +876,12 @@ fun PanelScreen(start: String? = null, go: (Screen) -> Unit) {
         if (s != null) {
             BackHandler { sheet = null }
             Sheet(onClose = { sheet = null }) {
-                when (s) {
-                    "wifi" -> WifiSheet(st)
-                    "bt" -> BtSheet()
-                    "data" -> DataSheet()
+                when {
+                    s.startsWith("wifi|") -> PasswordSheet(s.substringAfter('|')) { sheet = "wifi" }
+                    s == "wifi" -> WifiSheet(st)
+                    s == "bt" -> BtSheet { sheet = it }
+                    s == "pair" -> PairSheet { sheet = "bt" }
+                    s == "data" -> DataSheet()
                     else -> OutputSheet()
                 }
             }
@@ -901,10 +903,10 @@ private fun Deck(st: SysState, onChange: () -> Unit, onSheet: (String) -> Unit) 
             WifiTile(st, ssid, Modifier.fillMaxWidth().height(112.u()), { onSheet("wifi") }) { onSheet("wifi") }
             Row(Modifier.fillMaxWidth().height(104.u()), horizontalArrangement = Arrangement.spacedBy(6.u())) {
                 LinkTile("BLUETOOTH", "ブルートゥース", "bt", K.Bt, st.bt, if (!st.bt) "OFF" else bt ?: "ON",
-                    Modifier.weight(1f), { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS); onChange() }) { onSheet("bt") }
+                    Modifier.weight(1f), { onSheet("bt") }) { onSheet("bt") }
                 val cell = st.link == "CELL"
                 LinkTile("DATA", "通信", "data", K.Data, cell, carrier.ifBlank { if (cell) "MOBILE" else "IDLE" },
-                    Modifier.weight(1f), { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY); onChange() }) { onSheet("data") }
+                    Modifier.weight(1f), { onSheet("data") }) { onSheet("data") }
             }
             Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.u())) {
                 ModeTile(st, Modifier.weight(1f).fillMaxHeight(), onChange)
@@ -1074,10 +1076,10 @@ private fun TileGrid(st: SysState, onChange: () -> Unit, onSheet: (String) -> Un
         val sw = remember(st) { Switches(c) }
         val all = listOf(
             Jump("ROTATE", "回転", "rotate", C.Paper, st.rotate, { Sys.toggleRotate(c); onChange() }),
-            Jump("HOTSPOT", "共有", "hotspot", K.Data, sw.hotspot, { Sys.open(c, "android.settings.TETHER_SETTINGS") }),
-            Jump("NFC", "決済", "nfc", C.Cyan, sw.nfc, { Sys.open(c, Settings.Panel.ACTION_NFC) }),
-            Jump("PLANE", "飛行", "plane", C.Orange, sw.plane, { Sys.open(c, Settings.ACTION_AIRPLANE_MODE_SETTINGS) }),
-            Jump("GPS", "位置", "pin", K.Pin, sw.gps, { Sys.open(c, Settings.ACTION_LOCATION_SOURCE_SETTINGS) }),
+            Jump("HOTSPOT", "共有", "hotspot", K.Data, sw.hotspot, { Flip.go(c, "hotspot") }, { Sys.open(c, "android.settings.TETHER_SETTINGS") }),
+            Jump("NFC", "決済", "nfc", C.Cyan, sw.nfc, { Flip.go(c, "nfc") }),
+            Jump("PLANE", "飛行", "plane", C.Orange, sw.plane, { Flip.go(c, "plane") }),
+            Jump("GPS", "位置", "pin", K.Pin, sw.gps, { Flip.go(c, "gps") }),
             Jump("APPS", "一覧", "apps", C.Purple, true, { Sys.open(c, Settings.ACTION_APPLICATION_SETTINGS) }),
             Jump("SHADE", "通知", "shade", C.Lime, swap, { Shade.open(c) }, { swap = !swap; ShadeSwap.set(c, swap) }),
             Jump("SETTINGS", "設定", "gear", C.Grey, true, { Sys.open(c, Settings.ACTION_SETTINGS) }),
@@ -1195,6 +1197,7 @@ private fun Sheet(onClose: () -> Unit, content: @Composable () -> Unit) {
                 .clip(RoundedCornerShape(10.u())).background(C.Ink)
                 .border(1.dp, C.Panel, RoundedCornerShape(10.u()))
                 .heightIn(max = 560.u())
+                .imePadding()
                 .tap { }
                 .verticalScroll(rememberScrollState())
                 .padding(14.u()),
@@ -1258,74 +1261,151 @@ private fun WifiSheet(st: SysState) {
     }
     Box(Modifier.height(8.u()))
     Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
-        SheetButton(if (st.wifi) "TURN OFF" else "TURN ON", K.Wifi, Modifier.weight(1f)) { if (LockService.instance != null) Robot.flipWifi(c) else Sys.open(c, Settings.Panel.ACTION_WIFI) }
+        SheetButton(if (st.wifi) "TURN OFF" else "TURN ON", K.Wifi, Modifier.weight(1f)) { Flip.go(c, "wifi") }
         // the QR share of the password lives in the network's own page
         SheetButton("SHARE PASSWORD", C.Panel, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_WIFI_SETTINGS) }
     }
 }
 
+/** A network we haven't been on: its password, typed here. It goes to the phone and is kept nowhere. */
 @Composable
-private fun BtSheet() {
+private fun PasswordSheet(ssid: String, back: () -> Unit) {
     val c = LocalContext.current
+    var pass by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { delay(350); runCatching { focus.requestFocus() } }
+    fun send() { if (pass.length >= 8) Robot.join(c, ssid, pass) }
+    SheetHead("PASSWORD", "暗号", K.Wifi, ssid.uppercase().take(22))
+    BasicTextField(
+        pass, { pass = it.replace("\n", "") },
+        Modifier.fillMaxWidth().focusRequester(focus).face(C.Panel).padding(14.u()),
+        singleLine = true,
+        textStyle = TextStyle(fontFamily = FMono, fontSize = 18.us(), color = K.Wifi),
+        cursorBrush = SolidColor(K.Wifi),
+        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(autoCorrectEnabled = false, keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, imeAction = androidx.compose.ui.text.input.ImeAction.Go),
+        keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { send() }),
+    )
+    Box(Modifier.height(8.u()))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
+        SheetButton("BACK", C.Panel, Modifier.weight(1f)) { back() }
+        SheetButton(if (pass.length < 8) "8 LETTERS OR MORE" else "JOIN", K.Wifi, Modifier.weight(2f)) { send() }
+    }
+}
+
+@Composable
+private fun BtSheet(go: (String) -> Unit) {
+    val c = LocalContext.current
+    val rope = LocalRope.current
     var granted by remember { mutableStateOf(Links.hasBt(c)) }
     val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { granted = it }
     var devs by remember(granted) { mutableStateOf(Links.bonded(c)) }
-    WhileOn(granted) { while (granted) { delay(2000); devs = Links.bonded(c) } }
-    SheetHead("BLUETOOTH", "接続", K.Bt, "${devs.count { it.connected }} CONNECTED")
+    var on by remember { mutableStateOf(Sys.bt(c)) }
+    WhileOn(granted) { while (granted) { delay(2000); devs = Links.bonded(c); on = Sys.bt(c) } }
+    SheetHead("BLUETOOTH", "接続", K.Bt, if (on) "${devs.count { it.connected }} CONNECTED" else "OFF")
     if (!granted && Build.VERSION.SDK_INT >= 31) {
         P("Let the launcher see your paired devices.", FArchivo, 13, C.Grey)
         Box(Modifier.height(8.u()))
         SheetButton("ALLOW · SEE DEVICES", K.Bt, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.BLUETOOTH_CONNECT) }
     } else {
         devs.sortedByDescending { it.connected }.forEach { d ->
-            Row2(d.name, (if (d.connected) "CONNECTED" else "PAIRED") + (d.battery?.let { " · $it%" } ?: ""), K.Bt, d.connected) {
-                Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS)
+            Row2(d.name, (d.battery?.let { "$it% · " } ?: "") + if (d.connected) "ON · TAP = LET GO" else "TAP = CONNECT", K.Bt, d.connected) {
+                if (LockService.instance != null) Robot.device(c, d.name, !d.connected) else Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS)
             }
         }
         if (devs.isEmpty()) P("NO PAIRED DEVICES", FMono, 10, C.Grey, 0.08f)
     }
     Box(Modifier.height(8.u()))
     Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
-        SheetButton("PAIR NEW", K.Bt, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS) }
-        SheetButton("SOUND OUT", C.Panel, Modifier.weight(1f)) { Audio.openSwitcher(c) }
+        SheetButton(if (on) "TURN OFF" else "TURN ON", K.Bt, Modifier.weight(1f)) { Flip.go(c, "bt") }
+        SheetButton("PAIR NEW", C.Panel, Modifier.weight(1f)) {
+            // the layer over other apps can't ask for permissions; the screen can
+            if (rope != null && !Bt.canScan(c)) { ShadeActivity.open(c, false, "pair"); rope.close() } else go("pair")
+        }
+        SheetButton("SOUND OUT", C.Panel, Modifier.weight(1f)) { go("out") }
+    }
+}
+
+@Composable
+private fun PairSheet(back: () -> Unit) {
+    val c = LocalContext.current
+    var can by remember { mutableStateOf(Bt.canScan(c)) }
+    var round by remember { mutableIntStateOf(0) }
+    val ask = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { can = it }
+    DisposableEffect(can, round) { if (can) Bt.look(c); onDispose { Bt.stop(c) } }
+    val found = Bt.found.value
+    SheetHead("PAIR NEW", "探索", K.Bt, if (can) "${found.size} FOUND" else "")
+    if (!can) {
+        P("Let the launcher look for devices nearby.", FArchivo, 13, C.Grey)
+        Box(Modifier.height(8.u()))
+        SheetButton("ALLOW · LOOK AROUND", K.Bt, Modifier.fillMaxWidth()) { ask.launch(android.Manifest.permission.BLUETOOTH_SCAN) }
+    } else {
+        found.forEach { f -> Row2(f.name, f.state, K.Bt, f.state.startsWith("PAIRED")) { f.device?.let { Bt.pair(c, it) } } }
+        if (found.isEmpty()) P("LOOKING… PUT IT IN PAIRING MODE", FMono, 10, C.Grey, 0.04f, lines = 2)
+    }
+    Box(Modifier.height(8.u()))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
+        SheetButton("BACK", C.Panel, Modifier.weight(1f)) { back() }
+        if (can) SheetButton("LOOK AGAIN", K.Bt, Modifier.weight(1f)) { round++ }
     }
 }
 
 @Composable
 private fun DataSheet() {
     val c = LocalContext.current
+    var on by remember { mutableStateOf(Flip.all.getValue("data").on(c)) }
+    var hot by remember { mutableStateOf(Flip.all.getValue("hotspot").on(c)) }
+    WhileOn { while (true) { delay(1500); on = Flip.all.getValue("data").on(c); hot = Flip.all.getValue("hotspot").on(c) } }
+    val used by androidx.compose.runtime.produceState<String?>(null) { value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Links.monthData(c) } }
     SheetHead("DATA", "通信", K.Data, Links.carrier(c).uppercase().ifBlank { "MOBILE" })
-    Row2("Mobile network", "SIM · ROAMING · 5G", K.Data) { Sys.open(c, Settings.ACTION_DATA_ROAMING_SETTINGS) }
-    Row2("Data usage", "THIS MONTH", K.Data) { Sys.open(c, "android.settings.DATA_USAGE_SETTINGS") }
-    Row2("Hotspot", "NAME · PASSWORD · QR", K.Data, strong = true) { Sys.open(c, "android.settings.TETHER_SETTINGS") }
-    Box(Modifier.height(4.u()))
-    P("The hotspot page has the QR code to share the password.", FArchivo, 12, C.Grey, lines = 2)
+    Row2("Mobile data", when (on) { true -> "ON · TAP = OFF"; false -> "OFF · TAP = ON"; null -> "TAP = FLIP" }, K.Data, on == true) { Flip.go(c, "data") }
+    Row2("Hotspot", when (hot) { true -> "ON · TAP = OFF"; false -> "OFF · TAP = ON"; null -> "TAP = FLIP" }, K.Data, hot == true) { Flip.go(c, "hotspot") }
+    Row2("Used this month", used ?: "—", K.Data) { Sys.open(c, "android.settings.DATA_USAGE_SETTINGS") }
     Box(Modifier.height(8.u()))
-    SheetButton("DATA ON / OFF", K.Data, Modifier.fillMaxWidth()) { Sys.open(c, Settings.Panel.ACTION_INTERNET_CONNECTIVITY) }
+    P("THE PHONE'S OWN PAGES", FMono, 8, C.Grey, 0.08f)
+    Box(Modifier.height(6.u()))
+    Row(horizontalArrangement = Arrangement.spacedBy(8.u())) {
+        SheetButton("HOTSPOT NAME · QR", C.Panel, Modifier.weight(1f)) { Sys.open(c, "android.settings.TETHER_SETTINGS") }
+        SheetButton("SIM · ROAMING", C.Panel, Modifier.weight(1f)) { Sys.open(c, Settings.ACTION_DATA_ROAMING_SETTINGS) }
+    }
 }
 
 @Composable
 private fun OutputSheet() {
     val c = LocalContext.current
     val scope = rememberCoroutineScope()
+    val rope = LocalRope.current
     var outs by remember { mutableStateOf(Audio.outputs(c)) }
     var now by remember { mutableStateOf(Audio.current(c)) }
-    WhileOn { while (true) { delay(1200); outs = Audio.outputs(c); now = Audio.current(c) } }
+    var away by remember { mutableStateOf(Audio.asleep(c)) }
+    var ours by remember { mutableStateOf(Route.able(c)) }
+    var going by remember { mutableStateOf<String?>(null) }
+    WhileOn { while (true) { delay(1200); outs = Audio.outputs(c); now = Audio.current(c); away = Audio.asleep(c); if (!ours) ours = Route.able(c) } }
     SheetHead("SOUND OUT", "音声出力", C.Magenta, "${outs.size} AVAILABLE")
     outs.forEach { o ->
-        val me = o.name.equals(now.name, true) || (o.kind == now.kind && o.kind == "PHONE")
-        Row2(o.name, if (me) "PLAYING HERE ●" else o.kind, C.Magenta, me) {
-            if (!me) scope.launch {
-                // Android often ignores an app moving the sound; check it really went, else open the phone's switcher
-                val asked = Audio.select(c, o)
-                delay(if (asked) 800 else 0)
+        val me = Audio.isAt(now, o)
+        Row2(o.name, if (me) "PLAYING HERE ●" else if (going == o.name) "MOVING…" else o.kind, C.Magenta, me) {
+            if (!Audio.isAt(Audio.current(c), o) && going == null) scope.launch {
+                going = o.name
+                val there = Route.move(c, o)
                 now = Audio.current(c)
-                if (!asked || now.kind != o.kind || (o.kind != "PHONE" && !now.name.equals(o.name, true))) Audio.openSwitcher(c)
+                going = null
+                if (!there) { if (LockService.instance != null) Robot.sound(c, o) else Audio.openSwitcher(c) }
             }
         }
     }
+    // paired but not here: connecting it brings the sound along
+    away.forEach { n -> Row2(n, "TAP = CONNECT", C.Magenta) { if (LockService.instance != null) Robot.device(c, n, true) else Sys.open(c, Settings.ACTION_BLUETOOTH_SETTINGS) } }
+    if (!ours && Build.VERSION.SDK_INT >= 35) {
+        Box(Modifier.height(8.u()))
+        SheetButton("MAKE IT INSTANT · ONE TIME", C.Magenta, Modifier.fillMaxWidth()) {
+            rope?.close()
+            try { c.startActivity(Intent(c, SoundPermit::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (_: Exception) {}
+        }
+        Box(Modifier.height(6.u()))
+        P("Android only lets a watch's app move sound. It asks to link one of your paired devices to SG as a \"watch\", then to allow \"Change media output\".", FArchivo, 12, C.Grey, lines = 4)
+    }
     Box(Modifier.height(8.u()))
-    SheetButton("MORE OUTPUTS", C.Magenta, Modifier.fillMaxWidth()) { Audio.openSwitcher(c) }
+    SheetButton("THE PHONE'S LIST", C.Panel, Modifier.fillMaxWidth()) { Audio.openSwitcher(c) }
 }
 
 /* ---- what the sheets read ---- */
@@ -1333,6 +1413,8 @@ private fun OutputSheet() {
 internal object Links {
     class Net(val ssid: String, val bars: Int, val locked: Boolean)
     class Dev(val name: String, val connected: Boolean, val battery: Int?)
+    /** Only for the pictures in the tests. */
+    internal var demo: List<Dev>? = null
 
     fun hasLocation(c: Context) = androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED
     fun hasBt(c: Context) = Build.VERSION.SDK_INT < 31 ||
@@ -1362,7 +1444,7 @@ internal object Links {
     } catch (_: Exception) { "" }
 
     @android.annotation.SuppressLint("MissingPermission")
-    fun bonded(c: Context): List<Dev> = try {
+    fun bonded(c: Context): List<Dev> = demo ?: try {
         val playing = Audio.outputs(c).filter { it.kind == "BLUETOOTH" }.map { it.name }
         if (!hasBt(c)) emptyList()
         else c.getSystemService(android.bluetooth.BluetoothManager::class.java)?.adapter?.bondedDevices?.map { d ->
@@ -1374,11 +1456,30 @@ internal object Links {
         } ?: emptyList()
     } catch (_: Exception) { emptyList() }
 
+    /** Mobile data since the 1st, from the phone's own books (needs usage access, which INDEX already has). */
+    @Suppress("DEPRECATION")
+    fun monthData(c: Context): String? = try {
+        val from = java.time.LocalDate.now().withDayOfMonth(1).atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val b = c.getSystemService(android.app.usage.NetworkStatsManager::class.java).querySummaryForDevice(ConnectivityManager.TYPE_MOBILE, null, from, System.currentTimeMillis())
+        val mb = (b.rxBytes + b.txBytes) / 1e6
+        if (mb >= 1000) "%.1f GB".format(java.util.Locale.US, mb / 1000) else "${mb.roundToInt()} MB"
+    } catch (_: Exception) { null }
+
     fun btConnected(c: Context): String? = bonded(c).firstOrNull { it.connected }?.name
 }
 
 internal object Audio {
     class Out(val name: String, val kind: String, val type: Int)
+    internal var demo: List<Out>? = null
+
+    fun isAt(now: Out, o: Out) = now.kind == o.kind && (o.kind == "PHONE" || now.name.equals(o.name, true))
+
+    /** Paired speakers and headphones that aren't connected. */
+    fun asleep(c: Context): List<String> {
+        val here = Links.bonded(c).filter { it.connected }.map { it.name.lowercase() } + outputs(c).map { it.name.lowercase() }
+        val all = Links.demo?.map { it.name } ?: if (Links.hasBt(c)) Bt.bonded(c).filter { Bt.sounds(it) }.map { Bt.name(it) } else emptyList()
+        return all.filter { it.lowercase() !in here }
+    }
 
     private fun kind(t: Int) = when (t) {
         android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE -> "PHONE"
@@ -1389,7 +1490,7 @@ internal object Audio {
         else -> ""
     }
 
-    fun outputs(c: Context): List<Out> = try {
+    fun outputs(c: Context): List<Out> = demo ?: try {
         c.getSystemService(AudioManager::class.java).getDevices(AudioManager.GET_DEVICES_OUTPUTS)
             .mapNotNull { d ->
                 val k = kind(d.type)
@@ -1400,7 +1501,7 @@ internal object Audio {
     } catch (_: Exception) { emptyList() }
 
     /** Where media really comes out right now, asked of the audio system itself (Android 13+). */
-    fun current(c: Context): Out = try {
+    fun current(c: Context): Out = demo?.first() ?: try {
         val real = if (Build.VERSION.SDK_INT >= 33) {
             c.getSystemService(AudioManager::class.java).getAudioDevicesForAttributes(
                 android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_MEDIA).build(),
@@ -1418,17 +1519,6 @@ internal object Audio {
         val wired = outputs(c).firstOrNull { it.kind == "WIRED" || it.kind == "USB" }
         return if (bt) Out(r.name?.toString() ?: "Bluetooth", "BLUETOOTH", 0) else wired ?: Out("Phone speaker", "PHONE", 0)
     }
-
-    /** Try to move the sound there ourselves; false means use the phone's own switcher. */
-    fun select(c: Context, o: Out): Boolean = try {
-        val mr = c.getSystemService(android.media.MediaRouter::class.java)
-        val route = (0 until mr.routeCount).map { mr.getRouteAt(it) }.firstOrNull { r ->
-            (r.supportedTypes and android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO) != 0 &&
-                (r.name?.toString()?.equals(o.name, true) == true ||
-                    (o.kind == "PHONE" && r.deviceType != android.media.MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH))
-        }
-        if (route != null) { mr.selectRoute(android.media.MediaRouter.ROUTE_TYPE_LIVE_AUDIO, route); true } else false
-    } catch (_: Exception) { false }
 
     /**
      * The phone's own output picker. Xiaomi swapped Android's for its MiPlay screen, which lives in one of
@@ -1599,6 +1689,11 @@ private fun sessions(c: Context): List<android.media.session.MediaController> {
             .filter { it.metadata != null && it.playbackState != null && it.playbackState?.state != android.media.session.PlaybackState.STATE_NONE }
             .distinctBy { it.packageName }
     } catch (_: Exception) { emptyList() }
+}
+
+/** The app that's making sound right now. */
+internal fun playingApp(c: Context): String? = sessions(c).let { l ->
+    (l.firstOrNull { it.playbackState?.state == android.media.session.PlaybackState.STATE_PLAYING } ?: l.firstOrNull())?.packageName
 }
 
 private fun isYoutube(pkg: String) = pkg == "com.google.android.youtube" || pkg.contains("revanced") || pkg == "com.google.android.apps.youtube.music"

@@ -15,7 +15,7 @@ import android.widget.Toast
  * Words typed into search that mean "do this", not "find this":
  * "alarm", "alarm 7:30", "timer 10", "1h 30m timer", "torch", "camera", a phone number. English and Spanish.
  */
-enum class Do { ALARMS, NEW_ALARM, TIMERS, NEW_TIMER, CAMERA, VIDEO, TORCH, GALLERY, CALCULATOR, CALENDAR, CONTACTS, MESSAGES, EMAIL, DIAL, TASK, LOG, WATER, WIFI, DND, ROTATE, SILENT, VIBRATE, RING, BRIGHT, VOLUME, LOCK }
+enum class Do { ALARMS, NEW_ALARM, TIMERS, NEW_TIMER, CAMERA, VIDEO, TORCH, GALLERY, CALCULATOR, CALENDAR, CONTACTS, MESSAGES, EMAIL, DIAL, TASK, LOG, WATER, WIFI, DND, ROTATE, SILENT, VIBRATE, RING, BRIGHT, VOLUME, LOCK, BT, DATA, HOTSPOT, PLANE, GPS, NFC }
 
 /** [a] and [b]: hour and minute for an alarm, seconds for a timer, a percentage. [sure]: it says exactly what to do, so it goes on top. */
 data class Action(
@@ -92,6 +92,12 @@ private fun timerFor(s: String): Action? {
 /** Whole words only, so half a word never flips a switch. */
 private val SWITCHES = listOf(
     Word(Do.WIFI, "WI-FI ON / OFF", "flips it", listOf("wifi", "wi-fi")),
+    Word(Do.BT, "BLUETOOTH ON / OFF", "flips it", listOf("bluetooth", "bt")),
+    Word(Do.DATA, "MOBILE DATA ON / OFF", "flips it", listOf("data", "mobile data", "datos")),
+    Word(Do.HOTSPOT, "HOTSPOT ON / OFF", "flips it", listOf("hotspot")),
+    Word(Do.PLANE, "AIRPLANE MODE ON / OFF", "flips it", listOf("airplane", "plane", "airplane mode", "avion", "avión", "modo avion", "modo avión")),
+    Word(Do.GPS, "LOCATION ON / OFF", "flips it", listOf("gps")),
+    Word(Do.NFC, "NFC ON / OFF", "flips it", listOf("nfc")),
     Word(Do.DND, "DO NOT DISTURB ON / OFF", "flips it", listOf("dnd", "do not disturb", "no molestar")),
     Word(Do.ROTATE, "ROTATION ON / OFF", "flips it", listOf("rotate", "rotation", "rotar", "rotacion", "rotación")),
     Word(Do.SILENT, "SILENT", "ringer off", listOf("silent", "mute", "silencio")),
@@ -162,7 +168,8 @@ fun runAction(c: Context, x: Action): String? {
             return "IN THE LOG"
         }
         Do.WATER -> return if (file { HabitBuzz.handle(c, "done", "WaterIntake"); Vault.bump() }) "WATER +1" else "NO VAULT ON THIS PHONE"
-        Do.WIFI -> { if (LockService.instance != null) Robot.flipWifi(c) else Sys.open(c, android.provider.Settings.Panel.ACTION_WIFI); return null }
+        Do.WIFI -> { Flip.go(c, "wifi"); return null }
+        Do.BT, Do.DATA, Do.HOTSPOT, Do.PLANE, Do.GPS, Do.NFC -> { Flip.go(c, x.what.name.lowercase()); return null }
         Do.DND -> { val had = Focus.granted(c); val was = Sys.dnd(c); Sys.toggleDnd(c); return if (had) "DO NOT DISTURB " + (if (was) "OFF" else "ON") else null }
         Do.ROTATE -> { val had = Sys.canWrite(c); Sys.toggleRotate(c); return if (had) "ROTATION " + (if (Sys.rotate(c)) "ON" else "OFF") else null }
         Do.SILENT -> return if (ringer(android.media.AudioManager.RINGER_MODE_SILENT)) "SILENT" else null
