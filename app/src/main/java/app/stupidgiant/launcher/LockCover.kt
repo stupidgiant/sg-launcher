@@ -150,7 +150,8 @@ internal object LockCover {
     private fun unfeel() {
         val v = feeler ?: return
         feeler = null
-        try { v.context.getSystemService(WindowManager::class.java).removeViewImmediate(v) } catch (_: Exception) {}
+        // often called from its own touch, so not "immediate"
+        try { v.context.getSystemService(WindowManager::class.java).removeView(v) } catch (_: Exception) {}
     }
 
     fun drop() {
