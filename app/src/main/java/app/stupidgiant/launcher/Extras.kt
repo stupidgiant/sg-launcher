@@ -154,7 +154,7 @@ class LockService : AccessibilityService() {
         }
     }
 
-    override fun onServiceConnected() { instance = this; ShadeSwap.attach(this); PanelWindow.warm(this) }
+    override fun onServiceConnected() { instance = this; ShadeSwap.attach(this); PanelWindow.warm(this); LockCover.attach(this) }
 
     private var lying = false
     /** Turned on its side or back: what hangs over the apps is measured again. */
@@ -211,6 +211,8 @@ class LockService : AccessibilityService() {
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val p = event.packageName?.toString() ?: return
+        // a call, an alarm or the camera came up over the lock screen: ours must not hide it
+        if (p != packageName && p != "com.android.systemui") LockCover.aside()
         // our panel lies over an app: that app is still the one in front, until home comes up under it
         if (PanelWindow.open && p == packageName) { if (event.className?.endsWith("MainActivity") == true) PanelWindow.covered(event.eventTime); return }
         // ignore the system bars, keyboards and our own windows
@@ -241,8 +243,8 @@ class LockService : AccessibilityService() {
     }
     override fun onKeyEvent(event: android.view.KeyEvent): Boolean = Timers.key(this, event) || VolumePop.key(this, event, front)
     override fun onInterrupt() {}
-    override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); MsgPop.drop(); Clean.drop(); Robot.drop(); PanelWindow.drop(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
-    override fun onDestroy() { instance = null; super.onDestroy() }
+    override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); MsgPop.drop(); Clean.drop(); Robot.drop(); PanelWindow.drop(); LockCover.detach(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
+    override fun onDestroy() { LockCover.detach(); instance = null; super.onDestroy() }
 
     companion object {
         @Volatile var instance: LockService? = null
