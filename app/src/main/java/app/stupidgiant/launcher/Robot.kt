@@ -119,7 +119,7 @@ object Robot {
 
     /* ---- the other switches ---- */
 
-    fun flip(c: Context, one: Flip.One) {
+    internal fun flip(c: Context, one: Flip.One) {
         val s = helper(c) ?: return
         val was = one.on(s)
         val name = one.name + when (was) { true -> " OFF"; false -> " ON"; null -> "" }
@@ -178,7 +178,7 @@ object Robot {
     private val PHONE = setOf("this phone", "phone", "phone speaker", "speaker", "this device", "este teléfono", "teléfono", "altavoz", "altavoz del teléfono", "este dispositivo", "dispositivo local", "local device")
 
     /** Presses the phone's own sound list for us, where [Route] isn't allowed. */
-    fun sound(c: Context, o: Audio.Out) {
+    internal fun sound(c: Context, o: Audio.Out) {
         val s = helper(c) ?: return
         val names = if (o.kind == "PHONE") PHONE + android.os.Build.MODEL.lowercase() else setOf(o.name.lowercase())
         begin(s, Scene("SOUND", "音声出力", o.name.uppercase(), false, C.Magenta), null, { Audio.openSwitcher(s) }) {
