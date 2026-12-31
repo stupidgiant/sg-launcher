@@ -163,7 +163,7 @@ private fun TimerPlate(t: Timers.T, now: Long) {
     val back = if (flash) col else if (night) Color.Black else C.Ink
     val text = if (flash) Color.Black else col
     Box(
-        Modifier.offset(234.u(), 76.u()).size(136.u(), 40.u()).background(back)
+        Modifier.offset(244.u(), 76.u()).size(126.u(), 40.u()).background(back)
             .let { if (night || up) it.border(1.u(), col) else it }
             .pointerInput(t.id, up) {
                 detectTapGestures(onTap = { if (up) Timers.stop(ctx, t.id) else Timers.plus(ctx, t.id) }, onLongPress = { Timers.stop(ctx, t.id) })

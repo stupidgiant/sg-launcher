@@ -193,8 +193,8 @@ internal fun BarContent() {
     val timer = Timers.live(tnow).firstOrNull()
     if (timer != null && (waiting == 0 || timer.ringing(tnow) || tnow / 4000 % 2 == 0L)) Slab(if (timer.ringing(tnow)) C.Red else C.Orange, 81, y, 66, h, left = 12, right = 12, onPull = { messages() }) {
         val left = timer.left(tnow)
-        Abs(l = 13, t = 4) { Txt("計時", FPixel, 10, C.Ink) }
-        Abs(l = 12, b = 4) { Txt("TIMER", FMono, 5, C.Ink, 0.02f) }
+        Abs(l = 13, t = 4) { Txt("計", FPixel, 11, C.Ink) }
+        Abs(l = 12, b = 4) { Txt("TMR", FMono, 5, C.Ink, 0.02f) }
         Abs(r = 10, t = 4) { Txt(if (timer.ringing(tnow)) "UP!" else if (left >= 3600) "%dH%02d".format(left / 3600, left % 3600 / 60) else Timers.clock(left), FAnton, 14, C.Ink, 0f, 1.1f) }
     } else if (waiting > 0) Slab(C.Magenta, 81, y, 66, h, left = 12, right = 12, onPull = { messages() }) {
         Abs(l = 13, t = 4) { Txt("未読", FPixel, 11, C.Ink) }

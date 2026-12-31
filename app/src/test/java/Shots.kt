@@ -140,6 +140,7 @@ class Shots {
     }
     @Test fun timerhome() = timed("timerhome", 581, "pasta") { HomeScreen {} }
     @Test fun timernight() = timed("timernight", 4181, "", true) { HomeScreen {} }
+    @Test fun timerlong() = timed("timerlong", 2699, "sourdough") { HomeScreen {} }
     @Test fun timerup() = timed("timerup", -5, "pasta") { HomeScreen {} }
     @Test fun timersearch() = timed("timersearch", 581, "pasta") { SearchScreen {} }
     private fun charging(name: String, i: Charge.Info, night: Boolean = false) {
