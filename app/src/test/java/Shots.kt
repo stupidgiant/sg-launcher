@@ -132,6 +132,17 @@ class Shots {
             for (n in listOf(false, true)) androidx.compose.ui.viewinterop.AndroidView({ VolumeView(it).apply { night = n; refresh() } }, Modifier.size(46.dp, 328.dp))
         }
     }
+    private fun timed(name: String, left: Long, label: String, night: Boolean = false, content: @Composable () -> Unit) {
+        val now = System.currentTimeMillis()
+        Timers.load(org.robolectric.RuntimeEnvironment.getApplication())
+        Timers.list.value = listOf(Timers.T(1, now + left * 1000, label), Timers.T(2, now + 4181_000, "render"))
+        try { shot(name) { CompositionLocalProvider(LocalNight provides night) { content() } } } finally { Timers.list.value = emptyList() }
+    }
+    @Test fun timerhome() = timed("timerhome", 581, "pasta") { HomeScreen {} }
+    @Test fun timernight() = timed("timernight", 4181, "", true) { HomeScreen {} }
+    @Test fun timerlong() = timed("timerlong", 2699, "sourdough") { HomeScreen {} }
+    @Test fun timerup() = timed("timerup", -5, "pasta") { HomeScreen {} }
+    @Test fun timersearch() = timed("timersearch", 581, "pasta") { SearchScreen {} }
     private fun charging(name: String, i: Charge.Info, night: Boolean = false) {
         Charge.now.value = i
         try { shot(name) { CompositionLocalProvider(LocalNight provides night) { HomeScreen {} } } } finally { Charge.now.value = null }

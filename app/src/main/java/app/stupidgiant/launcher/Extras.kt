@@ -239,7 +239,7 @@ class LockService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_HOME)
         Toast.makeText(this, "Daily limit hit. Doomscroll tile > PC unlock.", Toast.LENGTH_LONG).show()
     }
-    override fun onKeyEvent(event: android.view.KeyEvent): Boolean = VolumePop.key(this, event, front)
+    override fun onKeyEvent(event: android.view.KeyEvent): Boolean = Timers.key(this, event) || VolumePop.key(this, event, front)
     override fun onInterrupt() {}
     override fun onUnbind(intent: Intent?): Boolean { VolumePop.drop(); MsgPop.drop(); Clean.drop(); Robot.drop(); PanelWindow.drop(); ShadeSwap.detach(this); instance = null; return super.onUnbind(intent) }
     override fun onDestroy() { instance = null; super.onDestroy() }

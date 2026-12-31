@@ -17,6 +17,7 @@ import java.util.Locale
  * Quick conversions typed straight into search (two fingers on Home):
  *   time      "87k min", "87,000 minutes", "1450 h in days", "3 months to hours", "90 días"
  *   currency  "100 usd", "50€", "L 500", "2.5k lempiras to eur", "usd" (= 1 dollar)
+ *   units     "40 oz" (pounds, grams), "5'11", "180 c to f", "2 tazas en ml", "oz to lb"
  * Every result row copies its number on tap.
  */
 object Convert {
@@ -179,7 +180,115 @@ object Convert {
         }
     }
 
-    fun hits(ctx: Context, q: String): List<Hit> = time(q) + money(ctx, q)
+    fun hits(ctx: Context, q: String): List<Hit> {
+        val u = units(q)
+        val m = money(ctx, q)
+        // "500 l" is lempiras before it's litres; "5 libras" is a weight before it's sterling
+        return time(q) + if (Regex("""\d\s*l$""", RegexOption.IGNORE_CASE).containsMatchIn(q.trim())) m + u else u + m
+    }
+
+    // ---- weight, length, volume, temperature... --------------------------------------------
+
+    /** [size] in the kind's base unit; [show]: what to turn it into when no target was typed. */
+    private class U(val kind: String, val short: String, val long: String, val size: Double, val show: String, val words: List<String>)
+
+    private fun u(kind: String, short: String, long: String, size: Double, show: String, words: String) = U(kind, short, long, size, show, words.split(","))
+
+    private val UNITS = listOf(
+        u("weight", "oz", "OUNCES", 28.349523125, "lb,g,kg", "oz,ounce,ounces,onza,onzas"),
+        u("weight", "lb", "POUNDS", 453.59237, "kg,oz,g", "lb,lbs,pound,pounds,libra,libras,#"),
+        u("weight", "g", "GRAMS", 1.0, "oz,lb,kg", "g,gr,grs,gram,grams,gramo,gramos"),
+        u("weight", "kg", "KILOS", 1000.0, "lb,oz,g", "kg,kgs,kilo,kilos,kilogram,kilograms,kilogramo,kilogramos"),
+        u("weight", "mg", "MILLIGRAMS", 0.001, "g,oz", "mg,milligram,milligrams,miligramo,miligramos"),
+        u("weight", "t", "TONNES", 1_000_000.0, "kg,lb", "t,ton,tons,tonne,tonnes,tonelada,toneladas"),
+        u("weight", "qq", "QUINTALES", 45_359.237, "lb,kg", "qq,quintal,quintales"),
+        u("length", "mm", "MILLIMETRES", 0.001, "cm,in", "mm,milimetro,milimetros,milímetro,milímetros,millimeter,millimeters"),
+        u("length", "cm", "CENTIMETRES", 0.01, "in,ft,m", "cm,cms,centimetro,centimetros,centímetro,centímetros,centimeter,centimeters"),
+        u("length", "m", "METRES", 1.0, "ft,in,cm", "m,mt,mts,meter,meters,metre,metres,metro,metros"),
+        u("length", "km", "KILOMETRES", 1000.0, "mi,m", "km,kms,kilometer,kilometers,kilometre,kilometres,kilometro,kilometros,kilómetro,kilómetros"),
+        u("length", "in", "INCHES", 0.0254, "cm,ft,mm", "in,inch,inches,pulgada,pulgadas,pulg"),
+        u("length", "ft", "FEET", 0.3048, "m,cm,in", "ft,foot,feet,pie,pies"),
+        u("length", "yd", "YARDS", 0.9144, "m,ft", "yd,yds,yard,yards,yarda,yardas"),
+        u("length", "mi", "MILES", 1609.344, "km", "mi,mile,miles,milla,millas"),
+        u("volume", "ml", "MILLILITRES", 1.0, "fl oz,cup,L", "ml,mililitro,mililitros,cc"),
+        u("volume", "L", "LITRES", 1000.0, "gal,fl oz,cup", "l,lt,lts,liter,liters,litre,litres,litro,litros"),
+        u("volume", "fl oz", "FLUID OUNCES", 29.5735295625, "ml,cup", "fl oz,floz,oz,ounce,ounces,onza,onzas"),
+        u("volume", "cup", "CUPS", 236.5882365, "ml,fl oz,tbsp", "cup,cups,taza,tazas"),
+        u("volume", "tbsp", "TABLESPOONS", 14.78676478125, "ml,tsp", "tbsp,tablespoon,tablespoons,cucharada,cucharadas"),
+        u("volume", "tsp", "TEASPOONS", 4.92892159375, "ml,tbsp", "tsp,teaspoon,teaspoons,cucharadita,cucharaditas"),
+        u("volume", "pt", "PINTS", 473.176473, "ml,cup", "pt,pint,pints,pinta,pintas"),
+        u("volume", "gal", "GALLONS", 3785.411784, "L,cup", "gal,gallon,gallons,galon,galones,galón"),
+        u("area", "m²", "SQUARE METRES", 1.0, "ft²,vara²", "m2,m²,sqm"),
+        u("area", "ft²", "SQUARE FEET", 0.09290304, "m²", "ft2,ft²,sqft"),
+        u("area", "vara²", "SQUARE VARAS", 0.69722596, "m²", "v2,v²,vara2,varas2,vara²,varas²"),
+        u("area", "ha", "HECTARES", 10_000.0, "acre,m²", "ha,hectare,hectares,hectarea,hectareas,hectárea,hectáreas"),
+        u("area", "acre", "ACRES", 4046.8564224, "ha,m²", "acre,acres"),
+        u("speed", "km/h", "KM/H", 1.0, "mph", "km/h,kmh,kph"),
+        u("speed", "mph", "MPH", 1.609344, "km/h", "mph,mi/h"),
+        u("data", "MB", "MEGABYTES", 1.0, "GB", "mb,megas,megabytes"),
+        u("data", "GB", "GIGABYTES", 1000.0, "MB,TB", "gb,gigas,gigabytes"),
+        u("data", "TB", "TERABYTES", 1_000_000.0, "GB", "tb,teras,terabytes"),
+        u("temp", "°C", "CELSIUS", 0.0, "°F", "c,°c,celsius,centigrados,centígrados"),
+        u("temp", "°F", "FAHRENHEIT", 0.0, "°C", "f,°f,fahrenheit"),
+    )
+    private const val UW = """([a-zñíóéá°²#/]+2?|fl\.?\s?oz)"""
+    private const val UN = """(-?\d[\d.,]*)"""
+    private const val UTO = """(?:\s*(?:\b(?:to|in|into|en|a)\b|->|=|>)\s*$UW)"""
+    private val unitRx = Regex("""^$UN\s*$UW(?:\s*(?:and\s+|y\s+)?(\d[\d.,]*)\s*([a-zñ]+)??)?$UTO?$""", RegexOption.IGNORE_CASE)
+    private val unitBare = Regex("""^$UW$UTO$""", RegexOption.IGNORE_CASE)
+
+    private fun named(w: String): List<U> { val x = w.lowercase().replace(Regex("""^fl\.?\s?oz$"""), "fl oz"); return UNITS.filter { x in it.words } }
+
+    /** "1.250" is one and a quarter here (that's how they're written in Honduras); "1,250" is a thousand. */
+    private fun measure(s: String): Double? {
+        val t = s.trim().trimEnd('.', ',')
+        return (if (Regex("""-?\d{1,3}(,\d{3})+(\.\d+)?""").matches(t)) t.replace(",", "") else t.replace(',', '.')).toDoubleOrNull()
+    }
+
+    /** "2 LB 8 OZ", "5 FT 11 IN" */
+    private fun split(big: Double, per: Int, a: String, b: String): String? {
+        val whole = Math.floor(big + 1e-9)
+        val rest = Math.round((big - whole) * per * 10) / 10.0
+        return if (whole < 1 || rest < 0.1 || rest >= per) null else "${nice(whole)} $a ${nice(rest)} $b"
+    }
+
+    /** "40 oz to lb", "5 libras", "5'11", "6 lb 4 oz to kg", "oz to lb", "180 c". */
+    fun units(query: String): List<Hit> {
+        val q = query.trim().replace(Regex("""(\d)\s*(?:''|"|”)"""), "$1 in").replace(Regex("""(\d)\s*['’]"""), "$1 ft ").trim()
+        val m = unitRx.find(q)
+        val bare = if (m == null) unitBare.find(q) ?: return emptyList() else null
+        val v = if (m != null) measure(m.groupValues[1]) ?: return emptyList() else 1.0
+        val froms = named(m?.groupValues?.get(2) ?: bare!!.groupValues[1])
+        val target = (m?.groupValues?.get(5) ?: bare!!.groupValues[2]).ifEmpty { null }
+        val tos = target?.let { named(it) }
+        val more = m?.groupValues?.get(3)?.ifEmpty { null }?.let { measure(it) ?: return emptyList() }
+        val moreIn = m?.groupValues?.get(4)?.ifEmpty { null }
+        val out = ArrayList<Hit>()
+        for (f in froms) {
+            var base = v * f.size
+            var src = "${nice(v)} ${f.short}"
+            if (more != null) {
+                // "5 ft 11" can only mean inches, "6 lb 4" ounces
+                val small = if (moreIn != null) named(moreIn).firstOrNull { it.kind == f.kind && it.size < f.size }
+                else when (f.short) { "ft" -> named("in")[0]; "lb" -> named("oz")[0]; else -> null }
+                if (small == null) continue
+                base += more * small.size
+                src += " ${nice(more)} ${small.short}"
+            }
+            val targets = if (tos != null) tos.filter { it.kind == f.kind && it !== f }
+            // ounces are a weight first, but a drink in ounces is millilitres
+            else if (f !== froms[0]) UNITS.filter { it.kind == f.kind && it.short == "ml" }
+            else f.show.split(",").map { s -> UNITS.first { it.kind == f.kind && it.short == s } }
+            for (t in targets) {
+                val r = if (f.kind != "temp") base / t.size else if (t.short == "°F") v * 9 / 5 + 32 else (v - 32) * 5 / 9
+                if (f.kind != "temp" && tos == null && (Math.abs(r) < 0.01 || Math.abs(r) >= 1e9)) continue
+                val also = when (t.short) { "lb" -> split(r, 16, "LB", "OZ"); "ft" -> split(r, 12, "FT", "IN"); else -> null }
+                val liquid = if (froms.size > 1 && f.kind == "volume") " (liquid)" else ""
+                out += copyHit("UNIT", "${nice(r)} ${t.long}", listOfNotNull("$src$liquid", also?.let { "= $it" }, "tap to copy").joinToString("  ·  "), nice(r).replace(",", ""))
+            }
+        }
+        return out
+    }
 }
 
 /**
