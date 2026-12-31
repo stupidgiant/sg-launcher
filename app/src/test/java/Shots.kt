@@ -1,5 +1,6 @@
 package app.stupidgiant.launcher
 
+import androidx.compose.ui.graphics.nativeCanvas
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
@@ -131,6 +132,11 @@ class Shots {
         androidx.compose.foundation.layout.Row(Modifier.background(androidx.compose.ui.graphics.Color.Gray)) {
             for (n in listOf(false, true)) androidx.compose.ui.viewinterop.AndroidView({ VolumeView(it).apply { night = n; refresh() } }, Modifier.size(46.dp, 328.dp))
         }
+    }
+    @Test fun lockface() = shot("lockface", bar = false) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val face = androidx.compose.runtime.remember { LockFace(ctx) }
+        androidx.compose.foundation.Canvas(androidx.compose.ui.Modifier.size(390.dp, 844.dp)) { drawContext.canvas.nativeCanvas.let { face.paint(it) } }
     }
     private fun sheet(name: String, id: String, night: Boolean = false) {
         Links.demo = listOf(Links.Dev("Xiaomi Buds 5", true, 80), Links.Dev("JBL Flip 6", false, null), Links.Dev("Xiaomi Smart Band 11", true, 64))

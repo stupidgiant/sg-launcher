@@ -115,7 +115,14 @@ fun SettingsScreen(go: (Screen) -> Unit, requestPhotos: () -> Unit) {
         }),
         Section("LOOK", "外観", listOf(
             Row("MODE · ${Modes.label()}", "AUTO / NIGHT / SLEEP / DAY · HOURS", null) { go(Screen.Mode) },
-            Row("LOCK SCREEN", "BLACK AMOLED · LIVE WALLPAPER", LockWallpaper.isActive(ctx)) { LockWallpaper.pick(ctx) },
+            Row("LOCK SCREEN", if (Perms.helper(ctx)) "OURS · BLACK AMOLED · TOUCH = XIAOMI'S UNLOCK" else "NEEDS THE ACCESSIBILITY HELPER · TAP", LockCover.on(ctx) && Perms.helper(ctx)) {
+                if (!Perms.helper(ctx)) { LockCover.set(ctx, true); open(Settings.ACTION_ACCESSIBILITY_SETTINGS) }
+                else {
+                    LockCover.set(ctx, !LockCover.on(ctx)); flips++
+                    if (LockCover.on(ctx)) Toast.makeText(ctx, "On. Lock the phone and wake it to see it", Toast.LENGTH_LONG).show()
+                }
+            },
+            Row("SAME, AS A WALLPAPER", if (LockWallpaper.isActive(ctx)) "SET" else "NOT NEEDED · XIAOMI MOSTLY KEEPS IT OFF THE LOCK SCREEN", null) { LockWallpaper.pick(ctx) },
             Row("WIDGETS", "ANDROID WIDGETS PAGE", null) { go(Screen.Widgets) },
         )),
         Section("TILES", "タイル", listOf(
