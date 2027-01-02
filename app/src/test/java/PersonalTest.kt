@@ -257,6 +257,24 @@ class JournalLinesTest {
         org.junit.Assert.assertEquals("- 09:00 coffee\n- 14:00 wa", m("$base\n- 14:00 wa", "- 09:00 coffee"))
     }
 
+    @org.junit.Test fun todaysPiece() {
+        val d = java.time.LocalDate.of(2027, 1, 2); val want = setOf(d); val old = d.minusDays(9)
+        fun n(name: String, at: java.time.LocalDate, downloads: Boolean, deep: Boolean = false) = app.stupidgiant.launcher.TodayRender.counts(name, at, want, downloads, deep)
+        // Downloads: anything that arrived today, or is named after today
+        org.junit.Assert.assertTrue(n("pole loop.mp4", d, true))
+        org.junit.Assert.assertTrue(n("01.01.27 - pole.mp4", d, true))
+        org.junit.Assert.assertTrue(n("01.02.27 - pole.mp4", old, true))
+        org.junit.Assert.assertFalse(n("pole loop.mp4", old, true))
+        // a folder inside Downloads (Telegram and the like): dated names only
+        org.junit.Assert.assertFalse(n("meme.mp4", d, true, true))
+        org.junit.Assert.assertTrue(n("01.02.27 pole.mp4", d, true, true))
+        // the Everydays folder: an old piece that was synced again isn't today's
+        org.junit.Assert.assertFalse(n("11.16.26 - pole.png", d, false))
+        org.junit.Assert.assertTrue(n("pole.png", d, false))
+        fun f(name: String, video: Boolean, at: Long) = app.stupidgiant.launcher.TodayRender.Found(java.io.File(name), video, at)
+        org.junit.Assert.assertEquals("01.02.27 a.mp4", app.stupidgiant.launcher.TodayRender.best(listOf(f("01.02.27 a.png", false, 9), f("meme.mp4", true, 8), f("01.02.27 a.mp4", true, 1)), want)?.file?.name)
+    }
+
     @org.junit.Test fun chargeGuess() {
         // 50% of a 5400 mAh battery, 3 A going in
         val t = app.stupidgiant.launcher.Charge.guess(50f, 2_700_000.0, 3_000_000.0)!!

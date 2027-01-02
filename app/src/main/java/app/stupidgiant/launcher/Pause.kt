@@ -62,6 +62,7 @@ object Pause {
     /** Should opening this package go through the pause page first? */
     fun applies(c: Context, pkg: String): Boolean {
         if (pkg == passed) return false
+        if (pkg == PostPass.PKG && PostPass.active(c)) return false
         val a = Doom.appFor(c, pkg) ?: return false
         return !a.inspire && a.defLimit > 0 && late(c)
     }
@@ -78,14 +79,19 @@ object Pause {
 }
 
 /**
- * Today's Everyday waiting in Pictures/Everydays (an animation first, else a still). When it's
- * there and not posted yet, Instagram skips the wait and the pause page offers to post it.
+ * Today's Everyday waiting on the phone: an animation first (they land in Downloads, or in
+ * Pictures/Everydays), else a still from Pictures/Everydays. While there's one you haven't had your
+ * turn with, Instagram opens without the pause page or the daily limit ([PostPass]).
  * Past midnight still counts as the day before, since late uploads are the whole point.
  */
 object TodayRender {
-    class Render(val uri: android.net.Uri, val name: String, val video: Boolean)
+    /** [key] tells one piece from the next, whichever way it was found. */
+    class Render(val uri: android.net.Uri, val name: String, val video: Boolean, val key: String)
+    internal class Found(val file: java.io.File, val video: Boolean, val at: Long)
 
-    private const val PREFS = "today_render"
+    private val VIDEO = setOf("mp4", "mov", "webm", "mkv", "m4v", "gif")
+    private val STILL = setOf("png", "jpg", "jpeg", "webp")
+    private val NAMED = Regex("""^(\d{2})\.(\d{2})\.(\d{2})""")
 
     fun videosGranted(c: Context) =
         androidx.core.content.ContextCompat.checkSelfPermission(c, android.Manifest.permission.READ_MEDIA_VIDEO) == android.content.pm.PackageManager.PERMISSION_GRANTED
@@ -97,47 +103,103 @@ object TodayRender {
         return if (now.hour < 5) setOf(d, d.minusDays(1)) else setOf(d)
     }
 
+    internal fun nameDay(name: String): LocalDate? = NAMED.find(name)?.destructured?.let { (m, d, y) ->
+        runCatching { LocalDate.of(2000 + y.toInt(), m.toInt(), d.toInt()) }.getOrNull()
+    }
+
+    /**
+     * Is this file today's piece? In the Everydays folder the date in the name decides. In Downloads
+     * whatever arrived today counts too, as it may be yesterday's render; deeper down only dated names do.
+     */
+    internal fun counts(name: String, arrived: LocalDate, want: Set<LocalDate>, downloads: Boolean, deep: Boolean): Boolean {
+        val named = nameDay(name)
+        if (named != null && named in want) return true
+        return when { deep -> false; downloads -> arrived in want; else -> named == null && arrived in want }
+    }
+
+    private fun day(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+
+    /** When it landed on this phone: a synced or copied file keeps the PC's own date otherwise. */
+    private fun landed(f: java.io.File) = maxOf(f.lastModified(), runCatching { android.system.Os.stat(f.path).st_ctime * 1000L }.getOrDefault(0L))
+
+    /** Straight from the folders, so it doesn't matter if the gallery has noticed the file yet. */
+    private fun look(): Found? {
+        val want = days()
+        val store = android.os.Environment.getExternalStorageDirectory()
+        val hits = ArrayList<Found>()
+        fun dir(d: java.io.File, downloads: Boolean, deep: Boolean) {
+            for (f in d.listFiles() ?: return) {
+                if (f.name.startsWith(".")) continue
+                if (f.isDirectory) { if (downloads && !deep) dir(f, true, true); continue }
+                val ext = f.extension.lowercase()
+                val video = ext in VIDEO
+                if (!video && (downloads || ext !in STILL) || f.length() == 0L) continue
+                val at = if (downloads) landed(f) else f.lastModified()
+                if (counts(f.name, day(at), want, downloads, deep)) hits += Found(f, video, at)
+            }
+        }
+        dir(java.io.File(store, Config.EVERYDAYS_PATH), false, false)
+        dir(java.io.File(store, android.os.Environment.DIRECTORY_DOWNLOADS), true, false)
+        return best(hits, want)
+    }
+
+    /** An animation before a still, one named after the day before any other, then the newest. */
+    internal fun best(hits: List<Found>, want: Set<LocalDate>): Found? =
+        hits.maxWithOrNull(compareBy<Found> { it.video }.thenBy { nameDay(it.file.name)?.let { d -> d in want } == true }.thenBy { it.at })
+
+    /** Without all-files access: what the gallery knows. */
     private fun scan(c: Context, uri: android.net.Uri, video: Boolean, want: Set<LocalDate>): Render? {
-        val named = Regex("""^(\d{2})\.(\d{2})\.(\d{2})""")
-        val id = android.provider.MediaStore.MediaColumns._ID
-        val name = android.provider.MediaStore.MediaColumns.DISPLAY_NAME
-        val mod = android.provider.MediaStore.MediaColumns.DATE_MODIFIED
-        val rel = android.provider.MediaStore.MediaColumns.RELATIVE_PATH
-        c.contentResolver.query(uri, arrayOf(id, name, mod), "$rel LIKE ?", arrayOf("${Config.EVERYDAYS_PATH}%"), "$mod DESC")?.use {
+        val m = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_MODIFIED, MediaStore.MediaColumns.DATE_ADDED, MediaStore.MediaColumns.RELATIVE_PATH)
+        val rel = MediaStore.MediaColumns.RELATIVE_PATH
+        val down = android.os.Environment.DIRECTORY_DOWNLOADS + "/"
+        val where = if (video) "($rel LIKE ? OR $rel LIKE ?)" else "$rel LIKE ?"
+        val args = if (video) arrayOf("${Config.EVERYDAYS_PATH}%", "$down%") else arrayOf("${Config.EVERYDAYS_PATH}%")
+        c.contentResolver.query(uri, m, where, args, "${MediaStore.MediaColumns.DATE_ADDED} DESC")?.use {
             var n = 0
-            while (it.moveToNext() && n++ < 40) {
-                val file = it.getString(1) ?: ""
-                val byName = named.find(file)?.destructured?.let { (m, d, y) ->
-                    runCatching { LocalDate.of(2000 + y.toInt(), m.toInt(), d.toInt()) }.getOrNull()
-                }
-                val byTime = java.time.Instant.ofEpochSecond(it.getLong(2)).atZone(java.time.ZoneId.systemDefault()).toLocalDate()
-                if ((byName ?: byTime) in want || byTime in want && byName == null) {
-                    return Render(android.content.ContentUris.withAppendedId(uri, it.getLong(0)), file, video)
+            while (it.moveToNext() && n++ < 60) {
+                val name = it.getString(1) ?: ""
+                val path = it.getString(4) ?: ""
+                val downloads = path.startsWith(down)
+                val at = (if (downloads) maxOf(it.getLong(2), it.getLong(3)) else it.getLong(2)) * 1000L
+                if (counts(name, day(at), want, downloads, downloads && path != down)) {
+                    val u = ContentUris.withAppendedId(uri, it.getLong(0))
+                    return Render(u, name, video, u.toString())
                 }
             }
         }
         return null
     }
 
-    fun find(c: Context): Render? = try {
+    private fun gallery(c: Context): Render? {
         val want = days()
-        (if (videosGranted(c)) scan(c, android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, want) else null)
-            ?: (if (photosGranted(c)) scan(c, android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, want) else null)
+        return (if (videosGranted(c)) scan(c, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, true, want) else null)
+            ?: (if (photosGranted(c)) scan(c, MediaStore.Images.Media.EXTERNAL_CONTENT_URI, false, want) else null)
+    }
+
+    /** Quick, for deciding at the door: which piece is there, if any. */
+    internal fun key(c: Context): String? = try { if (FileIndex.granted()) look()?.file?.path else gallery(c)?.key } catch (_: Exception) { null }
+
+    /** With everything needed to show and share it. Not for the main thread. */
+    fun find(c: Context): Render? = try {
+        if (!FileIndex.granted()) gallery(c) else look()?.let { f ->
+            // the gallery's address for it, which also makes Instagram's own picker see it
+            val done = java.util.concurrent.CountDownLatch(1)
+            var uri: android.net.Uri? = null
+            android.media.MediaScannerConnection.scanFile(c, arrayOf(f.file.path), null) { _, u -> uri = u; done.countDown() }
+            done.await(4, java.util.concurrent.TimeUnit.SECONDS)
+            uri?.let { Render(it, f.file.name, f.video, f.file.path) }
+        }
     } catch (_: Exception) { null }
-
-    fun posted(c: Context, r: Render) = c.getSharedPreferences(PREFS, 0).getString("posted", null) == r.uri.toString()
-
-    /** Today's render, only if it still needs posting. */
-    fun pending(c: Context): Render? = find(c)?.takeIf { !posted(c, it) }
 
     /** Straight into Instagram's share screen with the file (Reel / Post / Story). */
     fun post(c: Context, r: Render) {
-        c.getSharedPreferences(PREFS, 0).edit().putString("posted", r.uri.toString()).apply()
-        val send = Intent(Intent.ACTION_SEND).setType(if (r.video) "video/*" else "image/*")
+        PostPass.start(c, r.key)
+        val gif = r.name.endsWith(".gif", true)
+        val send = Intent(Intent.ACTION_SEND).setType(if (r.video && !gif) "video/*" else "image/*")
             .putExtra(Intent.EXTRA_STREAM, r.uri)
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
-            c.startActivity(Intent(send).setPackage("com.instagram.android"))
+            c.startActivity(Intent(send).setPackage(PostPass.PKG))
         } catch (_: Exception) {
             c.startActivity(Intent.createChooser(send, "Post today's render").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
@@ -146,6 +208,37 @@ object TodayRender {
     fun thumb(c: Context, r: Render): ImageBitmap? = try {
         c.contentResolver.loadThumbnail(r.uri, android.util.Size(720, 720), null).asImageBitmap()
     } catch (_: Exception) { null }
+}
+
+/**
+ * Your turn to post: every new piece opens Instagram for [MINUTES], however you get there (the share
+ * button of the gallery too), with no pause page and no daily limit. It starts when you go in.
+ */
+object PostPass {
+    const val PKG = "com.instagram.android"
+    const val MINUTES = 20
+    private fun p(c: Context) = c.getSharedPreferences("today_render", 0)
+
+    fun active(c: Context): Boolean = (p(c).getLong("until", 0L) - System.currentTimeMillis()) in 1..MINUTES * 60_000L
+
+    /** There's a piece you haven't had your turn with. */
+    fun waiting(c: Context): Boolean = TodayRender.key(c).let { it != null && !used(c, it) }
+    fun used(c: Context, key: String) = p(c).getString("used", null) == key
+
+    fun start(c: Context, key: String) {
+        p(c).edit().putString("used", key).putLong("until", System.currentTimeMillis() + MINUTES * 60_000L).apply()
+    }
+
+    /** At the door, from anywhere but the launcher: true = go right in. */
+    fun enter(c: Context, pkg: String): Boolean {
+        if (pkg != PKG) return false
+        if (active(c)) return true
+        val key = TodayRender.key(c) ?: return false
+        if (used(c, key)) return false
+        start(c, key)
+        Toast.makeText(c, "Instagram's open for $MINUTES min, go post it", Toast.LENGTH_SHORT).show()
+        return true
+    }
 }
 
 private val PROMPTS = listOf(
@@ -248,11 +341,13 @@ fun PauseScreen(go: (Screen) -> Unit) {
     val clock = remember { "%02d:%02d".format(LocalTime.now().hour, LocalTime.now().minute) }
     // today's render still to post? then no waiting: this is work, not the feed
     val render by produceState<TodayRender.Render?>(null, pkg) {
-        value = if (pkg == "com.instagram.android") withContext(Dispatchers.IO) { TodayRender.pending(ctx) } else null
+        value = if (pkg == PostPass.PKG) withContext(Dispatchers.IO) { TodayRender.find(ctx) } else null
     }
     val renderThumb by produceState<ImageBitmap?>(null, render) { value = render?.let { r -> withContext(Dispatchers.IO) { TodayRender.thumb(ctx, r) } } }
+    // had your turn with this one: posting stays one tap, just looking waits like always
+    val had = remember(render) { render?.let { PostPass.used(ctx, it.key) } == true }
     var wait by remember { mutableIntStateOf(5) }
-    LaunchedEffect(pkg, render) { if (render != null) { wait = 0; return@LaunchedEffect }; wait = 5; while (wait > 0) { delay(1000); wait-- } }
+    LaunchedEffect(pkg, render) { if (render != null && !had) { wait = 0; return@LaunchedEffect }; wait = 5; while (wait > 0) { delay(1000); wait-- } }
     fun postIt() {
         val r = render ?: return
         Pause.passed = pkg
@@ -333,12 +428,14 @@ fun PauseScreen(go: (Screen) -> Unit) {
                 Abs(r = 12, t = 22) { Txt(if (r.video) "REEL · POST · STORY" else "POST · STORY", FMono, 7, C.Ink, 0.08f) }
             }
             Tile(260, 764, 124, 58, C.Ink, border = 2, borderColor = C.Dim, onClick = {
+                if (had && wait > 0) return@Tile
+                if (!had) PostPass.start(ctx, r.key)
                 Pause.passed = pkg
                 Pause.pkg.value = null
                 if (!Apps.launchPkg(ctx, pkg ?: return@Tile)) app?.let { Doom.openWeb(ctx, it) }
             }) {
-                Abs(l = 10, t = 10) { Txt("JUST OPEN", FArchivo, 14, C.Grey, 0.04f) }
-                Abs(l = 10, b = 8) { Txt("NO WAIT TODAY", FMono, 7, C.Dim, 0.1f) }
+                Abs(l = 10, t = 10) { Txt(if (had && wait > 0) "OPEN IN $wait" else "JUST OPEN", FArchivo, 14, C.Grey, 0.04f) }
+                Abs(l = 10, b = 8) { Txt(if (had) "SAME LIMIT" else "${PostPass.MINUTES} MIN, NO LIMIT", FMono, 7, C.Dim, 0.1f) }
             }
         } else
         // the way through: same limits as always, just a breath first
