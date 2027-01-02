@@ -198,7 +198,7 @@ object Recents {
     fun open(c: Context, i: Item) {
         when {
             !Doom.allowed(c, i.pkg) -> Toast.makeText(c, "Daily limit hit. Doomscroll tile > PC unlock.", Toast.LENGTH_SHORT).show()
-            Pause.applies(c, i.pkg) -> Pause.bring(c, i.pkg)
+            !PostPass.enter(c, i.pkg) && Pause.applies(c, i.pkg) -> Pause.bring(c, i.pkg)
             else -> c.packageManager.getLaunchIntentForPackage(i.pkg)?.let { c.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
         }
     }

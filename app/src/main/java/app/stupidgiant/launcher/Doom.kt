@@ -124,7 +124,7 @@ object Doom {
 
     /** May this app (or its website) be used right now? */
     fun allowedApp(c: Context, a: DoomApp): Boolean {
-        if (unlocked == a.key) return true
+        if (unlocked == a.key || a.key == "ig" && PostPass.active(c)) return true
         forgetUsage()
         return !over(c, a)
     }
@@ -132,7 +132,7 @@ object Doom {
     /** May this package be opened right now? */
     fun allowed(c: Context, pkg: String): Boolean {
         val a = appFor(c, pkg) ?: return true
-        return allowedApp(c, a)
+        return allowedApp(c, a) || pkg == PostPass.PKG && PostPass.waiting(c)
     }
 
     // ---------- emergency unlock: the phone shows a challenge, your PC turns it into a code ----------
@@ -216,7 +216,7 @@ fun DoomScreen(go: (Screen) -> Unit) {
 
     // tap: the app (or the website if the app isn't installed); double-tap: always the website
     fun open(a: DoomApp, web: Boolean = false) {
-        if (Doom.over(ctx, a, used) && Doom.unlocked != a.key) { unlockFor = a; return }
+        if (Doom.over(ctx, a, used) && Doom.unlocked != a.key && !(a.key == "ig" && !web && (PostPass.active(ctx) || PostPass.waiting(ctx)))) { unlockFor = a; return }
         val pk = Doom.pkg(ctx, a)
         if (pk == null || web) Doom.openWeb(ctx, a) else Apps.launchPkg(ctx, pk)
     }

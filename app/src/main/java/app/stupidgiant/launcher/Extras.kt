@@ -228,6 +228,8 @@ class LockService : AccessibilityService() {
         webApp = null
         if (p in browsers) { webSince = System.currentTimeMillis(); handler.postDelayed(webPoll, 1_500L); return }
         if (Doom.appFor(this, p) == null) return
+        // something of yours to post: straight in, also from the gallery's share button
+        if (PostPass.enter(this, p)) { handler.postDelayed(recheck, 60_000L); return }
         if (!Doom.allowed(this, p)) { kick(p); return }
         if (Pause.applies(this, p) && activePackage() == p) { front = null; Pause.bring(this, p); return }
         handler.postDelayed(recheck, 60_000L)
